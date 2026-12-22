@@ -21,7 +21,7 @@ export const QUESTS=[
   {id:'light',title:'Найти свет',description:'Зажигалка лежит в ящике стола. Факел стоит у стены приёмной.'},
   {id:'reception',title:'Осмотреть приёмную',description:'Изучи журнал дежурств на столе.'},
   {id:'technical-key',title:'Найти ключ от щитовой',description:'Дежурный оставил его под столешницей.'},
-  {id:'power',title:'Восстановить электропитание',description:'Открой щитовую. Изучи схему перед переключением линий.'},
+  {id:'power',title:'Восстановить электропитание',description:'Открой щитовую, почини ввод у рубильника и включи линии по схеме.'},
   {id:'footage',title:'Изучить записи камер',description:'Проверь запись приёмной. Поставь на паузу и отметь кадр, где сотрудник прячет ключ.'},
   {id:'archive-key',title:'Найти ключ от архива',description:'Проверь картотеку в приёмной, которую было видно на записи.'},
   {id:'archive',title:'Открыть архив',description:'Используй ключ на двери архива.'},
@@ -35,7 +35,7 @@ export function activeQuest(s:Save){
 }
 
 export const newSave=():Save=>({version:1,...START,items:[],doors:{technical:false,surveillance:false,archive:false,reception:false},
-  dutyRead:false,diagramRead:false,power:false,fed:false,charge:100,breaker:[],archiveClue:false,archiveIndex:false,anomaly:false,finished:false,
+  dutyRead:false,diagramRead:false,power:false,fed:false,wired:false,charge:100,breaker:[],archiveClue:false,archiveIndex:false,anomaly:false,finished:false,
   lightOn:false,lit:false});
 const order:readonly PowerLine[]=['lights','locks','cctv'];
 const has=(s:Save,id:ItemId)=>s.items.includes(id);
@@ -75,7 +75,7 @@ export function act(s:Save,id:ObjectId):Outcome {
     case 'inventory':return doc(s,'Опись имущества · приёмная',
       '1. Телефон внутренний — 1 шт. (линия не отвечает).\n2. Журнал дежурств — 1 шт.\n3. Факел аварийный — 1 шт. (у западной стены; зажигалка — в ящике стола).\n4. Ключ от щитовой — 1 шт. (бирка «Щ», на столе дежурного).\n5. Батарея 9 В для камеры — 1 шт. (на стеллаже у двери).\n\nСверено: 17 ноября, подпись неразборчива.','document');
     case 'battery':return found(s,'battery');
-    case 'fuseBox':return msg(s,s.breaker.length===3?'Рубильник. Удерживайте J: рычаг медленно проворачивается, пока питание не дойдёт.':'Рубильник. Сначала нужно включить линии на щите — по схеме.');
+    case 'fuseBox':return !s.wired?{state:s,panel:'repair'}:msg(s,s.fed?'Рубильник включён. Гудит ровно.':s.breaker.length===3?'Рубильник. Удерживайте J: рычаг медленно проворачивается, пока питание не дойдёт.':'Рубильник. Сначала нужно включить линии на щите — по схеме.');
     case 'phone':return msg(s,'Линия не отвечает. На наклейке: «07 — школа». Рядом от руки дописано: «Не перезванивать после 23:00».');
     case 'buildingPlan':return doc(item(s,'plan'),'План здания',ITEMS.plan.description,'map');
     case 'archiveCache':return s.archiveClue?found(s,'archiveKey'):msg(s,'Секции пронумерованы. Без номера искать придётся всю ночь.');
@@ -90,7 +90,7 @@ export function act(s:Save,id:ObjectId):Outcome {
     case 'powerDiagram':return s.doors.technical?wall(item({...s,diagramRead:true},'memo'),'Схема питания','Порядок подключения:\n1. Освещение — левый рычаг.\n2. Электрозамки — средний.\n3. Видеонаблюдение — правый.\nПосле третьего щелчка — рубильник справа: удерживать J, пока ток не дойдёт до линий.'):msg(s,'Щитовая заперта.');
     case 'breaker':return s.doors.technical?{state:s,panel:'breaker'}:msg(s,'Щитовая заперта.');
     case 'surveillanceDoor':return s.power?msg({...s,doors:{...s.doors,surveillance:true}},'Замок операторской открыт.'):msg(s,'Электронный замок обесточен.');
-    case 'terminal':return s.power&&s.doors.surveillance?{state:s,panel:'cctv'}:msg(s,'Нет сигнала.');
+    case 'terminal':return s.power&&s.doors.surveillance?{state:s,panel:'desk'}:msg(s,'Нет сигнала.');
     case 'vhs':return s.doors.surveillance?found(s,'vhs'):msg(s,'Операторская заперта.');
     case 'archiveDoor':return has(s,'archiveKey')?msg({...s,doors:{...s.doors,archive:true}},'Архив открыт.'):msg(s,'Нужен ключ от архива.');
     case 'archiveIndex':return s.doors.archive?doc({...s,archiveIndex:true},'Указатель стеллажей','Секция А — ведомости. Секция Б — районные объекты. Номер ячейки указан на накладной из коридора.','note'):msg(s,'Архив заперт.');
@@ -123,11 +123,16 @@ export function pressLine(s:Save,line:PowerLine):Outcome{
   if(!s.diagramRead)return msg(s,'Сначала изучи схему питания.');
   if(order[s.breaker.length]!==line)return msg({...s,breaker:[]},'Защита отключила линии. Последовательность сброшена.');
   const breaker=[...s.breaker,line],ready=breaker.length===order.length;
-  return msg({...s,breaker},ready?'Все линии подключены. Теперь рубильник: удерживайте J, пока питание не дойдёт.':'Линия подключена.');
+  return msg({...s,breaker},ready?s.wired?'Все линии подключены. Теперь рубильник: удерживайте J, пока питание не дойдёт.':'Все линии подключены, но на вводе пусто. Осмотри рубильник.':'Линия подключена.');
+}
+/** The burnt sections are bridged: the feed can take the load again. */
+export function repairFeed(s:Save):Outcome{
+  if(s.wired||!s.doors.technical)return {state:s};
+  return msg({...s,wired:true},s.breaker.length===3?'Ввод починен. Удерживайте рукоять рубильника (J).':'Ввод починен. Теперь линии на электрощите.');
 }
 /** The knife switch has been turned all the way (J held long enough): the current reaches the lines that are on. */
 export function feedPower(s:Save):Outcome{
-  if(s.fed||s.breaker.length!==order.length)return {state:s};
+  if(s.fed||!s.wired||s.breaker.length!==order.length)return {state:s};
   return msg({...s,fed:true,power:true},'Питание восстановлено. Электронные замки и камеры работают.');
 }
 
@@ -156,7 +161,7 @@ export function validSave(value:unknown):value is Save{
     ![s.dutyRead,s.diagramRead,s.power,s.archiveClue,s.archiveIndex,s.anomaly,s.finished].every(v=>typeof v==='boolean')||
     !Array.isArray(s.breaker)||s.breaker.length>3||!s.breaker.every((line,i)=>line===order[i])||
     typeof s.lightOn!=='boolean'||typeof s.lit!=='boolean'||
-    typeof s.fed!=='boolean'||typeof s.charge!=='number'||!(s.charge>=0&&s.charge<=100)||s.fed&&s.breaker.length!==3||
+    typeof s.fed!=='boolean'||typeof s.wired!=='boolean'||s.fed&&!s.wired||s.wired&&!s.doors.technical||typeof s.charge!=='number'||!(s.charge>=0&&s.charge<=100)||s.fed&&s.breaker.length!==3||
     s.power!==(s.breaker.length===3&&s.fed)||!canStand(s.x,s.z,s.doors))return false;
   return !(s.lightOn&&!has(s,'torch')||s.lit&&!has(s,'lighter')||s.lightOn&&!s.lit||s.doors.technical&&!has(s,'technicalKey')||
     s.diagramRead&&!s.doors.technical||s.breaker.length>0&&!s.diagramRead||s.doors.surveillance&&!s.power||
@@ -176,6 +181,7 @@ export function upgradeSave(value:unknown):unknown{
   }
   // Saves from before the reception got a real door: that doorway was always open.
   if(!('fed' in v))v={...v,fed:v.power===true};
+  if(!('wired' in v))v={...v,wired:v.fed===true};
   if(!('charge' in v))v={...v,charge:100};
   const d=v.doors as Record<string,unknown>|undefined;
   if(d&&typeof d==='object'&&typeof d.reception!=='boolean')v={...v,doors:{...d,reception:true}};

@@ -39,7 +39,14 @@ export class LoadingScreen{
   static attach():LoadingScreen|null{
     if(current)return current.gone?null:current;
     const root=typeof document!=='undefined'?document.getElementById('boot'):null;
-    return root?(current=new LoadingScreen(root)):null;
+    if(!root)return null;
+    template??=root.cloneNode(true) as HTMLElement;
+    return current=new LoadingScreen(root);
+  }
+  /** Going from one place to another inside the page: the same screen comes back, empty, for the next load. */
+  static again(){
+    if(!template||current&&!current.gone)return;
+    current=null;const root=template.cloneNode(true) as HTMLElement;root.classList.remove('boot-out');document.body.prepend(root);
   }
   get active(){return !this.gone;}
 
@@ -131,3 +138,4 @@ export class LoadingScreen{
   }
 }
 let current:LoadingScreen|null=null;
+let template:HTMLElement|undefined;

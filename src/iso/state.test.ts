@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {newSave,act,activeQuest,validSave,pressLine,feedPower,recordEvidence,tryKeyBox,KEYBOX_CODE} from './state';
+import {newSave,act,activeQuest,validSave,pressLine,feedPower,repairFeed,recordEvidence,tryKeyBox,KEYBOX_CODE} from './state';
 import {canStand,DOORS,OBJECTS,START,movePlayer,roomAt,withinReach,type DoorStates,type ObjectId} from './map';
 
 describe('administration case',()=>{
@@ -14,8 +14,12 @@ describe('administration case',()=>{
     for(const line of ['lights','locks','cctv'] as const)s=pressLine(s,line).state;
     expect(s.power).toBe(false);use('powerDiagram');
     for(const line of ['lights','locks','cctv'] as const)s=pressLine(s,line).state;
-    expect(s.power).toBe(false);s=feedPower(s).state;expect(s.power).toBe(true);
-    use('surveillanceDoor');expect(s.doors.surveillance).toBe(true);
+    expect(s.power).toBe(false);
+    // the feed is burnt through: the knife switch does nothing until it is repaired
+    s=feedPower(s).state;expect(s.power).toBe(false);expect(act(s,'fuseBox').panel).toBe('repair');
+    s=repairFeed(s).state;expect(act(s,'fuseBox').panel).toBeUndefined();expect(validSave(s)).toBe(true);
+    s=feedPower(s).state;expect(s.power).toBe(true);
+    use('surveillanceDoor');expect(s.doors.surveillance).toBe(true);expect(act(s,'terminal').panel).toBe('desk');
     s=recordEvidence(s,'archive','shift',13).state;
     expect(s.archiveClue).toBe(false);
     s=recordEvidence(s,'reception','shift',13).state;

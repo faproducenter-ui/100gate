@@ -5,8 +5,11 @@ import {IsoWorld} from './world';
 import {LoadingController,type TaskSpec} from '../boot/loading';
 import {LoadingScreen} from '../boot/screen';
 import {IsoSound} from './sound';
+import {Governor} from './quality';
+import {useNavigate} from 'react-router';
+import {enterFullscreen,gameplay as tellPlatform,onPlatformPause,platformPaused,toggleFullscreen,YANDEX} from '../platform';
 import {OBJECTS,doorFor,movePlayer,roomAt,withinReach,type ObjectId,type Point} from './map';
-import {act,activeQuest,tryKeyBox,canIgnite,dropTorch,cctvDuration,feedPower,getSave,lightTorch,isEvidence,newSave,pressLine,readSettings,recordEvidence,sanitizeSettings,SAVE_KEY,SETTINGS_KEY,write} from './state';
+import {act,activeQuest,tryKeyBox,canIgnite,dropTorch,repairFeed,cctvDuration,feedPower,getSave,lightTorch,isEvidence,newSave,pressLine,readSettings,recordEvidence,sanitizeSettings,SAVE_KEY,SETTINGS_KEY,write} from './state';
 import type {CCTVView,DocumentView,Mode,Panel,Save,UIAction} from './contracts';
 
 const startCCTV=():CCTVView=>({camera:'reception',tape:'shift',time:0,duration:24,playing:false,availableFuture:false,evidence:false,zoom:false});
@@ -17,11 +20,12 @@ const LOOK_RAD=.0021;
 
 export default function IsoPage(){
   const canvas=useRef<HTMLCanvasElement>(null);
+  const navigate=useNavigate(),go=useRef(navigate);go.current=navigate;
   const dispatch=useRef<(action:UIAction)=>void>(()=>{});
   const click=useRef<(event:{clientX:number;clientY:number})=>void>(()=>{});
   const activateAudio=useRef<()=>void>(()=>{});
   const [view,setView]=useState(()=>({mode:'loading' as Mode,panel:null as Panel|null,state:newSave(),settings:readSettings(),
-    saved:!!getSave(),hint:'',notice:'',loading:'Администрация',cctv:startCCTV(),document:undefined as DocumentView|undefined,dead:false,intro:false,introPrompt:'',fp:{locked:false,stamina:1},markers:[] as {id:string;label:string;x:number;y:number;aimed:boolean}[]}));
+    saved:!!getSave(),hint:'',notice:'',loading:'Администрация',cctv:startCCTV(),document:undefined as DocumentView|undefined,dead:false,intro:false,introPrompt:'',introCaption:'',introTitle:false,fp:{locked:false,stamina:1},carrying:false,crank:undefined as number|undefined,markers:[] as {id:string;label:string;x:number;y:number;aimed:boolean}[]}));
 
   useEffect(()=>{
     const surface=canvas.current!;
@@ -33,9 +37,9 @@ export default function IsoPage(){
     let dead=false;
     let introT=-1,introGo=false,phoneNoteAt=0,zoomWant=false,zoomK=0,zoomMoving=false;
     // Close looks at the wall: the camera moves up to the breaker, the fuse box or the diagram; the fuse box's knife switch is turned by holding J.
-    let focusK=0,focusId:'breaker'|'fuse'|'diagram'|'inventory'|null=null,crank=0,crankHeld=false,crankSounding=false;
+    let focusK=0,focusId:'breaker'|'fuse'|'diagram'|'inventory'|'terminal'|null=null,crank=0,crankHeld=false,crankSounding=false;
     const lines=['lights','locks','cctv'] as const;
-    const crankReady=()=>withinReach('fuseBox',state,.85)&&state.breaker.length===3&&!state.fed&&mode==='play'&&!panel;
+    const crankReady=()=>withinReach('fuseBox',state,.85)&&state.wired&&state.breaker.length===3&&!state.fed&&mode==='play'&&!panel;
     const swapBattery=()=>{
       if(mode!=='play'||panel)return;
       if(!state.items.includes('battery')){inform('Запасной батареи нет.');emit();return;}
@@ -46,10 +50,12 @@ export default function IsoPage(){
       if(state.power||!state.doors.technical)return;
       const line=lines[i]!,before=state.breaker.length,out=pressLine(state,line);
       const ok=out.state.breaker.length>before;
-      sound.lever(settings,ok);apply(out);
+      const go=()=>{sound.lever(settings,ok);apply(out);emit();};
+      if(!world?.pressLever(i,go)&&!world?.gesturing)go();
     };
     const endIntro=()=>{if(introT<0)return;introT=-1;sound.stopIntro();world?.endIntro();sound.camOn(settings);yaw=START_YAW;pitch=-.06;emit();};
-    let markers:{id:ObjectId;x:number;y:number}[]=[],markClock=0,perf=coarse?1:0;
+    let loose:ReturnType<IsoWorld['aimLoose']>;
+    let markers:{id:ObjectId;x:number;y:number}[]=[],markClock=0;const governor=new Governor(coarse?1:0);
     let cctv=startCCTV(),saveClock=0,uiClock=0,walked=0,drawer=false;
     let direction:Point={x:0,z:1},speed=0;
     // First person: look angles, smoothed velocity, stance and stamina.
@@ -60,9 +66,9 @@ export default function IsoPage(){
     const portraitBlocked=()=>coarse&&innerHeight>innerWidth;
     const unlockPointer=()=>{try{if(document.pointerLockElement===surface){ignoreUnlock=true;document.exitPointerLock();}}catch{/* not locked */}};
     const keys=new Set<string>(),sound=new IsoSound();
-    const emit=()=>setView({mode,panel,state,settings,saved:!!active,hint:target?OBJECTS[target].label:'',notice,loading,
-      cctv:{...cctv,availableFuture:state.items.includes('file'),evidence:isEvidence(cctv.camera,cctv.tape,cctv.time)},document:documentView,dead,intro:introT>=0,introPrompt:introT>=0?(world?.introPrompt(introT)??''):'',fp:{locked:locked||coarse,stamina},
-      markers:markers.map(m=>({id:m.id,label:OBJECTS[m.id].label,x:m.x,y:m.y,aimed:m.id===target}))});
+    const emit=()=>setView({mode,panel,state,settings,saved:!!active,hint:target?OBJECTS[target].label:world?.loose?.held?'Положить':loose?.thing.spec.label??'',carrying:!!world?.loose?.held,notice,loading,crank:mode==='play'&&!panel&&crankReady()?crank:undefined,
+      cctv:{...cctv,availableFuture:state.items.includes('file'),evidence:isEvidence(cctv.camera,cctv.tape,cctv.time)},document:documentView,dead,intro:introT>=0,introPrompt:introT>=0?(world?.introPrompt(introT)??''):'',introCaption:introT>=0?(world?.introCaption(introT)??''):'',introTitle:introT>=26.9,fp:{locked:locked||coarse,stamina},
+      markers:[...markers.map(m=>({id:m.id as string,label:OBJECTS[m.id].label,x:m.x,y:m.y,aimed:m.id===target})),...(loose?[{id:'loose',label:loose.thing.spec.label,x:loose.x,y:loose.y,aimed:true}]:[])]});
     const inform=(s:string)=>{notice=s;noticeUntil=clock+5.6;};
     const persist=()=>{
       if(mode!=='play'&&mode!=='complete')return;
@@ -105,14 +111,25 @@ export default function IsoPage(){
         if(world.phoneBusy||phoneNoteAt>0)return;
         if(world.beginPhone()){sound.phoneCall(settings);phoneNoteAt=clock+5.3;return;}
       }
+      // everything else is done by hand too: the result comes when the fingers touch the thing
+      if(world?.gesturing)return;
+      const door=doorFor[id],after=act(state,id),gained=after.state.items.length>state.items.length;
+      const reads=!!after.document&&!gained||after.panel==='breaker'||after.panel==='repair';
+      if(!reads&&world?.gesture(id,gained&&!after.document?'take':door||id==='exitDoor'?'push':'press',()=>{if(mode==='play'&&!panel){commit(id);if(door&&act(state,id).state===state&&!state.doors[door])sound.lever(settings,false);}}))return;
       commit(id);
+    };
+    const useLoose=()=>{
+      if(!world||mode!=='play'||panel)return false;
+      if(world.loose?.held){world.dropLoose();return true;}
+      if(target||world.gesturing||world.busy)return false;
+      const l=world.aimLoose();return !!l&&world.takeLoose(l.thing);
     };
     /** Out through the exit door: the door sound, the picture fades, and the street outside (the gas station) opens in its place. */
     let leaving=false;
     const leave=()=>{
       if(leaving)return;leaving=true;
       sound.cue('door',settings);setPanel(null);mode='complete';persist();
-      window.setTimeout(()=>{window.location.href=`${import.meta.env.BASE_URL}?loc=station&from=admin`;},1600);
+      window.setTimeout(()=>{if(disposed)return;LoadingScreen.again();void go.current('?loc=station&from=admin');},1600);   // the same page: full screen and sound permission stay
     };
     const drop=()=>{
       if(mode!=='play'||panel||!world||!state.items.includes('torch')||world.busy)return;
@@ -144,9 +161,9 @@ export default function IsoPage(){
       if(!world)return;
       dead=false;
       state=restore&&active?active:newSave();
-      if(coarse){try{void surface.parentElement?.requestFullscreen?.().catch(()=>{});void (screen.orientation as unknown as {lock?:(o:string)=>Promise<void>}).lock?.('landscape').catch(()=>{});}catch{/* optional */}}
+      if(coarse)void enterFullscreen();
       yaw=START_YAW;pitch=-.06;vx=vz=0;stamina=1;tired=false;
-      world.syncPickups(state);
+      world.syncPickups(state);if(!restore)world.loose?.reset();
       world.onPropSettled=(id,pose)=>{if(!state.items.includes(id)){state={...state,props:{...state.props,[id]:pose}};persist();}};
       mode='play';target=null;notice='';setPanel(null);persist();
       // A new game opens with the drive and the crash (30 s); a loaded one goes straight in.
@@ -154,7 +171,7 @@ export default function IsoPage(){
       if(introT===0){
         // pictures and sound are both loaded first; the clock of the opening starts only when the sound is scheduled, so they stay together
         introGo=false;
-        void Promise.all([world.prepareIntro(),sound.unlock().then(()=>sound.prepareIntroAudio())]).then(()=>{if(introT>=0){sound.intro(settings,0,world?.introCrashTime??12.1);introGo=true;}}).catch(()=>endIntro());
+        void Promise.all([world.prepareIntro(YANDEX||settings.quality==='low'),sound.unlock().then(()=>sound.prepareIntroAudio())]).then(()=>{if(introT>=0){sound.intro(settings,0,world?.introCrashTime??12.1);introGo=true;}}).catch(()=>endIntro());
       }
       emit();
     };
@@ -180,7 +197,7 @@ export default function IsoPage(){
         if(disposed||id!==attempt){next.dispose();return;}
         await next.warmup(ctl);
         if(disposed||id!==attempt){next.dispose();return;}
-        world?.dispose();world=next;world.onKeyClink=l=>sound.jingle(l,settings);
+        world?.dispose();world=next;world.onKeyClink=l=>sound.jingle(l,settings);if(world.loose)world.loose.onKnock=l=>sound.cue('step',settings,.4+l);
         // the menu becomes the mode now, but the loading screen stays over it until its first frame is on the canvas
         ctl.start('frame');firstFrame=true;mode='title';loading='';emit();
       }catch(error){
@@ -194,7 +211,7 @@ export default function IsoPage(){
     const canMenu=()=>mode==='title'||mode==='play'||mode==='complete';
     dispatch.current=a=>{
       if(canMenu())void sound.unlock().catch(()=>{});
-      if(a.type!=='interact'&&a.type!=='breaker')sound.cue('ui',settings);
+      if(!['interact','breaker','touch','tick','crank'].includes(a.type))sound.cue('ui',settings);
       switch(a.type){
         case 'retry':if(mode==='error')void load();break;
         case 'start':
@@ -206,22 +223,27 @@ export default function IsoPage(){
         case 'title':
           persist();mode='title';setPanel(null);notice='';target=null;break;
         case 'panel':
-          if(a.panel==='pause'||a.panel==='inventory'||a.panel==='journal'){
+          if(a.panel==='cctv'){if(panel==='desk'){cctv=startCCTV();setPanel('cctv');}}
+          else if(a.panel==='pause'||a.panel==='inventory'||a.panel==='journal'){
             if(mode==='play'&&(panel===null||panel===a.panel))setPanel(panel===a.panel?null:a.panel);
           }else if(a.panel==='settings'||a.panel==='credits'){
             if(mode==='title'||panel==='pause'){back=panel;setPanel(a.panel);}
           }
           break;
         case 'resume':if(mode==='play')setPanel(null);break;
-        case 'close':{const p=panel==='settings'||panel==='credits'?back:null;back=null;setPanel(p);break;}
+        case 'close':{const p=panel==='settings'||panel==='credits'?back:panel==='cctv'?'desk':null;back=null;setPanel(p);break;}
         case 'settings':
           settings=sanitizeSettings({...settings,...a.patch});
           write(SETTINGS_KEY,settings);keys.clear();
           if(settings.view!=='fps')unlockPointer();
           break;
-        case 'interact':use(target);return;
+        case 'interact':if(!useLoose())use(target);return;
         case 'torch':flash();return;
-        case 'drop':drop();return;
+        case 'drop':if(!world?.dropLoose())drop();return;
+        case 'throw':world?.dropLoose(6);return;
+        case 'repair-done':if(panel==='repair'){sound.lever(settings,true);apply(repairFeed(state));}break;
+        case 'tick':sound.deckKey(settings);return;
+        case 'crank':if(a.on&&crankReady())keys.add('KeyJ');else keys.delete('KeyJ');return;
         case 'skip-intro':endIntro();return;
         case 'touch':
           if(a.move){tmx=a.move.x;tmz=a.move.z;}
@@ -250,10 +272,7 @@ export default function IsoPage(){
             apply(recordEvidence(state,cctv.camera,cctv.tape,cctv.time));
           }
           break;
-        case 'fullscreen':
-          if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
-          else void surface.parentElement?.requestFullscreen?.().catch(()=>{});
-          break;
+        case 'fullscreen':toggleFullscreen();break;
       }
       emit();
     };
@@ -267,7 +286,7 @@ export default function IsoPage(){
       if(fpOn()){
         if(coarse)return;
         if(document.pointerLockElement!==surface){try{void Promise.resolve(surface.requestPointerLock?.()).catch(()=>{});}catch{/* unsupported */}}
-        else use(target);
+        else if(!world?.dropLoose(6))use(target);   // a click throws what is carried
         return;
       }
       use(world?.select(event,state)??null);
@@ -287,13 +306,13 @@ export default function IsoPage(){
       if(e.code==='KeyR'&&mode==='play'&&!panel&&!(e.target instanceof HTMLInputElement)){e.preventDefault();zoomWant=true;return;}
       if(panel||mode!=='play'||(e.target instanceof HTMLInputElement))return;
       if(e.code===settings.keys.light){e.preventDefault();if(!e.repeat)flash();return;}
-      if(e.code==='KeyG'){e.preventDefault();if(!e.repeat)drop();return;}
+      if(e.code==='KeyG'){e.preventDefault();if(!e.repeat&&!world?.dropLoose())drop();return;}
       if(e.code==='KeyB'&&!dead){e.preventDefault();if(!e.repeat)swapBattery();return;}
       if(fpOn()&&e.code.startsWith('Arrow')){e.preventDefault();keys.add(e.code);return;}
       if(e.code==='KeyJ'&&crankReady()){e.preventDefault();keys.add('KeyJ');return;}
       if(e.code==='Tab'||e.code==='KeyJ'||e.code===settings.keys.interact){
         e.preventDefault();if(e.repeat)return;
-        if(e.code===settings.keys.interact)use(target);
+        if(e.code===settings.keys.interact){if(!useLoose())use(target);}
         else dispatch.current({type:'panel',panel:e.code==='Tab'?'inventory':'journal'});
         return;
       }
@@ -313,7 +332,7 @@ export default function IsoPage(){
       if(!locked)ignoreUnlock=false;
       emit();
     };
-    const visibility=()=>{if(document.hidden)blur();};
+    const visibility=()=>{sound.hush(document.hidden||platformPaused());if(document.hidden)blur();};
     const available=(id:ObjectId)=>{
       if(id==='underDesk'&&state.items.includes('technicalKey'))return false;
       if(id==='vhs'&&state.items.includes('vhs'))return false;
@@ -331,7 +350,8 @@ export default function IsoPage(){
       return next;
     };
     const step=(dt:number,draw=true)=>{
-      const gameplay=mode==='play'&&!panel&&!portraitBlocked()&&introT<0&&!dead;
+      const gameplay=mode==='play'&&!panel&&!portraitBlocked()&&introT<0&&!dead&&!platformPaused();
+      tellPlatform(gameplay);
       clock+=dt;
       // The camera's battery: a bit under 17 minutes for a full one; B swaps in a fresh battery. At zero the picture dies and the game is lost.
       if(gameplay&&introT<0&&!dead&&state.charge>0){
@@ -348,7 +368,7 @@ export default function IsoPage(){
         if(knife&&!knife.onStop)knife.onStop=(at,hit)=>sound.leverStop(settings,at,hit);
         if(crankHeld)sound.crankProgress(crank,knife?Math.abs(knife.speed)/.48:1);
         if(crank>=1&&!state.fed&&crankReady()){crankHeld=false;crankSounding=false;sound.crankStop(0);sound.powerOn(settings);apply(feedPower(state));}
-        const fid:typeof focusId=panel==='breaker'?'breaker':panel==='inventory'&&fpOn()?'inventory':panel==='document'&&documentView?.wall?'diagram':crankHeld?'fuse':null;
+        const fid:typeof focusId=panel==='breaker'?'breaker':panel==='repair'?'fuse':panel==='desk'?'terminal':panel==='inventory'&&fpOn()?'inventory':panel==='document'&&documentView?.wall?'diagram':crankHeld?'fuse':null;
         if(fid)focusId=fid;
         focusK+=((fid?1:0)-focusK)*Math.min(1,dt*(fid?4.5:5.5));if(Math.abs((fid?1:0)-focusK)<.004)focusK=fid?1:0;
         if(focusK===0)focusId=null;
@@ -407,7 +427,7 @@ export default function IsoPage(){
         const near=fpOn()?(world.aimTarget(state,available)??null):pick();if(near!==target){target=near;emit();}
         if(fpOn()){
           markClock+=dt;
-          if(markClock>.07){markClock=0;markers=world.markers(state,available).map(({id,x,y})=>({id,x,y}));emit();}
+          if(markClock>.07){markClock=0;markers=world.markers(state,available).map(({id,x,y})=>({id,x,y}));loose=target?undefined:world.aimLoose();emit();}
         }else if(markers.length){markers=[];emit();}
         saveClock+=dt;
         if(saveClock>1.25&&active!==state){saveClock=0;persist();}
@@ -418,13 +438,13 @@ export default function IsoPage(){
         if(uiClock>=.075){uiClock=0;emit();}
       }
       if(notice&&clock>noticeUntil){notice='';emit();}
-      const menu=mode==='title',paused=document.hidden||!!panel||mode==='complete';
+      const menu=mode==='title',paused=document.hidden||platformPaused()||!!panel||mode==='complete';
       world?.animateDoors(state,paused?0:dt);
       if(!draw)return;
       sound.mix(settings,{paused,power:state.power,menu});
-      if(!document.hidden&&introT>=0&&mode==='play')world?.renderIntro(introT,settings,clock,perf);
+      if(!document.hidden&&introT>=0&&mode==='play')world?.renderIntro(introT,settings,clock,governor.perf);
       else if(!document.hidden&&(mode==='title'||mode==='play'||mode==='complete')){
-        world?.render({charge:state.charge,zoom:zoomK,focusK,focusId,crank,state,settings,menu,paused,cctv:panel==='cctv'?cctv:null,time:clock,dt,perf,reading:panel==='document'&&fpOn()&&!documentView?.wall,readingDoc:documentView,
+        world?.render({charge:state.charge,zoom:zoomK,focusK,focusId,crank,state,settings,menu,paused,cctv:panel==='cctv'?cctv:null,time:clock,dt,perf:governor.perf,reading:panel==='document'&&fpOn()&&!documentView?.wall,readingDoc:documentView,
           direction,speed,target:panel?null:target,drawer,look:{yaw,pitch},crouch,sprint:sprinting,press,kick});
         if(firstFrame&&world){
           // the frame just drawn reaches the screen with the next one; only then does the loading screen go
@@ -435,22 +455,13 @@ export default function IsoPage(){
     };
     // Heat: a phone or a laptop must not run flat out. Frames are paced (60 at most, 30 on phones and on the low setting), and a governor trades the
     // size of the low-resolution picture for speed when the frame time stays high, and gives it back when there is room.
-    let govAcc=0,govN=0,govHold=0;
     const loop=(now:number)=>{
       const target=mode==='title'?30:(coarse||settings.quality==='low')?30:60;
       const minFrame=1000/target-2.5;
       if(!manual&&now-previous>=minFrame){
         const ms=now-previous;
         const dt=Math.min(.06,ms/1000);previous=now;
-        if(mode==='play'&&!document.hidden){
-          govAcc+=Math.min(ms,100);govN++;govHold=Math.max(0,govHold-ms);
-          if(govN>=45){
-            const avg=govAcc/govN,slow=avg>1000/target*1.28;
-            if(slow&&perf<3&&govHold<=0){perf++;govHold=4000;}
-            else if(!slow&&avg<1000/target*1.08&&perf>0&&govHold<=0){perf--;govHold=9000;}
-            govAcc=0;govN=0;
-          }
-        }
+        if((mode==='play'||mode==='title')&&!document.hidden)governor.frame(ms,target);
         step(dt);
       }
       raf=requestAnimationFrame(loop);
@@ -483,8 +494,10 @@ export default function IsoPage(){
         emit();
       };
     }
+    const offPause=onPlatformPause(on=>{keys.clear();sound.hush(on);if(!on)previous=performance.now();});
     void load();raf=requestAnimationFrame(loop);
     return ()=>{
+      offPause();tellPlatform(false);
       disposed=true;lifetime.abort();cancelAnimationFrame(raf);world?.dispose();sound.dispose();
       for(const type of ['contextmenu','selectstart','gesturestart','gesturechange','gestureend','dblclick','dragstart'])document.removeEventListener(type,block);
       document.removeEventListener('touchmove',multi);

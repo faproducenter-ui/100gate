@@ -65,36 +65,28 @@
 }
 
 .iso-title { position: absolute; inset: 0; display: grid; align-items: center; pointer-events: auto; }
-.iso-title-shade {
+.iso-title::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #0508069c, transparent 34%); }
+.iso-ui .iso-title .iso-wordmark {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #0a0c0beb, #0a0c0bcc 20%, #0a0c0b6b 40%, #0a0c0b10 69%, transparent),
-    linear-gradient(0deg, #05060599, transparent 25%, transparent 86%, #05060548);
-  pointer-events: none;
-}
-.iso-title-content {
-  position: relative;
-  width: min(32rem, 85vw);
-  margin-inline-start: max(clamp(22px, 8vw, 148px), env(safe-area-inset-left, 0px));
-  padding: var(--iso-top) 0 var(--iso-bottom);
-}
-.iso-ui .iso-wordmark {
-  margin: 0 0 clamp(24px, 6vh, 62px);
-  width: fit-content;
+  inset: max(4.5vh, env(safe-area-inset-top)) auto auto max(4vw, env(safe-area-inset-left));
+  margin: 0;
   color: #e3ddd0;
-  font-family: "Arial Narrow", "Aptos Narrow", "Segoe UI", system-ui, sans-serif;
-  font-size: clamp(50px, 9vw, 136px);
-  font-weight: 760;
-  letter-spacing: -.045em;
-  line-height: .92;
-  text-shadow: 0 3px 24px #090a08aa;
+  font-family: Bahnschrift, "DIN Alternate", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  font-size: clamp(34px, 9.5vh, 92px);
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1;
+  text-shadow: 0 2px 22px #050806;
+  pointer-events: none;
+  transition: opacity .4s;
 }
+.iso-title[data-pressed="start"] .iso-wordmark, .iso-title[data-pressed="continue"] .iso-wordmark { opacity: 0; }
+/* the lettering is on the tape itself: the button over it only takes the press and shows where the keyboard is */
+.iso-ui .iso-tape { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 3px; background: none; cursor: pointer; pointer-events: auto; }
+.iso-ui .iso-tape::after { content: ""; position: absolute; inset: -4px -8px; }
+.iso-ui .iso-tape span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.iso-ui .iso-tape:focus-visible { outline: 2px solid #a9d3da; outline-offset: 5px; }
 .iso-wordmark span { display: inline-block; margin-inline-start: .1em; font-size: .76em; font-weight: 420; color: #bdad8e; letter-spacing: .015em; }
-.iso-title-nav {
-  display: grid;
-  width: min(100%, 21rem);
-  border-block: 1px solid #c8b79155;
-}
 .iso-ui .iso-button {
   display: inline-flex;
   align-items: center;
@@ -108,25 +100,6 @@
 }
 .iso-ui .iso-button:hover { background: #36382e; border-color: #9c916c; }
 .iso-ui .iso-button:active { background: #424235; }
-.iso-ui .iso-title-nav .iso-button {
-  position: relative;
-  justify-content: space-between;
-  padding-inline: 0 .6em;
-  min-height: max(48px, 3.7em);
-  font-size: clamp(16px, calc(17px * var(--iso-text, 1)), 25px);
-  font-weight: 570;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid #ada1802a;
-}
-.iso-ui .iso-title-nav .iso-button:last-child { border: 0; }
-.iso-ui .iso-title-nav .iso-button svg { opacity: .28; transition: opacity .16s, transform .16s; }
-.iso-ui .iso-title-nav .iso-button:hover, .iso-ui .iso-title-nav .iso-button:focus-visible {
-  color: #f0dfb7;
-  background: linear-gradient(90deg,#c8b38c17,transparent);
-}
-.iso-ui .iso-title-nav .iso-button:is(:hover,:focus-visible) svg { opacity: 1; transform: translateX(3px); }
-
 .iso-hud { position: absolute; inset: 0; }
 .iso-objective {
   position: absolute;
@@ -427,13 +400,12 @@
 .iso-cctv-shell .iso-dialog-head { margin: 0; padding: 0 0 .45em; border: 0; }
 .iso-cctv-shell .iso-dialog-head h2 { text-shadow: 0 2px 6px #000; font-size: 1.25em; }
 
-.iso-ui[data-motion="off"] *, .iso-ui[data-flicker="reduced"] @media (prefers-reduced-motion: reduce) {
+.iso-ui[data-motion="off"] * { animation: none !important; transition-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
   .iso-ui * { animation: none !important; transition-duration: 0s !important; }
 }
 @media (max-width: 650px) {
-  .iso-title-shade { background: linear-gradient(90deg,#070a08f2,#090b09ab 55%,#090b0941); }
   .iso-options { grid-template-columns: 1fr; }
-  .iso-title-content { margin-inline-start: var(--iso-left); }
   .iso-inventory { grid-template-columns: 1fr; }
     .iso-objective { max-width: min(46vw,23em); }
 }
@@ -442,9 +414,6 @@
 }
 @media (max-height: 500px) {
   .iso-ui { --iso-margin-y: 9px; }
-  .iso-title-content { width: min(48vw, 23rem); }
-  .iso-ui .iso-wordmark { font-size: clamp(40px, 11vh, 70px); margin-bottom: 14px; }
-  .iso-ui .iso-title-nav .iso-button { min-height: 44px; }
   .iso-dialog { padding: 10px; }
   .iso-dialog-head { margin-bottom: .45em; padding-bottom: .4em; }
   .iso-cctv-shell .iso-dialog-head { padding-bottom: .15em; }
@@ -557,7 +526,7 @@ html, body, #root { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 .iso-paper-key { position: absolute; left: 0; right: 0; bottom: 1.2vh; margin: 0; text-align: center; font-family: var(--analog-font); font-size: calc(var(--ph, .5) * 2.4vh); letter-spacing: .1em; opacity: .55; }
 @keyframes iso-paper-in { from { opacity: 0; } to { opacity: .92; } }
 
-.iso-intro-skip { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); background: none; border: 0; color: #cfe0dc99; font-family: var(--analog-font); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; padding: 10px 8px; cursor: pointer; pointer-events: auto; animation: iso-paper-in 1s ease 1.5s both; }
+.iso-intro-skip { z-index: 1; position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); background: none; border: 0; color: #cfe0dc99; font-family: var(--analog-font); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; padding: 10px 8px; cursor: pointer; pointer-events: auto; animation: iso-paper-in 1s ease 1.5s both; }
 
 .iso-intro-prompt { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); margin: 0; color: #e6f0ee; font-family: var(--analog-font); font-size: clamp(.8rem, 2.1vh, 1.15rem); letter-spacing: .06em; text-shadow: 0 0 6px #9fd0c8aa, 0 1px 0 #000; pointer-events: none; animation: iso-paper-in .4s ease both; }
 
@@ -727,3 +696,12 @@ html, body, #root { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 .iso-leaving p{color:#9a968a;letter-spacing:.4em;text-transform:uppercase;font-size:14px;opacity:0;animation:iso-leave-t 1.5s .6s both}
 @keyframes iso-leave{from{background:rgba(0,0,0,0)}to{background:#000}}
 @keyframes iso-leave-t{to{opacity:1}}
+
+/* the opening as a film: bars that close in, captions, the name of the game over the house */
+.iso-film i { position: absolute; left: 0; right: 0; height: 9.5%; background: #000; transition: transform 1.6s cubic-bezier(.4, 0, .2, 1); pointer-events: none; }
+.iso-film i:first-child { top: 0; } .iso-film i:last-child { bottom: 0; }
+.iso-film[data-wide="false"] i:first-child { transform: translateY(-100%); } .iso-film[data-wide="false"] i:last-child { transform: translateY(100%); }
+.iso-film-caption { position: absolute; left: max(5%, env(safe-area-inset-left)); bottom: 14%; margin: 0; max-width: 70%; color: #e4ebe6; font-family: var(--analog-font); font-size: clamp(.84rem, 2.4vh, 1.2rem); letter-spacing: .04em; text-shadow: 0 1px 3px #000, 0 0 12px #000; pointer-events: none; animation: film-text .7s ease both; }
+.iso-film-title { position: absolute; right: max(7%, env(safe-area-inset-right)); top: 13%; margin: 0; color: #f0ebdd; font-size: clamp(2.6rem, 11vh, 6.4rem); line-height: 1; pointer-events: none; text-shadow: 0 0 40px #000; animation: film-text 1.6s ease both; }
+.iso-film-title b { font-weight: 800; } .iso-film-title span { font-weight: 200; margin-left: .06em; }
+@keyframes film-text { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }

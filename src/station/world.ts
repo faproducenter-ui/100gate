@@ -6,7 +6,13 @@ import {loadWalk,type WalkGrid,type WalkInfo} from './walk';
 import type {Settings} from '../iso/contracts';
 import {FpRig} from '../iso/fps';
 import {AnalogPass} from '../iso/analog';
+import {antialias,pictureLines,pixelRatio} from '../iso/quality';
 import {fireFlicker} from '../iso/flame';
+import {PaperInspectView,publishSheet} from '../iso/paperInspect';
+import {throughLens} from '../iso/analog';
+import type {GestureKind} from '../iso/gesture';
+import type {PaperKind} from '../iso/contracts';
+import {addDetail,nightSky,type DetailKind} from './detail';
 import {byteFraction,paintOpportunity,type LoadingController} from '../boot/loading';
 
 /** Data written by tools/gas-station/export_station.py. Positions are Blender coordinates (x east, y north, z up). */
@@ -54,19 +60,21 @@ export class StationWorld{
   readonly doorWant:Record<string,number>={};
   private readonly pineChunks:T.InstancedMesh[]=[];
   private time=0;
-  private width=0;private height=0;
+  /** papers are held up in both hands, as indoors */
+  private readonly inspect?:PaperInspectView;private paperKey='';private armWait=0;private reading=false;private flameLit=false;
 
-  private constructor(canvas:HTMLCanvasElement,readonly data:StationData,readonly walk:WalkGrid,gltf:T.Object3D,viewmodel?:{scene:T.Object3D;animations:T.AnimationClip[]}){
+  private constructor(canvas:HTMLCanvasElement,readonly data:StationData,readonly walk:WalkGrid,gltf:T.Object3D,viewmodel?:{scene:T.Object3D;animations:T.AnimationClip[]},paper?:{scene:T.Object3D;animations:T.AnimationClip[]}){
     this.fps=new FpRig(this.scene,viewmodel);
+    if(viewmodel&&paper){this.inspect=new PaperInspectView(viewmodel,paper);this.fps.vm.scene.add(this.inspect.root);this.fps.vm.extras.push(this.inspect);}
     this.fps.camera.far=420;this.fps.camera.updateProjectionMatrix();
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+    this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
     this.renderer.outputColorSpace=T.SRGBColorSpace;
-    this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.35;
+    this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.35;this.renderer.debug.checkShaderErrors=import.meta.env.DEV;
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
-    this.scene.background=new T.Color(0x04070e);
-    this.scene.fog=new T.FogExp2(0x060a12,.011);
+    this.scene.background=new T.Color(0x0a1220);
+    this.scene.fog=new T.FogExp2(0x0c1522,.0085);
     this.fire.castShadow=false;this.scene.add(this.fire);
-    this.analog.setExposure(1.9);   // the renderer's own exposure (1.35) does not reach a render target; the analog pass tone-maps instead
+    this.analog.setExposure(2.35);this.analog.setSaturation(.8);   // a moonlit night the player can walk in; the renderer's own exposure does not reach a render target
     this.buildWorld(gltf);
     this.buildLights();
     this.buildSky();
@@ -83,15 +91,16 @@ export class StationWorld{
     const draco=new DRACOLoader();draco.setDecoderPath(import.meta.env.BASE_URL+'assets/iso/draco/');
     const loader=new GLTFLoader();loader.setDRACOLoader(draco);loader.setMeshoptDecoder(MeshoptDecoder);
     try{
-      const [gltf,walk,vm]=await Promise.all([
+      const [gltf,walk,vm,paper]=await Promise.all([
         boot.track('models',()=>loader.loadAsync(base+`station-${STATION_VERSION}.glb`,e=>boot.progress('models',byteFraction(e)*.97))),
         boot.track('walk',()=>loadWalk(base+data.walk.file,data.walk)),
-        boot.track('viewmodel',()=>loader.loadAsync(base+'viewmodel-9.glb',e=>boot.progress('viewmodel',byteFraction(e)*.97))).catch(()=>undefined)]);
-      return await boot.track('world',async()=>{await paintOpportunity();return new StationWorld(canvas,data,walk,gltf.scene,vm&&{scene:vm.scene,animations:vm.animations});});
+        boot.track('viewmodel',()=>loader.loadAsync(base+'viewmodel-9.glb',e=>boot.progress('viewmodel',byteFraction(e)*.97))).catch(()=>undefined),
+        loader.loadAsync(base+'paper-inspect-2.glb').catch(()=>undefined)]);
+      return await boot.track('world',async()=>{await paintOpportunity();return new StationWorld(canvas,data,walk,gltf.scene,vm&&{scene:vm.scene,animations:vm.animations},paper&&{scene:paper.scene,animations:paper.animations});});
     }finally{draco.dispose();}
   }
   /** Compile the shaders of the opening view before the first frame, so it does not stall or show half-built materials. */
-  warmup(boot:LoadingController){return boot.track('shaders',()=>this.renderer.compileAsync(this.scene,this.camera));}
+  warmup(boot:LoadingController){return boot.track('shaders',()=>this.analog.compile(this.renderer,this.scene,this.camera));}
 
   /**
    * The motel's front had a second, solid siding wall laid over the one with the door openings (house_build.py, wall 'Wd'
@@ -128,6 +137,8 @@ export class StationWorld{
         if(m.name.includes('ScreenBroken'))this.screenMats.push(m);
         if(m.alphaTest>0)m.side=T.DoubleSide;
       }
+      const kind:DetailKind|undefined=/Asphalt|Road|Concrete|Curb/i.test(name)?'asphalt':/Dirt|Mountain|Grass|Ground/i.test(name)?'ground':/Wall|Siding|Plaster|Brick|Roof|Floor/i.test(name)?'wall':undefined;
+      if(kind)for(const m of mats)if(m instanceof T.MeshStandardMaterial)addDetail(m,kind);
       const big=name.startsWith('S_W_Dirt')||name.startsWith('S_S_Mountain')||name.startsWith('S_W_Asphalt');
       o.receiveShadow=true;o.castShadow=!big;
     });
@@ -172,23 +183,23 @@ export class StationWorld{
   }
 
   private buildLights(){
-    this.scene.add(new T.HemisphereLight(0x2a3b5a,0x0d0a07,.55));
+    this.scene.add(new T.HemisphereLight(0x86a0c6,0x40382e,1.9));
     const r=rng(7);
     for(const l of this.data.lights){
       const color=new T.Color(l.color[0],l.color[1],l.color[2]);
       const pos=toThree(l.pos[0]!,l.pos[1]!,l.pos[2]!);
       let light:T.Light;
       if(l.type==='SUN'){
-        const d=new T.DirectionalLight(color,Math.min(l.energy,1.2)*.75);
+        const d=new T.DirectionalLight(color,Math.min(l.energy,1.2)*1.25);
         const dir=toThree(l.dir![0]!,l.dir![1]!,l.dir![2]!);
         d.position.copy(dir.clone().multiplyScalar(-60));d.target.position.set(0,0,0);this.scene.add(d.target);
-        d.castShadow=true;d.shadow.mapSize.set(2048,2048);const c=d.shadow.camera;c.left=-45;c.right=45;c.top=45;c.bottom=-45;c.near=1;c.far=160;d.shadow.bias=-.0006;d.shadow.normalBias=.04;
+        d.castShadow=true;d.shadow.autoUpdate=false;d.shadow.mapSize.set(2048,2048);const c=d.shadow.camera;c.left=-45;c.right=45;c.top=45;c.bottom=-45;c.near=1;c.far=160;d.shadow.bias=-.0006;d.shadow.normalBias=.04;
         light=d;
       }else if(l.type==='SPOT'){
         const s=new T.SpotLight(color,l.energy*W2CD,0,(l.angle??1)/2,l.blend??.3,2);
         const dir=toThree(l.dir![0]!,l.dir![1]!,l.dir![2]!);
         s.position.copy(pos);s.target.position.copy(pos.clone().add(dir));this.scene.add(s.target);
-        if(l.name==='ShopLamp_Spot'){s.castShadow=true;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0004;s.shadow.camera.near=.2;}
+        if(l.name==='ShopLamp_Spot'){s.castShadow=true;s.shadow.autoUpdate=false;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0004;s.shadow.camera.near=.2;}
         light=s;
       }else{
         const p=new T.PointLight(color,l.energy*W2CD,l.energy>200?30:14,2);p.position.copy(pos);light=p;
@@ -217,6 +228,7 @@ export class StationWorld{
     ctx.fillStyle=grd;ctx.fillRect(0,0,128,128);
     const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
     const moon=new T.Sprite(new T.SpriteMaterial({map:tex,fog:false,depthWrite:false,transparent:true}));
+    this.sky.add(nightSky(dir));
     moon.position.copy(dir.multiplyScalar(340));moon.scale.setScalar(40);moon.renderOrder=-1;this.sky.add(moon);
   }
   private sky!:T.Points;
@@ -254,6 +266,9 @@ export class StationWorld{
   toggleDoor(id:string){this.doorWant[id]=this.doorWant[id]?0:1;if(this.doorWant[id])this.setDoorBlocker(id,false);return !!this.doorWant[id];}
   /** Opening/closing motion; a door stays solid until it has swung mostly open, and becomes solid again when it closes. */
   private animateDoors(dt:number){
+    // the only things that move and cast here are the doors: the shadow maps are redrawn for them, not every frame
+    const moving=Object.keys(DOORS).some(id=>this.doorOpen[id]!==this.doorWant[id]);
+    if(moving||this.shadowFrames>0){this.shadowFrames=moving?2:this.shadowFrames-1;for(const l of this.lights)if(l.light.castShadow)(l.light as T.SpotLight).shadow.needsUpdate=true;}
     const q=new T.Quaternion(),up=new T.Vector3(0,1,0);
     for(const [id,d] of Object.entries(DOORS)){
       const want=this.doorWant[id]!,cur=this.doorOpen[id]!;
@@ -268,21 +283,38 @@ export class StationWorld{
   /** World position of a named node (three coordinates). */
   nodePos(name:string){const n=this.scene.getObjectByName(name);return n?n.getWorldPosition(new T.Vector3()):undefined;}
 
-  resize(w:number,h:number,settings:Settings){
-    const cap=settings.quality==='low'?1:settings.quality==='medium'?1.5:2;
-    this.renderer.setPixelRatio(Math.max(.55,Math.min(devicePixelRatio,cap)*settings.scale));
-    if(w!==this.width||h!==this.height){this.width=w;this.height=h;this.renderer.setSize(w,h,false);this.fps.setAspect(w/h);this.analog.resize(w,h,settings.quality==='low'?360:480);}
-    this.renderer.shadowMap.enabled=settings.shadows&&settings.quality!=='low';
+  private sized='';private shadowFrames=3;
+  resize(w:number,h:number,settings:Settings,perf=0){
+    if(!w||!h)return;
+    const lines=pictureLines(settings,h,perf),key=[w,h,lines,settings.quality].join();
+    if(key!==this.sized){
+      this.sized=key;this.renderer.setPixelRatio(pixelRatio(settings));this.renderer.setSize(w,h,false);this.fps.setAspect(w/h);
+      this.analog.setDetail(antialias(settings.quality));this.analog.resize(w,h,lines);
+    }
+    const shadows=settings.shadows&&settings.quality!=='low';if(this.renderer.shadowMap.enabled!==shadows){this.renderer.shadowMap.enabled=shadows;this.shadowFrames=3;}
   }
 
   /** One frame. x,y: Blender ground position; yaw as the station page keeps it (looking along (-sin yaw, cos yaw)). */
   render(f:{dt:number;time:number;x:number;y:number;floor:number;yaw:number;pitch:number;speed:number;sprint:boolean;crouch:number;
-    torch:boolean;lit:boolean;charge:number;settings:Settings;/** 0..1: down on one knee over the opened bag (Tab), as indoors */kneel?:number}){
+    torch:boolean;lit:boolean;charge:number;settings:Settings;/** 0..1: down on one knee over the opened bag (Tab), as indoors */kneel?:number;/** the paper being read */doc?:{title:string;text:string;kind?:PaperKind}}){
     this.time+=f.dt;
     this.animateDoors(f.dt);
     // the iso rig: yaw 0 faces three +Z; Blender (x,y) -> three (x,-y); its eye height is above the floor it stands on
+    const reading=!!f.doc;
+    if(reading!==this.reading){this.reading=reading;this.armWait=f.torch?.32:0;}
+    this.armWait=Math.max(0,this.armWait-f.dt);
+    const ins=this.inspect;
+    if(ins){
+      if(f.doc&&this.armWait<=0){if(this.paperKey!==f.doc.title||!ins.visible){this.paperKey=f.doc.title;ins.open({kind:f.doc.kind??'note',title:f.doc.title,text:f.doc.text,textOnSheet:false});}}
+      else if(!f.doc)ins.close();
+      ins.update(f.dt,{yaw:f.yaw,pitch:f.pitch},f.speed);if(!ins.visible)this.paperKey='';
+      document.documentElement.style.setProperty('--paper-w',String(Math.min(1,ins.settled)));
+      if(ins.settled>.01)publishSheet(ins.corners(),this.fps.vm.camera);
+    }else document.documentElement.style.setProperty('--paper-w','1');
+    const down=reading||this.armWait>0||!!ins?.visible;
+    this.fps.vm.around=this.flameLit?1:.45;
     this.fps.update({x:f.x,z:-f.y,yaw:f.yaw+Math.PI,pitch:f.pitch,speed:f.speed,sprint:f.sprint,crouch:f.crouch,dt:f.dt,time:f.time,
-      hasLight:f.torch,lightOn:f.lit,press:1,kick:1,bend:{x:0,y:f.floor,z:0}});
+      hasLight:f.torch,lightOn:f.lit,press:1,kick:1,armShown:down?0:f.torch||this.fps.vm.igniting?1:0,bend:{x:0,y:f.floor,z:0}});
     const cam=this.camera;
     const kneel=f.kneel??0;
     if(kneel>.001){
@@ -297,7 +329,9 @@ export class StationWorld{
     this.sky.position.copy(cam.position);
     const flame=f.torch&&f.lit?this.fps.flamePose():undefined,flick=fireFlicker(this.time);
     this.fire.color.setHSL(.075+.012*(fireFlicker(this.time,3)-1),1,.6);
-    if(flame){this.fire.position.copy(flame.position);this.fire.intensity=30*flame.level*flick;}else this.fire.intensity=0;
+    if(flame){this.fire.position.copy(flame.position);this.fire.intensity=30*flame.level*flick;}
+    else{this.fire.position.copy(cam.position).y+=.15;this.fire.color.setHex(0x9db6c4);this.fire.intensity=5;}   // eyes used to the dark
+    this.flameLit=!!flame;
     // flickering lights follow the pattern baked in Blender (24 fps), slightly jittered; reduced flicker keeps them steady
     const frame=Math.floor(this.time*24);
     for(const l of this.lights){
@@ -317,6 +351,19 @@ export class StationWorld{
     const low=T.MathUtils.clamp((24-f.charge)/24,0,1),dying=f.charge<=0?0:1-low*(.45*Math.max(0,Math.sin(this.time*13)*Math.sin(this.time*5.1+1)));
     this.analog.render(this.renderer,()=>{this.renderer.render(this.scene,cam);this.fps.vm.draw(this.renderer);},this.time,1+low*.9,dying,0);
   }
+  /** Where a spot (Blender coordinates) is on the screen, 0..1; undefined when it is out of view. */
+  onScreen(s:{x:number;y:number;z:number}){
+    const v=new T.Vector3(s.x,s.z,-s.y).project(this.camera);if(v.z>1||v.z<-1||Math.abs(v.x)>1.05||Math.abs(v.y)>1.05)return undefined;
+    const [x,y]=throughLens(v.x,v.y);return {x:(x+1)/2,y:(1-y)/2};
+  }
+  /** The free hand goes to a spot; `contact` runs when it gets there (as indoors). False: the hands cannot, act at once. */
+  gesture(s:{x:number;y:number;z:number},kind:GestureKind,torch:boolean,contact:()=>void,key=false){
+    const p=new T.Vector3(s.x,s.z,-s.y);
+    // a spot far off or behind an edge is still reached for in front of the hero, not through his own shoulder
+    return this.fps.vm.reach({kind,item:key?makeKey():undefined,onContact:contact,target:()=>{const v=this.camera.worldToLocal(p.clone());v.z=Math.min(v.z,-.35);v.x=T.MathUtils.clamp(v.x,v.z*.55,-v.z*.55);v.y=T.MathUtils.clamp(v.y,v.z*.6,-v.z*.35);return v;}},torch);
+  }
+  get gesturing(){return !!this.fps.vm.gestures?.active;}
+  get busy(){return this.fps.vm.igniting;}
   /** F with the torch and the lighter: the hands light it; onFlame when it catches. */
   ignite(onFlame:()=>void){if(!this.fps.vm.ready||!this.fps.vm.startIgnite(onFlame))onFlame();}
   dispose(){
@@ -324,4 +371,14 @@ export class StationWorld{
     this.renderer.dispose();
     this.scene.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Points){o.geometry.dispose();}});
   }
+}
+
+/** A worn brass key on a ring, as big as a real one: what the fingers bring back from a glove box or a drawer. */
+function makeKey(){
+  const g=new T.Group(),brass=new T.MeshStandardMaterial({color:0xb08a45,roughness:.38,metalness:.85});
+  const bow=new T.Mesh(new T.TorusGeometry(.011,.0032,8,24),brass),shaft=new T.Mesh(new T.CylinderGeometry(.0026,.0026,.038,10),brass);
+  shaft.position.y=-.030;g.add(bow,shaft);
+  for(const [y,l] of [[-.040,.009],[-.046,.007]] as const){const t=new T.Mesh(new T.BoxGeometry(l,.0035,.0022),brass);t.position.set(l/2,y,0);g.add(t);}
+  const ring=new T.Mesh(new T.TorusGeometry(.013,.0012,6,28),new T.MeshStandardMaterial({color:0x9aa0a4,roughness:.3,metalness:.95}));ring.position.y=.020;ring.rotation.y=.9;g.add(ring);
+  g.rotation.set(-.5,.3,.9);const o=new T.Group();o.add(g);return o;
 }

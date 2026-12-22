@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Flame, fireFlicker } from './flame';
+import { Gestures, Spring, type GestureRequest, type HandSide } from './gesture';
 export { Flame } from './flame';
 
 /** Eye heights in metres (hero is ~1.78 m tall). */
@@ -43,7 +44,16 @@ export class ViewModel {
   private readonly headMats: T.MeshStandardMaterial[] = [];
   private fireLight?: T.PointLight;                 // the flame lights the hands and the torch head in the viewmodel scene
   private leftArm?: T.Object3D;                      // only the lighting clip needs the left arm: otherwise it is folded to nothing so its sleeve does not hang in the corner
-  private lagYaw = 0; private lagPitch = 0; private prevYaw = 0; private prevPitch = 0; private started = false;
+  private readonly sky = new T.HemisphereLight(0xfff2dc, 0x25272c, 1.5);
+  private readonly key = new T.DirectionalLight(0xffe2b8, 2);
+  /** 0..1: how light it is where the hero stands; the hands must not glow in a dark room */
+  around = 1; private aroundNow = 1;
+  /** Reaching, taking, pressing and pushing with either hand (gesture.ts). */
+  gestures?: Gestures;
+  private rightArm?: T.Object3D;
+  /** The held torch has weight: it lags behind a turn, swings past and settles. */
+  private readonly swayX = new Spring(95, 11); private readonly swayY = new Spring(95, 11); private readonly swayRoll = new Spring(60, 7.5); private readonly wallPull = new Spring(120, 19);
+  private prevYaw = 0; private prevPitch = 0; private started = false;
   private shown = 0; private wasShown = false; private raiseT = 9; private walkW = 0; private rig?: T.Object3D;
   private readonly tmp = new T.Vector3();
   // --- hand interaction (reach IK, finger blend, carried prop) ---
@@ -61,8 +71,8 @@ export class ViewModel {
   constructor(source?: { scene: T.Object3D; animations: T.AnimationClip[] }) {
     this.scene.add(this.camera, this.pivot);
     this.pivot.add(this.model);
-    this.scene.add(new T.HemisphereLight(0xfff2dc, 0x25272c, 1.5));
-    const key = new T.DirectionalLight(0xffe2b8, 2.0); key.position.set(-.6, 1, .8); this.scene.add(key);
+    this.scene.add(this.sky);
+    this.key.position.set(-.6, 1, .8); this.scene.add(this.key);
     if (!source) return;
     const rig = clone(source.scene);
     rig.traverse(o => {
@@ -74,6 +84,8 @@ export class ViewModel {
     });
     this.rig = rig;
     this.model.add(rig);
+    this.scene.updateMatrixWorld(true);
+    this.gestures = new Gestures(rig, this.scene);
     this.mixer = new T.AnimationMixer(rig);
     const act = (name: string) => { const c = T.AnimationClip.findByName(source.animations, name); return c ? this.mixer!.clipAction(c) : undefined; };
     this.idle = act('torch_idle'); this.walk = act('torch_walk'); this.raise = act('torch_raise');
@@ -104,7 +116,7 @@ export class ViewModel {
     this.place(0.0, 0.06, -0.30, -14, 20, 0);   // the forearm sweeps in from the lower right, the torch head with its flame is in the frame
     this.model.rotation.y = Math.PI;
     // The torch and the lighters hang on helper bones (prop_*), the flames on flame_* bones: the clips move and scale them.
-    this.leftArm = rig.getObjectByName('upperarm_l');
+    this.leftArm = rig.getObjectByName('upperarm_l'); this.rightArm = rig.getObjectByName('upperarm_r');
     const body = rig.getObjectByName('prop_torch');
     this.flameNode = rig.getObjectByName('flame_torch'); this.lighterFlameNode = rig.getObjectByName('flame_lighter_l');
     if (this.flameNode) { this.torchFlame = new Flame(.34, 0, 16); this.flameNode.add(this.torchFlame.root); }
@@ -131,7 +143,14 @@ export class ViewModel {
 
   private get clipActive() { return this.pickupT >= 0 || this.igniteT >= 0 || this.lighterT >= 0; }
 
-  update(i: { dt: number; time: number; yaw: number; pitch: number; hold: number; press: number; kick: number; speed: number; run: boolean; lit?: boolean }) {
+  /** A hand goes for something in the world; false while the hands are busy with something else. The free hand is used: the right one holds the torch. */
+  reach(r: Omit<GestureRequest, 'side'>, torch: boolean) {
+    const side: HandSide = torch ? 'l' : 'r';
+    if (!this.ready || !this.gestures || this.clipActive || this.reachW > .001) return false;
+    return this.gestures.start({ ...r, side });
+  }
+
+  update(i: { /** 0..1: a wall right in front, the held thing is drawn back */ wall?: number; dt: number; time: number; yaw: number; pitch: number; hold: number; press: number; kick: number; speed: number; run: boolean; lit?: boolean }) {
     if (!this.ready || !this.mixer) return;
     const dt = clamp(i.dt, 0, .1);
     this.flameTime += dt;
@@ -143,7 +162,11 @@ export class ViewModel {
     const on = i.hold > .5;
     if (on && !this.wasShown && this.raise && !this.clipActive) { this.raise.reset(); this.raise.play(); this.raiseT = 0; }
     this.wasShown = on;
-    this.pivot.visible = this.shown > .015;
+    this.aroundNow = damp(this.aroundNow, this.around, 5, dt);
+    this.sky.intensity = 1.5 * this.aroundNow; this.key.intensity = 2 * this.aroundNow;
+    this.gestures?.update(dt);
+    const reaching = this.gestures?.side;
+    this.pivot.visible = this.shown > .015 || !!reaching;
     // Blend idle / walk by ground speed; the raise clip takes over for half a second after pickup.
     const moving = clamp((i.speed - .15) / .8, 0, 1);
     this.walkW = damp(this.walkW, moving, 8, dt);
@@ -181,13 +204,13 @@ export class ViewModel {
     const dyaw = this.started ? Math.atan2(Math.sin(i.yaw - this.prevYaw), Math.cos(i.yaw - this.prevYaw)) : 0;
     const dpitch = this.started ? i.pitch - this.prevPitch : 0;
     this.prevYaw = i.yaw; this.prevPitch = i.pitch; this.started = true;
-    // The arm trails the turn a little and settles back.
-    this.lagYaw = damp(this.lagYaw + dyaw * .9, 0, 6, dt);
-    this.lagPitch = damp(this.lagPitch + dpitch * .9, 0, 6, dt);
+    // The turn of the head leaves the hand behind; the springs bring it back, a little past, and settle.
+    this.swayX.value = clamp(this.swayX.value + dyaw * .55, -.16, .16); this.swayY.value = clamp(this.swayY.value + dpitch * .55, -.13, .13);
+    const lagYaw = this.swayX.step(0, dt), lagPitch = this.swayY.step(0, dt), roll = this.swayRoll.step(clamp(-dyaw / Math.max(dt, .004) * .035, -.16, .16), dt), wall = this.wallPull.step(clamp(i.wall ?? 0, 0, 1), dt);
     const out = 1 - this.shown, push = Math.sin(Math.PI * clamp(i.press, 0, 1)), reach = Math.sin(Math.PI * clamp(i.kick, 0, 1));
-    this.pivot.position.set(clamp(this.lagYaw, -.1, .1) * .5, -out * .35 - push * .006 - clamp(this.lagPitch, -.08, .08) * .4, -reach * .1);
+    this.pivot.position.set(lagYaw * .45, -out * .35 - push * .006 - lagPitch * .35 - wall * .05, -reach * .03 + wall * .17);
     this.pivot.position.add(this.pivotBase);
-    this.pivot.rotation.set(this.lagPitch * .5 + out * .5 + this.baseRot.x, this.lagYaw * .6 + this.baseRot.y, -out * .2 + this.baseRot.z, 'YXZ');
+    this.pivot.rotation.set(lagPitch * .5 + out * .5 + wall * .22 + this.baseRot.x, lagYaw * .6 + this.baseRot.y, roll - out * .2 + this.baseRot.z, 'YXZ');
     this.pivot.updateMatrixWorld(true);
     // Fingers: open relaxed hand <-> authored grip (only while no authored clip drives the fingers).
     if (!this.clipActive) for (const f of this.fingers) {
@@ -209,15 +232,17 @@ export class ViewModel {
     // The wrapped head is charred dark until the flame catches, then glows.
     const burn = this.flameNode ? clamp(this.flameNode.scale.x, 0, 1) : 0;
     for (const m of this.headMats) { m.color.setScalar(.12 + .88 * burn); m.emissive.setRGB(1, .42, .12); m.emissiveIntensity = burn * .9; }
-    this.leftArm?.scale.setScalar(this.igniteT >= 0 ? 1 : 1e-4);
+    this.leftArm?.scale.setScalar(this.igniteT >= 0 || reaching === 'l' ? 1 : 1e-4);
+    this.rightArm?.scale.setScalar(this.shown > .015 || reaching === 'r' ? 1 : 1e-4);
     this.rig?.updateMatrixWorld(true);
+    this.gestures?.pose();
     if (this.fireLight) {
       const f = this.flamePose();
       if (f) { this.fireLight.position.copy(f.position); this.fireLight.intensity = .28 * f.level * fireFlicker(this.flameTime); this.fireLight.color.setHSL(.072 + .012 * (fireFlicker(this.flameTime, 3) - 1), 1, .58); }
       else this.fireLight.intensity = 0;
     }
     if (this.pickupT >= 0) this.solvePickup(); else if (this.reachW > .001) this.solveReach();
-    for (const n of this.heldNodes) n.visible = this.carrying;
+    for (const n of this.heldNodes) n.visible = this.carrying && this.shown > .015;
     // While reaching into the world the hand is drawn with the main camera's field of view, so the hand and
     // the prop it touches line up on screen; it eases back to the fixed viewmodel FOV afterwards.
     const fov = T.MathUtils.lerp(this.baseFov, this.mainFov, this.fovMatch);
@@ -368,6 +393,8 @@ export type FpInput = {
   sprint: boolean; crouch: number; // crouch 0..1
   dt: number; time: number;
   hasLight: boolean; lightOn: boolean;
+  /** 0..1: how close a wall is in front of the hand */
+  wall?: number;
   /** Hand on screen (0/1) when the interaction system drives it; defaults to "holding the torch". */
   armShown?: number;
   /** The body bends toward something being picked up or put down (world offset of the eye, metres). */
@@ -442,7 +469,7 @@ export class FpRig {
 
     this.prevYaw = i.yaw; this.prevPitch = i.pitch; this.started = true;
     { const fov = 74 * (1 - .56 * this.zoom * this.zoom * (3 - 2 * this.zoom)); if (Math.abs(this.camera.fov - fov) > .02) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } }
-    this.vm.update({ dt, time: i.time, yaw: i.yaw, pitch: i.pitch, hold: i.armShown ?? (i.hasLight ? 1 : 0), press: i.press, kick: i.kick, speed: i.speed, run, lit: i.lightOn });
+    this.vm.update({ dt, time: i.time, yaw: i.yaw, pitch: i.pitch, hold: i.armShown ?? (i.hasLight ? 1 : 0), press: i.press, kick: i.kick, speed: i.speed, run, lit: i.lightOn, wall: i.wall });
     this.camera.updateMatrixWorld(true);
   }
 

@@ -7,7 +7,9 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
  *   mountain_road.glb (photogrammetry, daylight baked into the texture; graded to night here),
  *   car_generic_hatchback_gameready_with_interior.glb, large_camping_backpack_freegameready.glb.
  *
- *   0.0–12.6  night drive up the mountain road in the rain, a sign, an oncoming car with its high beams swerves into the lane
+ *   0.0– 3.4  a crane shot: one pair of headlights creeps up the mountain road in the rain
+ *   3.4– 6.1  from the roadside, low over the wet asphalt: the car comes, passes and its tail lights go
+ *   6.1–12.6  behind the wheel: a sign, an oncoming car with its high beams swerves into the lane
  *  12.6–15.6  white flash, black, ringing in the ears
  *  15.6–19.5  waking up in the wreck: the cracked windshield, the beams on the slope, hazard lights
  *  19.5–22.8  out of the car and along its side to the back, red tail lights
@@ -17,6 +19,10 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
  */
 export const INTRO_DURATION = 30;
 export const INTRO_ENABLED = true;
+/** the cuts of the opening: the crane shot ends, the shots from outside end */
+const LOW = 3.4, EXTERIOR = 6.1;
+/** Seen from the wheel the car is oversized and stands low, which suits that view. From outside it is brought to a real 4 m and put on its wheels. */
+const OUTSIDE = .62, WHEELS = 1.347 * OUTSIDE;
 
 const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -113,6 +119,8 @@ export class Intro {
   private readonly distantLight = new T.PointLight(0xffc77a, 0, 70, 1.1);
   /** the glow of a far-off window in the fog, at the end of the road */
   private readonly glow = new T.Sprite();
+  /** a cold light from above for the shots from outside, so that the car and the slopes have a shape */
+  private readonly moon = new T.DirectionalLight(0x9fbcd6, 0);
   private readonly house = new T.Group();
   /** a faint cold light on the front of the house, so that it reads as a shape in the fog */
   private readonly houseFill = new T.PointLight(0x9fb8d0, 0, 22, 1.3);
@@ -141,7 +149,8 @@ export class Intro {
 
   constructor(assets: TrailerAssets, shadows = false) {
     const s = this.scene;
-    s.background = new T.Color(0x0a1218); s.fog = new T.FogExp2(0x15222c, .04);
+    s.background = new T.Color(0x131d25); s.fog = new T.FogExp2(0x131d25, .032);
+    this.moon.position.set(-12, 20, -8); s.add(this.moon, this.moon.target);
     s.add(new T.HemisphereLight(0x3a5470, 0x0a1014, 2.0));
     s.add(this.root);
 
@@ -256,7 +265,7 @@ export class Intro {
     model.traverse(o => {
       const mesh = o as T.Mesh; if (!mesh.isMesh) return;
       mesh.frustumCulled = false;
-      if (mesh.name === 'Circle_Material.003_0') mesh.visible = false;
+      if (/^Circle_Material\.?003_0$/.test(mesh.name)) mesh.visible = false;   // the display stand under the model (the loader drops the dot from the name)
       if (/car_body|Bodywork/.test(mesh.name) && !Array.isArray(mesh.material)) {
         mesh.material = (mesh.material as T.MeshStandardMaterial).clone(); const b = mesh.material as T.MeshStandardMaterial; b.roughness = .45; b.metalness = .5; b.color.multiplyScalar(dirty ? .1 : .1); done.add(b);
         if (!dirty) { this.bodyMeshes.push(mesh); this.makeDentable(mesh, b); }
@@ -367,6 +376,14 @@ export class Intro {
     p.frustumCulled = false; return p;
   }
 
+  /** a caption of the film, bottom left: what the player is told before anything happens */
+  caption(t: number): string {
+    if (t > .9 && t < 3.3) return 'Район № 0. 4 декабря, 03:12';
+    if (t > 3.8 && t < 6) return 'Последний рейс перед закрытием дороги';
+    if (t > 6.6 && t < 9.4) return 'Навигатор молчит уже сорок минут';
+    return '';
+  }
+
   /** the prompt shown on screen at time t, in the style of the game's own hints */
   prompt(t: number): string {
     if (t > 18.3 && t < 19.6) return '[E] выйти из машины';
@@ -390,15 +407,12 @@ export class Intro {
     g.fillStyle = '#0d4a2f'; g.fillRect(0, 0, 1024, 640);
     g.strokeStyle = '#e9efe8'; g.lineWidth = 14; g.strokeRect(22, 22, 980, 596);
     g.fillStyle = '#e9efe8'; g.textAlign = 'center';
-    g.font = '600 46px Arial'; g.fillText('STATE OF MICHIGAN', 460, 110);
-    g.font = '600 52px Arial'; g.fillText('WELCOME TO', 460, 180);
-    g.font = '800 104px Arial'; g.fillText("SAINT JUANA'S", 500, 290);
-    g.font = '700 54px Arial'; g.fillText('FOREST RESERVE', 500, 360);
-    g.font = '700 40px Arial'; g.fillText('HUNTING, FISHING, RECREATING', 512, 444);
-    g.font = '800 58px Arial'; g.fillText('BE CAREFUL WITH FIRE', 512, 556);
-    g.beginPath(); g.moveTo(900, 90); g.lineTo(930, 40); g.lineTo(950, 90); g.lineTo(975, 60); g.lineTo(965, 130); g.lineTo(935, 150); g.lineTo(905, 130); g.closePath(); g.fill();   // the stag, a plain silhouette
+    g.font = '800 158px Arial'; g.fillText('РАЙОН № 0', 512, 220);
+    g.fillRect(70, 276, 884, 8);
+    g.font = '700 62px Arial'; g.fillText('ПРОЕЗД ТОЛЬКО', 512, 372); g.fillText('ДО ПОСТА ДЕЖУРНОГО', 512, 446);
+    g.font = '600 46px Arial'; g.fillText('ПОСЛЕ 22:16 НЕ ОСТАНАВЛИВАТЬСЯ', 512, 552);
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-    const plate = new T.Mesh(new T.PlaneGeometry(1.7, 1.06), new T.MeshStandardMaterial({ map: tex, roughness: .35, metalness: .2, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .035, side: T.DoubleSide }));
+    const plate = new T.Mesh(new T.PlaneGeometry(1.7, 1.06), new T.MeshStandardMaterial({ map: tex, roughness: .35, metalness: .2, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .3, side: T.DoubleSide }));
     plate.position.y = 2.7;
     const postMat = new T.MeshStandardMaterial({ color: 0x1b1d1c, roughness: .8, metalness: .6 });
     for (const x of [-.6, .6]) { const p = new T.Mesh(new T.CylinderGeometry(.04, .04, 3.3, 8), postMat); p.position.set(x, 1.65, -.04); this.sign.add(p); }
@@ -496,7 +510,7 @@ export class Intro {
 
   private carPose(t: number) {
     const [ps, pside, pth] = this.body(t), a = this.at(ps, pside), k = sstep(this.crash, this.crash + .35, t);
-    this.car.position.copy(a.p);
+    this.car.position.copy(a.p); this.car.scale.setScalar(t < EXTERIOR ? OUTSIDE : 1); if (t < EXTERIOR) this.car.position.y += WHEELS;
     this.car.rotation.set(-.045 * k, a.yaw - pth, .04 * k, 'YXZ');
     this.car.updateMatrixWorld(true);
   }
@@ -512,8 +526,8 @@ export class Intro {
     // the lights
     const on = t < .6 ? 0 : sstep(.6, 1.2, t);
     const flick = crashed ? (Math.sin(t * 47) * Math.sin(t * 13.1) > .55 ? .12 : 1) : 1;
-    this.headL.intensity = 800 * on; this.headR.intensity = 800 * on * flick;
-    this.tail.intensity = crashed ? 16 : 0;
+    this.headL.intensity = 420 * on; this.headR.intensity = 420 * on * flick; this.moon.intensity = t < EXTERIOR ? 1.1 : .5;
+    this.tail.intensity = crashed ? 16 : t < EXTERIOR ? 1.6 : 0;
     this.hazard.position.set(0, .8, crashed ? 2.4 : 0); this.hazard.intensity = crashed && Math.sin(t * 7.5) > 0 ? 9 : 0;
     this.dash.position.copy(this.driverEye().add(V(0, -.2, -.3))); this.dash.intensity = t < 19.8 ? .22 : 0;
     for (const l of this.lamps) l.mat.emissiveIntensity = l.base * (crashed ? flick : 1);
@@ -532,12 +546,13 @@ export class Intro {
     // the oncoming car comes down the road from far away, swings into our lane and clips us (see simulate)
     const oa = this.at(os, oside); this.oncoming.position.copy(oa.p);
     this.oncoming.rotation.set(0, oa.yaw - oth + Math.PI, 0, 'YXZ');
-    const gap = os - dist;
-    this.oncoming.visible = gap < 190 && gap > -60 && t < 15;
-    const beam = this.oncoming.visible ? 1 : 0; this.oncomingBeams.forEach(b => { b.intensity = 2600 * beam; });
+    const gap = os - dist, away1 = sstep(12, 34, gap); this.oncoming.scale.setScalar(lerp(1, OUTSIDE, away1)); this.oncoming.position.y += WHEELS * away1;
+    // only the body is hidden: taking its lamps out would change the number of lights, and every material would be built again in the middle of the film
+    const near = gap < 190 && gap > -60 && t < 15; this.oncoming.children[0]!.visible = near;
+    const beam = near ? 1 : 0; this.oncomingBeams.forEach(b => { b.intensity = beam * lerp(1700, 160, sstep(12, 70, gap)); });   // far away it is two points in the rain; it blinds only when it is close
     this.oncomingGlare.intensity = beam * 40 * Math.max(0, 1 - gap / 150);
     // the sign stands at the right of the road before the crash
-    const sg = this.at(Math.max(4, this.body(this.crash)[0] - 38), 4.2); this.sign.position.copy(sg.p); this.sign.rotation.y = sg.yaw - .12;
+    const sg = this.at(Math.max(4, this.body(this.crash)[0] - 20), 4.2); this.sign.position.copy(sg.p); this.sign.rotation.y = sg.yaw - .12;
     // the distant light at the end of the road
     const flickerL = 1 - .35 * Math.max(0, Math.sin(t * 9) * Math.sin(t * 3.7)) - .15 * noise(t * 11);
     this.distantLight.position.copy(this.door.p).add(V(0, 2.5, 0)).addScaledVector(this.door.n, 1.1); this.distantLight.intensity = t > 25 ? 140 * flickerL : 0;
@@ -548,7 +563,7 @@ export class Intro {
     this.smoke.position.set(0, .8 + ((t * .5) % 1.2), -1.6);
     // the glass: drops and dust while we are in the car; the beams of the oncoming car light the drops up
     const fx = this.glassFx.material as T.ShaderMaterial;
-    this.glassFx.visible = t < 19.6; fx.uniforms.uTime!.value = t; fx.uniforms.uAspect!.value = cam.aspect;
+    this.glassFx.visible = t >= EXTERIOR && t < 19.6; fx.uniforms.uTime!.value = t; fx.uniforms.uAspect!.value = cam.aspect;
     fx.uniforms.uAmount!.value = 1 - sstep(18.6, 19.6, t); fx.uniforms.uGlare!.value = Math.max(0, 1 - Math.max(0, (os - dist)) / 120) * (t > 5 ? 1 : 0);
     // rain falls round the camera
     this.rain.position.set(cam.position.x, cam.position.y - 2 - (t * 9) % 12, cam.position.z);
@@ -593,11 +608,14 @@ export class Intro {
     const wp = new T.Vector3(), wq = new T.Quaternion(); this.aim.getWorldPosition(wp); this.aim.getWorldQuaternion(wq);
     cam.position.copy(wp); cam.quaternion.copy(wq);
     this.head(cam, t);
+    if (t < EXTERIOR) this.exterior(cam, t);
+    const fov = t < EXTERIOR ? (t < LOW ? 46 : 58) : 78; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     if (shake) { cam.position.x += Math.sin(t * 91) * shake; cam.position.y += Math.cos(t * 77) * shake; cam.rotateZ(Math.sin(t * 63) * shake * 1.6); }
     cam.updateMatrixWorld(true);
 
     // --- the grade: fade in, impact flash, black with ringing, eyes opening (twice), fade out at the end
     let fade = sstep(0, 1.3, t), flash = 0;
+    if (t > EXTERIOR - .22 && t < EXTERIOR + .3) fade = Math.min(1, Math.abs(t - EXTERIOR) / .22);   // a blink of black between the road and the wheel
     if (t >= this.crash) {
       flash = t < this.crash + .06 ? 1 : Math.max(0, 1 - (t - this.crash - .06) / .8);
       fade = t < this.crash + .25 ? 1 : t < 15.6 ? 0 : 1;
@@ -607,6 +625,19 @@ export class Intro {
     if (t > 10.2 && t < this.crash) flash = Math.max(flash, .55 * sstep(10.2, 12.2, t));
     if (t > 29) fade *= 1 - sstep(29, 30, t);
     return { fade: Math.min(1, Math.max(0, fade)), flash };
+  }
+
+  /** the two shots from outside: the crane that comes down over the road, then the tripod in the ditch the car goes past */
+  private exterior(cam: T.PerspectiveCamera, t: number) {
+    const [s] = this.body(t), carAt = this.car.position;
+    if (t < LOW) {
+      const u = sstep(-.6, LOW + .8, t), p = this.at(s + lerp(17, 9, u), lerp(-4, -1, u)).p;
+      cam.position.copy(p).add(V(0, lerp(8.5, 2.6, u), 0)); cam.lookAt(carAt.x, carAt.y + lerp(.2, .1, u), carAt.z);
+    } else {
+      const p = this.at(this.body(4.75)[0], -2.1).p;
+      cam.position.copy(p).add(V(0, .42, 0)); cam.lookAt(carAt.x, carAt.y + .05, carAt.z);
+      const near = Math.exp(-Math.pow((t - 4.75) / .35, 2)); cam.rotateZ(Math.sin(t * 57) * .004 * near);   // the gust as it goes by
+    }
   }
 
   /**

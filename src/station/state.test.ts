@@ -31,7 +31,7 @@ describe('station state',()=>{
     expect(tryCode(s,'motel2','000').door).toBeUndefined();
     const m=tryCode(s,'motel2',LOCKS.motel2.code);s=m.save;expect(m.door).toBe('motel2');expect(s.doors.motel2).toBe(true);
     expect(use('gatekey').got).toBe(true);
-    const g=use('door:gate');expect(g.door).toBe('gate');expect(g.doc?.title).toBe('Дорога');
+    const g=use('door:gate');expect(g.door).toBe('gate');expect(g.end).toBe(true);
   });
   it('the hero keeps the torch, the lighter, the battery and the camcorder charge from the administration, once',()=>{
     const s=carryOver(newStationSave(0,0,0),{items:['torch','lighter','file','battery'],charge:42,lightOn:true});

@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# the archive for Yandex Games (scripts/build-yandex.mjs)
+dist-yandex/
+100gate-yandex.zip
 .env
 .env.local
 verification-shots/

@@ -2,6 +2,7 @@
  * The player comes out of the administration building (the house by the road) and works through the station:
  * pump note → glove box (shop key) → shop: calendar → safe (shed key, note), clock → register (car key, receipt)
  * → trunk (map) → shed (hex key, note about the gate key) → motel room 2, plate number on the code lock → gate key → gate. */
+import type {PaperKind} from '../iso/contracts';
 export const STATION_SAVE='100gate-station-v1';
 
 export type LockId='safe'|'register'|'motel2';
@@ -24,7 +25,8 @@ export function carryOver(s:StationSave,admin:{items:string[];charge:number;ligh
   const gear=GEAR.filter(g=>admin.items.includes(g)&&!s.items.includes(g));
   return {...s,items:[...s.items,...gear],charge:Math.max(0,Math.min(100,admin.charge)),lit:admin.lightOn&&admin.items.includes('torch'),carried:true};
 }
-export type Doc={title:string;text:string};
+/** paper: held up in both hands; without it the text is read off a wall or a thing. */
+export type Doc={title:string;text:string;paper?:PaperKind};
 export type Spot={id:string;label:string;x:number;y:number;z:number;reach?:number};
 
 export const ITEM_NAMES:Record<string,string>={
@@ -62,13 +64,13 @@ export const SPOTS:Spot[]=[
 ];
 
 export const DOCS:Record<string,Doc>={
-  pump:{title:'Колонка №2',text:'К табло скотчем прилеплен листок:\n«Магазин закрыл. Ключ оставил в машине, в бардачке. Машина не заводится — не мучай её.\n— В.»'},
+  pump:{title:'Колонка №2',paper:'note',text:'К табло скотчем прилеплен листок:\n«Магазин закрыл. Ключ оставил в машине, в бардачке. Машина не заводится — не мучай её.\n— В.»'},
   calendar:{title:'Календарь',text:'Декабрь 2001. Четвёртое число обведено красным маркером. Ниже приписка от руки: «не забыть: сейф».'},
   clock:{title:'Часы',text:'Стрелки стоят на 3:47. Секундная дёргается на одном месте. Под часами табличка: «Смена закрыта в».'},
-  note:{title:'Записка сменщика',text:'Колонки не трогай, пока не выставишь литры как в журнале: первая 12, вторая 04, третья 01.\nКлюч от сарая — в сейфе, теперь у тебя. Ключи от машины я запер в кассе.\nЕсли меня нет к утру, уходи по дороге за ворота. Не к лесу.\n— В.'},
-  receipt:{title:'Чек из кассы',text:'ЧЕК №0347 · 04-12-01 03:47\nМОТЕЛЬ · НОМЕР 2 · ОПЛАЧЕНО\nГОСТЬ: машина у колонки (номер на бампере)\nКОД ДВЕРИ = ЦИФРЫ НОМЕРА'},
-  map:{title:'Карта из багажника',text:'Карта округа, сложенная вчетверо. Красные крестики: сарай за домом («ключ — на верстаке»), мотель («№2 — хозяин») и люк на дороге к западу.\nЗа краем листа карандашом: «ворота → дорога к школе №7».'},
-  shednote:{title:'Записка в сарае',text:'Цепь на воротах я повесил сам. Ключ от неё у того, кто заперся во втором номере мотеля, — хозяина машины у колонки. Он никому не открывает.\nДверь там на коде. Код — цифры с номера его машины.'},
+  note:{title:'Записка сменщика',paper:'letter',text:'Колонки не трогай, пока не выставишь литры как в журнале: первая 12, вторая 04, третья 01.\nКлюч от сарая — в сейфе, теперь у тебя. Ключи от машины я запер в кассе.\nЕсли меня нет к утру, уходи по дороге за ворота. Не к лесу.\n— В.'},
+  receipt:{title:'Чек из кассы',paper:'clipping',text:'ЧЕК №0347 · 04-12-01 03:47\nМОТЕЛЬ · НОМЕР 2 · ОПЛАЧЕНО\nГОСТЬ: машина у колонки (номер на бампере)\nКОД ДВЕРИ = ЦИФРЫ НОМЕРА'},
+  map:{title:'Карта из багажника',paper:'map',text:'Карта округа, сложенная вчетверо. Красные крестики: сарай за домом («ключ — на верстаке»), мотель («№2 — хозяин») и люк на дороге к западу.\nЗа краем листа карандашом: «ворота → дорога к школе №7».'},
+  shednote:{title:'Записка в сарае',paper:'note',text:'Цепь на воротах я повесил сам. Ключ от неё у того, кто заперся во втором номере мотеля, — хозяина машины у колонки. Он никому не открывает.\nДверь там на коде. Код — цифры с номера его машины.'},
   gate:{title:'Дорога',text:'Цепь со звоном падает на асфальт. За воротами — тёмная дорога через лес. На покосившемся указателе: «Школа №7 — 4 км».\n\nПродолжение следует.'},
 };
 
@@ -101,7 +103,10 @@ export function aimSpot(p:{x:number;y:number},dir:{x:number;y:number},spots=SPOT
   return best;
 }
 
-export type Outcome={save:StationSave;notice?:string;doc?:Doc;panel?:LockId;door?:string;/** a key or a paper was taken */got?:boolean};
+/** How the hand works a spot: doors are pushed, papers and keys taken, the rest is touched. */
+export const handFor=(id:string,o:Outcome)=>id.startsWith('door:')&&o.door?'push' as const:o.got||o.doc?.paper?'take' as const:'press' as const;
+
+export type Outcome={save:StationSave;notice?:string;doc?:Doc;panel?:LockId;door?:string;/** a key or a paper was taken */got?:boolean;/** the way out is open */end?:boolean};
 
 const has=(s:StationSave,id:string)=>s.items.includes(id);
 const opened=(s:StationSave,id:LockId)=>!!s.open?.includes(id);
@@ -123,7 +128,8 @@ export function useSpot(s:StationSave,id:string,from?:{x:number;y:number}):Outco
     if(door==='shed'&&!has(s,'shedKey'))return {save:s,notice:'Сарай заперт на навесной замок.'};
     if(door==='gate'){
       if(!has(s,'gateKey'))return {save:s,notice:'Ворота заперты на цепь с замком.'};
-      const o=swing(read(s,'gate'),door);return {...o,doc:DOCS.gate};
+      // the chain comes off and the road is open: this part of the story ends beyond the gate
+      return {...swing(read(s,'gate'),door),end:true};
     }
     return swing(s,door);
   }

@@ -64,7 +64,7 @@ export async function createPhysics() {
 
   // The player: a capsule pushed along by the walking code, so a prop on the floor is kicked aside, not walked through.
   const player = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, .85, 0));
-  world.createCollider(RAPIER.ColliderDesc.capsule(.6, .22).setFriction(.3), player);
+  world.createCollider(RAPIER.ColliderDesc.capsule(.6, .22).setFriction(.3).setCollisionGroups((0x0002 << 16) | 0xffff), player);
 
   /** A dynamic prop: convex hull of its meshes (in its own space), with a given mass. */
   function addDynamic(obj: T.Object3D, mass: number) {

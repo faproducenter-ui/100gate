@@ -12,7 +12,13 @@ export default defineConfig(({mode})=>({
     'import.meta.env.VITE_SAVE_API':JSON.stringify(process.env.VITE_SAVE_API??
       loadEnv('production',process.cwd(),'VITE_SAVE_API').VITE_SAVE_API??''),
   }:undefined,
-  plugins: [react(), gameBuildOutput()],
+  plugins: [react(), gameBuildOutput(), ...(mode==='yandex' ? [{
+    // Yandex Games serves its SDK from the game's own address; it has to be there before the game's script
+    name: 'yandex-sdk',
+    transformIndexHtml: () => [{ tag: 'script', attrs: { src: '/sdk.js' }, injectTo: 'head-prepend' as const }],
+  }] : [])],
+  // the archive for Yandex carries only the files the game uses: scripts/build-yandex.mjs copies them
+  ...(mode==='yandex' ? { build: { copyPublicDir: false } } : {}),
   server: {
     port: 3000,
     // Blender and evidence writers lock large binary files on Windows. These

@@ -28,6 +28,8 @@ export class IsoSound {
     }
     if(this.context.state==='suspended')await this.context.resume();
   }
+  /** Silence while the tab is hidden or the platform shows its own screen; comes back where it was. */
+  hush(on:boolean){const c=this.context;if(!c)return;if(on){if(c.state==='running')void c.suspend().catch(()=>{});}else if(c.state==='suspended')void c.resume().catch(()=>{});}
   mix(s:Settings,{paused,power,menu}:{paused:boolean;power:boolean;menu:boolean}){
     if(!this.context||!this.master||!this.room||!this.hum)return;
     const t=this.context.currentTime;
@@ -333,7 +335,10 @@ export class IsoSound {
       return true;
     };
     // the rain: all the way through, muffled by the roof while we are in the car, open air after we get out
-    sample('rain',0,.85,{until:19.6,lp:2600,fadeIn:1.5,fadeOut:.6});
+    sample('rain',0,1.0,{until:6.15,fadeIn:1.5,fadeOut:.1});
+    sample('rain',6.1,.85,{until:19.6,lp:2600,fadeIn:.1,fadeOut:.6});
+    // the car goes past the roadside camera: a rush of air and spray
+    noise(3.6,2.4,'bandpass',500,1500,.8,env([[3.6,0],[4.7,.22],[5.1,.1],[6,0]]));
     sample('rain',19.5,1.1,{until:30,fadeIn:1.2,fadeOut:1.2});
     // the engine, a real recording slowed down and darkened, the revs follow the braking
     sample('engine',0.3,.42,{rate:.58,until:C-.1,lp:520,fadeIn:1.2,fadeOut:.12});

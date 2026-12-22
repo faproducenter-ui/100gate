@@ -1,9 +1,13 @@
 import {useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode} from 'react';
 import {Archive, ArrowLeft, ArrowRight, BookOpen, Check, Circle, FileText, KeyRound, Flame, Lightbulb,
-  LockKeyhole, Map as MapIcon, Maximize, Pause, Play, Power, RotateCcw, ScanLine, StepBack,
+  LockKeyhole, Map as MapIcon, Maximize, Minimize, Pause, Play, Power, RotateCcw, ScanLine, StepBack,
   StepForward, Video, X, ZoomIn, ZoomOut} from 'lucide-react';
 import type {CCTVView, Panel, PowerLine, Save, Settings, UIAction} from './contracts';
 import {activeQuest, ITEMS, QUESTS} from './state';
+import {Desk} from './Desk';
+import {Repair} from './Repair';
+import {canFullscreen,enterFullscreen,isFullscreen,toggleFullscreen,YANDEX} from '../platform';
+import {PRESS_TIME,TAPES,titleMenu,type TapeAction} from './titleMenu';
 import './interface.css';
 
 /** The camera's own display: the red REC dot, a running timecode and the corner marks of a viewfinder. */
@@ -27,12 +31,18 @@ export interface IsoInterfaceProps {
   state:Save;
   settings:Settings;
   hint:string;
+  /** the knife switch can be turned now: how far it has got, 0..1 */
+  crank?:number;
+  /** a mug, a tin or a box is being carried */
+  carrying?:boolean;
   /** Interactable things in view (first person): they glow, and the aimed one shows its key and name. */
   markers?:{id:string;label:string;x:number;y:number;aimed:boolean}[];
   notice:string;
   /** The opening sequence is playing: no HUD, only a hint to skip it. */
   intro?:boolean;
   introPrompt?:string;
+  introCaption?:string;
+  introTitle?:boolean;
   /** the camera's battery is empty: the picture has died */
   dead?:boolean;
   loading:string;
@@ -112,26 +122,43 @@ export function ActionButton({children,action,act,testId,className='',disabled=f
     onClick={()=>act(action)}>{children}</button>;
 }
 
-function Title({saved,act,covered}:{saved:boolean;act:Act;covered:boolean}){
-  return <section className="iso-title" data-testid="iso-title" inert={covered}>
-    <div className="iso-title-shade"/>
-    <div className="iso-title-content">
-      <h1 className="iso-wordmark" aria-label="100GATE">100<span>GATE</span></h1>
-      <nav aria-label="Главное меню" className="iso-title-nav">
-        {saved&&<ActionButton act={act} action={{type:'continue'}} testId="iso-continue">Продолжить<ArrowRight/></ActionButton>}
-        <ActionButton act={act} action={{type:'start'}} testId="iso-start">Новая игра<ArrowRight/></ActionButton>
-        <ActionButton act={act} action={{type:'panel',panel:'settings'}} testId="iso-title-settings">Настройки<ArrowRight/></ActionButton>
-        <ActionButton act={act} action={{type:'panel',panel:'credits'}} testId="iso-credits-open">Авторы<ArrowRight/></ActionButton>
-      </nav>
-    </div>
+/** The tapes on the operator's console are the menu (titleMenu.ts); these are the buttons that lie over them. */
+function Title({saved,act,covered,motion}:{saved:boolean;act:Act;covered:boolean;motion:boolean}){
+  const nav=useRef<HTMLElement>(null),timer=useRef(0),[pressed,setPressed]=useState<TapeAction|null>(null);
+  titleMenu.saved=saved;
+  useEffect(()=>()=>{window.clearTimeout(timer.current);titleMenu.hover=titleMenu.press=null;},[]);
+  // back from the settings or the credits: the tape goes back into the stack
+  useEffect(()=>{if(!covered&&(titleMenu.press==='settings'||titleMenu.press==='credits'||titleMenu.press==='start')){titleMenu.press=null;setPressed(null);}},[covered]);
+  const run=(id:TapeAction)=>act(id==='settings'||id==='credits'?{type:'panel',panel:id}:{type:id});
+  const choose=(id:TapeAction)=>{
+    if(titleMenu.press)return;
+    if(id==='fullscreen'){run(id);return;}   // the browser allows this only right at the click
+    if(isTouch()&&(id==='start'||id==='continue'))void enterFullscreen();
+    titleMenu.press=id;setPressed(id);
+    timer.current=window.setTimeout(()=>run(id),motion?(id==='start'||id==='continue'?PRESS_TIME*1000:320):0);
+  };
+  const keys=(e:KeyboardEvent)=>{
+    const step=e.key==='ArrowDown'||e.key==='ArrowRight'?1:e.key==='ArrowUp'||e.key==='ArrowLeft'?-1:0;if(!step)return;
+    e.preventDefault();const all=[...nav.current!.querySelectorAll('button')],at=all.indexOf(document.activeElement as HTMLButtonElement);
+    all[(at+step+all.length)%all.length]?.focus();
+  };
+  const off=(id:TapeAction)=>{if(titleMenu.hover===id)titleMenu.hover=null;};
+  return <section className="iso-title" data-testid="iso-title" data-pressed={pressed??''} inert={covered}>
+    <h1 className="iso-wordmark" aria-label="100GATE">100<span>GATE</span></h1>
+    <nav ref={nav} aria-label="Главное меню" onKeyDown={keys}>
+      {TAPES.filter(t=>(t.id!=='continue'||saved)&&(t.id!=='fullscreen'||canFullscreen())).map(t=>
+        <button key={t.id} type="button" className="iso-tape" data-testid={t.id==='settings'?'iso-title-settings':t.id==='credits'?'iso-credits-open':'iso-'+t.id}
+          style={{left:`var(--tape-${t.id}-x)`,top:`var(--tape-${t.id}-y)`,width:`var(--tape-${t.id}-w)`,height:`var(--tape-${t.id}-h)`,transform:t.id==='credits'?'rotate(var(--tape-credits-r))':undefined}}
+          onPointerEnter={()=>{titleMenu.hover=t.id;}} onPointerLeave={()=>off(t.id)} onFocus={()=>{titleMenu.hover=t.id;}} onBlur={()=>off(t.id)}
+          onClick={()=>choose(t.id)}><span>{t.label}</span></button>)}
+    </nav>
   </section>;
 }
-
-const isTouch=()=>typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
+export const isTouch=()=>typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
 
 /** Landscape touch layer: left thumb moves (a stick appears where it lands), right thumb looks, and on the right a big contextual USE button
  * (it shows what is in front of you), light, put down, run and crouch. */
-function TouchControls({act,light,hint,holding}:{act:Act;light:boolean;hint:string;holding:boolean}){
+export function TouchControls({act,light,hint,holding}:{act:Act;light:boolean;hint:string;holding:boolean}){
   const stick=useRef<{id:number;ox:number;oy:number}|null>(null),look=useRef<{id:number;x:number;y:number}|null>(null);
   const [knob,setKnob]=useState<{x:number;y:number;dx:number;dy:number}|null>(null);
   const [run,setRun]=useState(false),[crouch,setCrouch]=useState(false);
@@ -169,6 +196,24 @@ function TouchControls({act,light,hint,holding}:{act:Act;light:boolean;hint:stri
   </div>;
 }
 
+/** Where a thing that can be used is on the screen; the aimed one is framed and named. */
+export function Markers({list,interact}:{list:NonNullable<IsoInterfaceProps['markers']>;interact:string}){
+  return <>{list.map(m=><div key={m.id} className="iso-mark" data-aimed={m.aimed} style={{left:(m.x*100)+'%',top:(m.y*100)+'%'}} aria-hidden="true">
+      <i className="iso-mark-glow"/>
+      {m.aimed&&<><b className="tl"/><b className="tr"/><b className="bl"/><b className="br"/>
+        <span className="iso-mark-key">{keyLabel(interact)}</span><span className="iso-mark-name">{m.label}</span></>}
+    </div>)}</>;
+}
+/** Full screen on or off; absent where the browser has none (iPhone). */
+export function FullscreenButton({className='iso-icon'}:{className?:string}){
+  const [on,setOn]=useState(()=>typeof document!=='undefined'&&isFullscreen());
+  useEffect(()=>{const f=()=>setOn(isFullscreen());document.addEventListener('fullscreenchange',f);document.addEventListener('webkitfullscreenchange',f);
+    return ()=>{document.removeEventListener('fullscreenchange',f);document.removeEventListener('webkitfullscreenchange',f);};},[]);
+  if(!canFullscreen())return null;
+  const label=on?'Выйти из полного экрана':'На весь экран';
+  return <button type="button" className={className} title={label} aria-label={label} data-testid="iso-fullscreen" onClick={()=>toggleFullscreen()}>{on?<Minimize/>:<Maximize/>}</button>;
+}
+
 function Hud({state,settings,hint,notice,act,fp,markers}:{state:Save;settings:Settings;hint:string;notice:string;act:Act;fp?:{locked:boolean;stamina:number};markers?:IsoInterfaceProps['markers']}){
   const quest=activeQuest(state);
   const first=settings.view==='fps';
@@ -178,11 +223,7 @@ function Hud({state,settings,hint,notice,act,fp,markers}:{state:Save;settings:Se
     {first&&isTouch()&&<TouchControls act={act} light={state.lightOn} hint={hint} holding={state.items.includes('torch')}/>}
     {first&&!isTouch()&&fp&&!fp.locked&&<p className="iso-lockhint" role="status">Нажмите на экран, чтобы управлять камерой мышью</p>}
     {first&&fp&&fp.stamina<.995&&<div className="iso-stamina" aria-label="Выносливость"><i style={{width:Math.round(fp.stamina*100)+'%'}}/></div>}
-    {first&&!isTouch()&&settings.hints&&markers?.map(m=><div key={m.id} className="iso-mark" data-aimed={m.aimed} style={{left:(m.x*100)+'%',top:(m.y*100)+'%'}} aria-hidden="true">
-      <i className="iso-mark-glow"/>
-      {m.aimed&&<><b className="tl"/><b className="tr"/><b className="bl"/><b className="br"/>
-        <span className="iso-mark-key">{keyLabel(settings.keys.interact)}</span><span className="iso-mark-name">{m.label}</span></>}
-    </div>)}
+    {first&&!isTouch()&&settings.hints&&markers&&<Markers list={markers} interact={settings.keys.interact}/>}
     {(!first||isTouch())&&<div className="iso-objective">
       <span className="iso-label">Текущая задача</span>
       <strong data-testid="iso-objective">{quest?.title??'Найти путь к школе №7'}</strong>
@@ -197,10 +238,11 @@ function Hud({state,settings,hint,notice,act,fp,markers}:{state:Save;settings:Se
         onClick={()=>act({type:'panel',panel:'journal'})}><BookOpen/></button>
       <button type="button" className="iso-icon" title="Пауза · Esc" aria-label="Пауза" data-testid="iso-pause-open"
         onClick={()=>act({type:'panel',panel:'pause'})}><Pause/></button>
+      <FullscreenButton/>
     </nav>}
     <div className="iso-hud-bottom">
       {notice&&<p className="iso-notice" role="status">{notice}</p>}
-      {hint&&settings.hints&&(!first||isTouch())&&<button className="iso-interact" data-testid="iso-interact" onClick={()=>act({type:'interact'})}
+      {hint&&settings.hints&&!first&&<button className="iso-interact" data-testid="iso-interact" onClick={()=>act({type:'interact'})}
         type="button"><kbd>{keyLabel(settings.keys.interact)}</kbd><span>{hint}</span></button>}
     </div>
   </div>;
@@ -483,7 +525,12 @@ function Keypad({act,close,notice}:{act:(a:UIAction)=>void;close:()=>void;notice
   </div>;
 }
 
-export function IsoInterface({mode,panel,saved,state,settings,hint,markers,notice,intro,introPrompt,dead,loading,cctv,document,fp, onAction:act}:IsoInterfaceProps){
+/** Where a model comes from. Yandex Games allows no links out of the game, so there it is only named. */
+function Source({href,name}:{href:string;name?:string}){
+  if(!href)return name?<>{name}</>:<> (Sketchfab)</>;
+  const link=<a href={href} target="_blank" rel="noreferrer">{name??'Sketchfab'}</a>;return name?link:<> ({link})</>;
+}
+export function IsoInterface({mode,panel,saved,state,settings,hint,markers,notice,intro,introPrompt,introCaption,introTitle,dead,loading,cctv,document,fp,crank, onAction:act}:IsoInterfaceProps){
   const close=()=>act(closeAction);
   const zoom={'--iso-text':settings.textScale} as CSSProperties;
   let modal:ReactNode=null;
@@ -507,6 +554,8 @@ export function IsoInterface({mode,panel,saved,state,settings,hint,markers,notic
     case 'breaker':if(settings.view==='fps')modal=null;else modal=<Modal key="breaker" title="Электрощит" testId="iso-breaker" variant="iso-breaker-shell" onClose={close}>
       <Breaker state={state} notice={notice} act={act}/>
     </Modal>;break;
+    case 'repair':modal=<Repair key="repair" state={state} act={act} close={close}/>;break;
+    case 'desk':modal=<Desk key="desk" state={state} act={act} close={close}/>;break;
     case 'cctv':modal=<CCTV view={cctv} act={act} notice={notice}/>;break;
     case 'keypad':modal=<Keypad act={act} close={close} notice={notice}/>;break;
     case 'document':if(document&&settings.view==='fps'&&document.wall)modal=null;else if(document&&settings.view==='fps')modal=<div className="iso-paper" role="dialog" aria-label={document.title} data-testid="iso-document" onClick={close}>
@@ -517,15 +566,15 @@ export function IsoInterface({mode,panel,saved,state,settings,hint,markers,notic
     case 'credits':modal=<Modal key="credits" title="Авторы" testId="iso-credits" onClose={close}>
       <div className="iso-credits-copy"><strong>100GATE</strong><p>Проект faproducenter-ui.</p>
         <p>Персонаж: MakeHuman / MPFB (CC0). Окружение и звуковое оформление: 100GATE.</p>
-        <p lang="en">Key with Tag by AxonFXDesigns (<a href="https://sketchfab.com/3d-models/key-with-tag-16ea3fbecc6346df9859f0e18406951b" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY 4.0.
-          Mountain road by Metazeon (<a href="https://sketchfab.com/3d-models/mountain-road-5a7164248a244671953ebde24a7a876b" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY 4.0.
+        <p lang="en">Key with Tag by AxonFXDesigns<Source href={YANDEX?"":"https://sketchfab.com/3d-models/key-with-tag-16ea3fbecc6346df9859f0e18406951b"}/>, CC BY 4.0.
+          Mountain road by Metazeon<Source href={YANDEX?"":"https://sketchfab.com/3d-models/mountain-road-5a7164248a244671953ebde24a7a876b"}/>, CC BY 4.0.
           Props: CCTV Camera by Smoggybeard, SFM Telephone by G=, Burned soviet fuse box by yaro.pro, 9V Battery by Da-Luna (Sketchfab), CC BY 4.0.
           Opening sounds: CC0 recordings from OpenGameArt (rain, engine, impact, glass, heartbeat, gravel steps, car doors).
-          Abandoned House by AspectStudios (<a href="https://sketchfab.com/3d-models/abandoned-house-c876fa6c530f4946a5234666752803ce" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY 4.0.
-          Large Camping BackPack by Sebastian Webster (<a href="https://sketchfab.com/3d-models/large-camping-backpack-freegameready-a7086b50dae84706b81bb3ce14ad9094" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY 4.0.
-          Car Generic Hatchback GameReady with interior by Kinetic Vehicles (<a href="https://sketchfab.com/3d-models/car-generic-hatchback-gameready-with-interior-9d21deaa0174412283965baf323133a1" target="_blank" rel="noreferrer">Sketchfab</a>), Sketchfab Standard licence.
-          Antique Book with Quill and Key by E.Dejnes (<a href="https://sketchfab.com/3d-models/antique-book-with-quill-and-key-6be47f12c73342ef9232e29f71e0fa76" target="_blank" rel="noreferrer">Sketchfab</a>), CC BY-NC 4.0.</p>
-        <p lang="en">The data used in this project was obtained from <a href="https://mocap.cs.cmu.edu/" target="_blank" rel="noreferrer">mocap.cs.cmu.edu</a>.</p>
+          Abandoned House by AspectStudios<Source href={YANDEX?"":"https://sketchfab.com/3d-models/abandoned-house-c876fa6c530f4946a5234666752803ce"}/>, CC BY 4.0.
+          Large Camping BackPack by Sebastian Webster<Source href={YANDEX?"":"https://sketchfab.com/3d-models/large-camping-backpack-freegameready-a7086b50dae84706b81bb3ce14ad9094"}/>, CC BY 4.0.
+          Car Generic Hatchback GameReady with interior by Kinetic Vehicles<Source href={YANDEX?"":"https://sketchfab.com/3d-models/car-generic-hatchback-gameready-with-interior-9d21deaa0174412283965baf323133a1"}/>, Sketchfab Standard licence.
+          {!YANDEX&&<>Antique Book with Quill and Key by E.Dejnes<Source href={YANDEX?"":"https://sketchfab.com/3d-models/antique-book-with-quill-and-key-6be47f12c73342ef9232e29f71e0fa76"}/>, CC BY-NC 4.0.</>}</p>
+        <p lang="en">The data used in this project was obtained from <Source name="mocap.cs.cmu.edu" href={YANDEX?"":"https://mocap.cs.cmu.edu/"}/>.</p>
         <p>Three.js · Blender</p></div>
     </Modal>;break;
     case 'new-confirm':modal=<Modal key="confirm" title="Начать новую игру?" testId="iso-new-confirm" onClose={close}>
@@ -538,10 +587,15 @@ export function IsoInterface({mode,panel,saved,state,settings,hint,markers,notic
   }
   return <div className="iso-ui" style={zoom} data-motion={settings.motion?'on':'off'} data-flicker={settings.reducedFlicker?'reduced':'normal'}>
     <div className="iso-rotate" role="alert"><span>⟲</span><p>Поверните телефон горизонтально</p></div>
-    {mode==='title'&&<Title saved={saved} act={act} covered={!!panel}/>}
+    {mode==='title'&&<Title saved={saved} act={act} covered={!!panel} motion={settings.motion}/>}
+    {mode==='play'&&intro&&<div className="iso-film" data-wide={!introTitle} aria-hidden="true"><i/><i/></div>}
+    {mode==='play'&&intro&&!!introCaption&&<p className="iso-film-caption" key={introCaption}>{introCaption}</p>}
+    {mode==='play'&&intro&&introTitle&&<p className="iso-film-title"><b>100</b><span>GATE</span></p>}
     {mode==='play'&&intro&&!!introPrompt&&<p className="iso-intro-prompt" role="status">{introPrompt}</p>}
     {mode==='play'&&intro&&<button type="button" className="iso-intro-skip" onClick={()=>act({type:'skip-intro'})}>{isTouch()?'Пропустить':'[Пробел] пропустить'}</button>}
     {mode==='play'&&!panel&&!intro&&<Hud state={state} settings={settings} hint={hint} markers={markers} notice={notice} act={act} fp={fp}/>}
+    {mode==='play'&&!panel&&!intro&&crank!==undefined&&<button type="button" className="iso-crank" data-testid="iso-crank" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);act({type:'crank',on:true});}}
+      onPointerUp={()=>act({type:'crank',on:false})} onPointerCancel={()=>act({type:'crank',on:false})}><i style={{transform:`scaleX(${crank})`}}/><span>{isTouch()?'Удерживайте рукоять':'[J] удерживать рукоять'}</span></button>}
     {/* loading and a failed start are shown by the page's own loading screen (src/boot), which stays above the game until its first frame */}
     {mode==='complete'&&<div className="iso-leaving" role="status" data-testid="iso-leaving"><p>Снаружи</p></div>}
     {modal}

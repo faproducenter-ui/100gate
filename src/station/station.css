@@ -20,3 +20,12 @@
 .station-pad button{background:#3a404a;color:#e8ebf0;border:0;border-radius:6px;padding:12px 0;font-size:20px;cursor:pointer}
 .station-pad button:hover{background:#4a5260}
 .station-lock-hint{font-size:13px;opacity:.7;margin:-6px 0 12px!important}
+
+.station-turn{pointer-events:none;background:none}
+.station-look{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;padding:0 20px calc(9% + env(safe-area-inset-bottom));pointer-events:auto;background:linear-gradient(transparent 45%,#02080acc)}
+.station-look p{margin:0;max-width:680px;white-space:pre-wrap;text-align:center;color:#e6f0ee;font-family:var(--analog-font);font-size:clamp(.9rem,2.5vh,1.2rem);line-height:1.5;text-shadow:0 1px 0 #000,0 0 8px #000}
+.station-look small{color:#cfe0dc99;font-family:var(--analog-font)}
+.station-end{position:absolute;inset:0;z-index:6;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;background:#030504;color:#d9e2df;animation:station-end 2.4s ease both}
+.station-end h2{margin:0;font-size:clamp(1.3rem,4.4vh,2.3rem);font-weight:500}.station-end p{margin:0;line-height:1.6;color:#a9b5b1}
+.station-end-tape{color:#c9574a!important;letter-spacing:.2em}.station-end-part{margin-top:12px!important;letter-spacing:.24em;text-transform:uppercase;font-size:.8rem;color:#c7b487!important}
+@keyframes station-end{from{opacity:0}to{opacity:1}}

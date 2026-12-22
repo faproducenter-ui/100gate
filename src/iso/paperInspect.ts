@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { throughLens } from './analog';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { PaperKind } from './contracts';
 
@@ -306,4 +307,15 @@ function paintContent(g: CanvasRenderingContext2D, W: number, H: number, c: Pape
       }
     }
   }
+}
+
+/** The sheet's place on the screen (undoing the barrel distortion of the picture), so that the readable text lies exactly on it while it moves. */
+export function publishSheet(corners: T.Vector3[] | undefined, camera: T.PerspectiveCamera) {
+  if (!corners) return;
+  const [a, b, c, d] = corners.map(p => { const v = p.clone().project(camera), [ux, uy] = throughLens(v.x, v.y); return { x: (ux + 1) / 2, y: (1 - uy) / 2 }; });
+  if (!a || !b || !c || !d) return;
+  const k = camera.aspect, w = Math.hypot((b.x - a.x) * k, b.y - a.y), h = Math.hypot((d.x - a.x) * k, d.y - a.y), st = document.documentElement.style;
+  st.setProperty('--pcx', ((a.x + c.x) / 2).toFixed(4)); st.setProperty('--pcy', ((a.y + c.y) / 2).toFixed(4));
+  st.setProperty('--pw', (w / k).toFixed(4)); st.setProperty('--ph', h.toFixed(4));
+  st.setProperty('--pr', Math.atan2(b.y - a.y, (b.x - a.x) * k).toFixed(4) + 'rad');
 }

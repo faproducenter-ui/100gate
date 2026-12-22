@@ -4,6 +4,8 @@
 import {chromium} from 'playwright';
 const BASE=process.argv[2]??'http://127.0.0.1:4179/';
 const OUT=process.env.SHOTS??'.';
+// PARTS=4,5,6 runs only those numbered sections (1 stands for 1-3, which share a page)
+const part=n=>!process.env.PARTS||process.env.PARTS.split(',').includes(String(n));
 const log=(...a)=>console.log(...a);
 
 // Recorded from the first script on the page: every frame, the bar's drawn value, the percent text and the stage.
@@ -33,6 +35,7 @@ const waitGone=page=>page.waitForFunction(()=>!document.getElementById('boot'),n
 const browser=await chromium.launch();
 let ok=true;const check=(name,pass,info='')=>{log(`${pass?'OK  ':'FAIL'} ${name} ${info}`);if(!pass)ok=false;};
 try{
+  if(part(1)){
   // 1. empty cache, slow network (about a weak 4G: 4 Mbit/s, 150 ms)
   const ctx=await browser.newContext({viewport:{width:1280,height:720}});
   const page=await ctx.newPage();const errors=[];
@@ -68,7 +71,9 @@ try{
   log('heap after GC MB',(heap.usedSize/1048576).toFixed(1));
   check('memory: no loading screen nodes left',!leftovers.boot&&leftovers.bootNodes===0);
   await ctx.close();
+  }
 
+  if(part(4)){
   // 4. a required file fails, then retry
   const ctx2=await browser.newContext({viewport:{width:1280,height:720}});const p2=await ctx2.newPage();const err2=[];
   p2.on('pageerror',e=>err2.push(e.message));
@@ -86,14 +91,18 @@ try{
   check('error: no uncaught JS errors',err2.length===0,err2.join(' | '));
   log('heap after a failed start + retry, after GC MB',(heapA.usedSize/1048576).toFixed(1));
   await ctx2.close();
+  }
 
+  if(part(5)){
   // 5. offline mid-start
   const ctx3=await browser.newContext();const p3=await ctx3.newPage();
   await p3.route('**/*.glb',r=>r.abort('internetdisconnected'));
   await p3.goto(BASE);await p3.locator('.boot-retry').waitFor({state:'visible',timeout:60000});
   check('network error: message shown',(await p3.locator('.boot-msg').textContent()).length>0,await p3.locator('.boot-msg').textContent());
   await ctx3.close();
+  }
 
+  if(part(6)){
   // 6. inside an iframe on another origin, at a nested path (as on game portals), phone landscape
   const ctx4=await browser.newContext({viewport:{width:812,height:375},isMobile:true,hasTouch:true});const p4=await ctx4.newPage();const err4=[];
   p4.on('pageerror',e=>err4.push(e.message));
@@ -106,11 +115,13 @@ try{
   await p4.goto('http://portal.test/game/');
   const frame=p4.frameLocator('iframe');
   await frame.locator('text=Новая игра').waitFor({timeout:120000});
+  await p4.frames()[1].waitForFunction(()=>!document.getElementById('boot'),null,{timeout:30000}).catch(()=>{});   // it fades out over the menu; still there after that = a failure
   const inFrame=await p4.frames()[1].evaluate(()=>({boot:!!document.getElementById('boot'),scroll:document.documentElement.scrollWidth<=innerWidth}));
   check('iframe: game reaches the menu at a nested path',!inFrame.boot);
   check('iframe: no horizontal scroll',inFrame.scroll);
   check('iframe: no JS errors',err4.length===0,err4.join(' | '));
   await p4.screenshot({path:`${OUT}/boot-iframe-menu.png`});
   await ctx4.close();
+  }
 }finally{await browser.close();}
 log(ok?'ALL OK':'SOME CHECKS FAILED');process.exit(ok?0:1);

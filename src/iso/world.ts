@@ -2,17 +2,22 @@ import * as T from 'three';
 import {buildEnvironment} from './environment';
 import {loadActor} from './actor';
 import {FpRig} from './fps';
-import {PaperInspectView} from './paperInspect';
+import {PaperInspectView,publishSheet} from './paperInspect';
 import {Flame,fireFlicker} from './flame';
-import {AnalogPass} from './analog';
+import {AnalogPass,throughLens} from './analog';
+import {antialias,pictureLines,pixelRatio} from './quality';
 import {KeyProp} from './keys';
 import {scanned} from './env-materials';
 import {boxProjectUV} from './env-kit';
 import {createPhysics,type Physics} from './physics';
+import {TitleMenu} from './titleMenu';
 import {HandController,Pickup} from './interaction';
+import {LooseThings,type Loose} from './loose';
+import type {GestureKind} from './gesture';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {Intro,loadTrailerAssets} from './intro';
+import {YANDEX} from '../platform';
 import {KnifeSwitch,makeBattery,makeCamera,makeFuseBox,makePhone} from './props';
 import {DOORS,OBJECTS,ROOMS,doorFor,doorSwing,movedProps,roomAt,withinReach,type DoorId,type DoorStates,type ObjectId,type Point} from './map';
 import type {CameraId,CCTVView,PaperKind,Save,Settings} from './contracts';
@@ -22,7 +27,8 @@ type Cast=Awaited<ReturnType<typeof loadActor>>;
 type Decor={phone?:T.Object3D;cctv?:T.Object3D;fusebox?:T.Object3D;battery?:T.Object3D;key?:T.Object3D;book?:T.Object3D;viewmodel?:{scene:T.Object3D;animations:T.AnimationClip[]};doorKit?:T.Object3D;paper?:{scene:T.Object3D;animations:T.AnimationClip[]}};
 /** onFraction gets the share of the nine files received: bytes where the server gives sizes, whole files otherwise. */
 async function loadDecor(onFraction?:(f:number)=>void):Promise<Decor>{
-  const files=['key-tag','antique-book','viewmodel-9','door-kit','phone-sfm','cctv-cam','fusebox','battery9v','paper-inspect-2'];
+  // the book's licence forbids commercial use: it is not in the build that carries advertising
+  const files=['key-tag',...(YANDEX?[]:['antique-book']),'viewmodel-9','door-kit','phone-sfm','cctv-cam','fusebox','battery9v','paper-inspect-2'];
   const got=files.map(()=>0),report=()=>onFraction?.(got.reduce((a,b)=>a+b,0)/files.length);
   const gltf=async(i:number)=>{
     try{const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);return await l.loadAsync(import.meta.env.BASE_URL+'assets/iso/'+files[i]+'.glb',e=>{const f=byteFraction(e);if(f>got[i]){got[i]=Math.min(.99,f);report();}});}
@@ -33,7 +39,7 @@ async function loadDecor(onFraction?:(f:number)=>void):Promise<Decor>{
   return {phone:phone?.scene,cctv:cctv?.scene,fusebox:fusebox?.scene,battery:battery?.scene,key:key?.scene,book:book?.scene,viewmodel:viewmodel&&{scene:viewmodel.scene,animations:viewmodel.animations},doorKit:doorKit?.scene,paper:paper&&{scene:paper.scene,animations:paper.animations}};
 }
 type Frame={state:Save;settings:Settings;menu:boolean;paused:boolean;cctv:CCTVView|null;time:number;dt:number;
-  direction:Point;speed:number;target:ObjectId|null;drawer:boolean;perf?:number;charge?:number;zoom?:number;focusK?:number;focusId?:'breaker'|'fuse'|'diagram'|'inventory'|null;crank?:number;reading?:boolean;readingDoc?:{title:string;text:string;kind?:PaperKind};
+  direction:Point;speed:number;target:ObjectId|null;drawer:boolean;perf?:number;charge?:number;zoom?:number;focusK?:number;focusId?:'breaker'|'fuse'|'diagram'|'inventory'|'terminal'|null;crank?:number;reading?:boolean;readingDoc?:{title:string;text:string;kind?:PaperKind};
   look:{yaw:number;pitch:number};crouch:number;sprint:boolean;press:number;kick:number};
 const V=(x:number,y:number,z:number)=>new T.Vector3(x,y,z);
 const smooth=T.MathUtils.smoothstep;
@@ -93,7 +99,9 @@ export class IsoWorld {
   private dropAt?:T.Matrix4;
   private grabAt?:T.Matrix4;
   private dropWorld?:T.Vector3;
-  private settleTimer=0;
+  private settleTimer=0;private sunClock=1;
+  /** mugs, tins, boxes: anything that can be carried and thrown */
+  loose?:LooseThings;
   /** A free prop came to rest: its world pose [x,y,z,qx,qy,qz,qw] (for the save). */
   onPropSettled?:(id:'torch',pose:number[])=>void;
   private readonly doorSpin:Record<DoorId,number>={technical:0,surveillance:0,archive:0,reception:0};
@@ -115,11 +123,11 @@ export class IsoWorld {
   private readonly hemi:T.HemisphereLight;
   private readonly sun:T.DirectionalLight;
   private readonly fire:T.PointLight;
-  private readonly wallRay=new T.Raycaster();
+  private readonly wallRay=new T.Raycaster();private wallAhead=0;private flameLit=false;
   private torchProp:T.Object3D;
   private torchFlame?:Flame;
   private readonly analog=new AnalogPass();
-  private lowHeight=480;
+  private lowHeight=720;private perf=0;
   private lastAim?:ObjectId;
   private cctvFrom?:CameraId;
   private cctvCut=0;
@@ -137,9 +145,12 @@ export class IsoWorld {
   fuseKnife?:KnifeSwitch;
   private fuseKnifeSet=false;
   private focusLight!:T.PointLight;
+  /** the tapes on the console that are the main menu */
+  private menu!:TitleMenu;
   private readonly focusTmp=new T.PerspectiveCamera();
   /** Where the camera goes to look closely at something on the wall (position, point looked at, field of view). */
-  private focusPose(id:'breaker'|'fuse'|'diagram'|'inventory'){
+  private focusPose(id:'breaker'|'fuse'|'diagram'|'inventory'|'terminal'){
+    if(id==='terminal'){const s=new T.Vector3(5.176+.06,1.156,1.06);return {pos:s.clone().add(new T.Vector3(.19,.02,.60)),look:s,fov:42};}   // the middle monitor of the console
     if(id==='inventory'){
       // down on one knee: the eye drops to knee height and looks at the floor just ahead
       const cam=this.fps.camera,dir=cam.getWorldDirection(new T.Vector3());dir.y=0;if(dir.lengthSq()<1e-4)dir.set(0,0,-1);dir.normalize();
@@ -244,24 +255,26 @@ export class IsoWorld {
       this.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|T.Material[]|undefined;if(!m)return;
         for(const mat of Array.isArray(m)?m:[m])for(const v of Object.values(mat as unknown as Record<string,unknown>))if(v instanceof T.Texture&&v.image)this.renderer.initTexture(v);});
     });
-    await boot.track('shaders',()=>this.renderer.compileAsync(this.scene,this.titleCamera));
+    await boot.track('shaders',()=>this.analog.compile(this.renderer,this.scene,this.titleCamera));
   }
   private constructor(private readonly canvas:HTMLCanvasElement,actor:Cast,decor:Decor,private readonly physics?:Physics){
     this.env=buildEnvironment({modelFrames:!!decor.doorKit});
     if(decor.doorKit)this.fitDoorKit(decor.doorKit);
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});
+    this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
     this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.13;
+    this.renderer.debug.checkShaderErrors=import.meta.env.DEV;   // asking for the log makes the browser wait for every shader
     this.renderer.shadowMap.type=T.PCFSoftShadowMap;
     this.scene.background=new T.Color(0x121615);
     this.scene.add(this.env.root);
     this.hemi=new T.HemisphereLight(0xc9d9cf,0x524333,1.05);this.scene.add(this.hemi);
     const sun=this.sun=new T.DirectionalLight(0xced9db,1.55);
-    sun.position.set(-3,8,6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+    sun.position.set(-3,8,6);sun.castShadow=true;sun.shadow.autoUpdate=false;sun.shadow.mapSize.set(1024,1024);
     Object.assign(sun.shadow.camera,{left:-10,right:10,top:9,bottom:-9,near:.2,far:27});
     sun.shadow.normalBias=.016;sun.shadow.bias=-.00011;sun.shadow.radius=2;
     this.scene.add(sun,sun.target);
     this.focusLight=new T.PointLight(0xffc27a,0,2.2,1.6);this.scene.add(this.focusLight);
+    this.menu=new TitleMenu(this.scene,new T.Vector3(4.33,.855,1.335));
     this.fire=new T.PointLight(0xff9a40,0,11,1.7);
     this.scene.add(this.fire);
     // The torch stands against the reception's west wall, foot on the floor; its grip point is the model's origin. It is the very model the hand holds in the viewmodel,
@@ -345,6 +358,7 @@ export class IsoWorld {
       for(const g of Object.values(this.env.doors))
         this.doorSync.push(this.physics.addKinematicBox(g,new T.Vector3(0,1.081,span/2),new T.Vector3(.033,1.065,span/2)));
     }
+    if(this.physics){this.loose=new LooseThings(this.scene,this.physics,(o,y)=>this.restOn(o,y));this.loose.begin();}
     // Aim the crosshair at the real props, not at invisible anchors.
     this.env.targets.torch=this.torchProp;
     this.listener={x:0,z:0};
@@ -400,8 +414,7 @@ export class IsoWorld {
       v.copy(c).project(cam);
       if(v.z>1||v.z<-1||Math.abs(v.x)>1.05||Math.abs(v.y)>1.05)continue;
       // the analog pass bulges the picture toward its edges: put the marker where the point is really drawn
-      let ux=v.x,uy=v.y;
-      for(let i=0;i<2;i++){const r2=ux*ux+uy*uy,k2=1+.07*r2;ux=v.x/k2;uy=v.y/k2;}
+      const [ux,uy]=throughLens(v.x,v.y);
       out.push({id,x:(ux+1)/2,y:(1-uy)/2,dist:Math.hypot(c.x-p.x,c.z-p.z)});
     }
     return out;
@@ -530,8 +543,8 @@ export class IsoWorld {
     const key=[settings.quality,settings.scale,settings.shadows].join(':');
     if(w!==this.lastWidth||h!==this.lastHeight||key!==this.frameSettings){
       this.frameSettings=key;this.lastWidth=w;this.lastHeight=h;
-      const cap={low:1,medium:1,high:1.25}[settings.quality];
-      this.renderer.setPixelRatio(Math.max(.55,Math.min(devicePixelRatio,cap)*settings.scale));
+      this.renderer.setPixelRatio(pixelRatio(settings));this.analog.setDetail(antialias(settings.quality));
+      this.lowHeight=pictureLines(settings,h,this.perf);
       this.renderer.setSize(w,h,false);
       this.analog.resize(w,h,this.lowHeight);
       this.renderer.shadowMap.enabled=settings.shadows&&settings.quality!=='low';
@@ -547,19 +560,21 @@ export class IsoWorld {
   renderIntro(t:number,settings:Settings,time:number,frame_perf=0){
     if(!this.resize(settings))return;
     if(!this.intro){this.analog.render(this.renderer,()=>{},time,1,0,0);return;}   // the models are still arriving: black
-    {const coarse=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,h=[coarse?540:720,coarse?480:640,coarse?420:540,432][Math.min(3,frame_perf)];
-      this.analog.setSoft(true);this.analog.resize(this.lastWidth,this.lastHeight,h);}
+    {const coarse=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,h=Math.min(coarse?540:900,pictureLines(settings,this.lastHeight,frame_perf));
+      this.analog.resize(this.lastWidth,this.lastHeight,h);}
     const {fade,flash}=this.intro.update(t,this.lastWidth/Math.max(1,this.lastHeight));
-    this.renderer.toneMappingExposure=1.25;
+    this.analog.setExposure(1.7);this.analog.setBlack(.002);   // a night that can be read: the slopes and the car keep their shape
     this.analog.render(this.renderer,()=>this.renderer.render(this.intro!.scene,this.intro!.camera),time,1,fade,flash);
   }
   /** Loads the road, the car and the backpack for the opening (about 22 MB, only when a new game starts). */
-  async prepareIntro(){
+  async prepareIntro(light=false){
     if(this.intro||this.introLoading)return;
-    this.introLoading=true;
+    this.introLoading=true;this.introSkipped=false;
     try{
-      const coarse=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
+      const coarse=light||typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
       const assets=await Promise.race([loadTrailerAssets('',coarse),new Promise<never>((_,no)=>setTimeout(()=>no(new Error('opening assets timed out')),45000))]);
+      // skipped while the models were on their way: building and compiling the scene now would only freeze the game
+      if(this.introSkipped){for(const o of Object.values(assets))o.traverse(m=>{const mesh=m as T.Mesh;if(!mesh.isMesh)return;mesh.geometry.dispose();for(const mat of [mesh.material].flat())mat.dispose();});return;}
       this.shadowWas=this.renderer.shadowMap.enabled;
       this.renderer.shadowMap.enabled=!coarse;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
       this.intro=new Intro(assets,!coarse);
@@ -568,36 +583,21 @@ export class IsoWorld {
       // Everything that appears later (the wreck's smoke and cracks, the trunk lamp, the house light) is made visible once here, so its shaders and
       // textures are built now and nothing stalls at the moment of the crash.
       const aspect=this.lastWidth/Math.max(1,this.lastHeight||1),intro=this.intro;
-      for(const at of [intro.crash+.5,24.6,27.5,0]){
+      for(const at of [intro.crash+.5,24.6,27.5,8,0]){
         intro.update(at,aspect);
-        await this.renderer.compileAsync(intro.scene,intro.camera);
+        await this.analog.compile(this.renderer,intro.scene,intro.camera);
       }
       intro.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|T.Material[]|undefined;if(!m)return;
         for(const mat of Array.isArray(m)?m:[m])for(const v of Object.values(mat as unknown as Record<string,unknown>))if(v instanceof T.Texture)this.renderer.initTexture(v);});
     }finally{this.introLoading=false;}
   }
   get introReady(){return !!this.intro;}
-  private introLoading=false;
+  private introLoading=false;private introSkipped=false;
   private shadowWas=false;
-  /** The sheet's place on the screen (undoing the barrel distortion of the picture), so that the readable text lies exactly on it while it moves. */
-  private publishPaperQuad(){
-    const vm=this.fps.vm,corners=this.inspect?.corners();
-    if(this.paperW<.01||!corners)return;
-    const pts=corners.map(c=>{
-      const v=c.clone().project(vm.camera);
-      let ux=v.x,uy=v.y;for(let i=0;i<3;i++){const k=1+.07*(ux*ux+uy*uy);ux=v.x/k;uy=v.y/k;}
-      return {x:(ux+1)/2,y:(1-uy)/2};
-    });
-    const [a,b,c,d]=pts as [{x:number;y:number},{x:number;y:number},{x:number;y:number},{x:number;y:number}];
-    const aspect=vm.camera.aspect,wpx=Math.hypot((b.x-a.x)*aspect,b.y-a.y),hpx=Math.hypot((d.x-a.x)*aspect,d.y-a.y);
-    const st=document.documentElement.style,cx=(a.x+c.x)/2,cy=(a.y+c.y)/2;
-    st.setProperty('--pcx',cx.toFixed(4));st.setProperty('--pcy',cy.toFixed(4));
-    st.setProperty('--pw',(wpx/aspect).toFixed(4));st.setProperty('--ph',hpx.toFixed(4));
-    st.setProperty('--pr',Math.atan2((b.y-a.y),(b.x-a.x)*aspect).toFixed(4)+'rad');
-  }
   introPrompt(t:number){return this.intro?.prompt(t)??'';}
+  introCaption(t:number){return this.intro?.caption(t)??'';}
   get introCrashTime(){return this.intro?.crash??12.1;}
-  endIntro(){this.intro?.dispose();this.intro=undefined;this.renderer.shadowMap.enabled=this.shadowWas;this.analog.setSoft(false);this.analog.resize(this.lastWidth,this.lastHeight,this.lowHeight);}
+  endIntro(){this.introSkipped=true;if(this.intro)this.renderer.shadowMap.enabled=this.shadowWas;this.analog.setExposure(1);this.analog.setBlack(.012);this.intro?.dispose();this.intro=undefined;this.analog.resize(this.lastWidth,this.lastHeight,this.lowHeight);}
   render(frame:Frame){
     if(!this.resize(frame.settings))return;
     const {state,settings,time,dt,menu,cctv}=frame;
@@ -605,7 +605,7 @@ export class IsoWorld {
     if(!cctv){this.cctvFrom=undefined;if(this.cctvSized){this.cctvSized=false;this.analog.resize(this.lastWidth,this.lastHeight,this.lowHeight);}}
     const fp=settings.view==='fps'&&!menu&&!cctv;
     this.fpActive=fp;
-    {const heights=settings.quality==='low'?[360,320,288,240]:[480,420,360,288],hgt=heights[Math.min(3,frame.perf??0)]!;
+    {this.perf=frame.perf??0;const hgt=pictureLines(settings,this.lastHeight,this.perf);
       if(hgt!==this.lowHeight){this.lowHeight=hgt;this.analog.resize(this.lastWidth,this.lastHeight,hgt);}}
     for(const o of this.env.fpOnly)o.visible=fp;
     for(const o of this.env.isoOnly)o.visible=!fp;
@@ -661,8 +661,8 @@ export class IsoWorld {
       this.fps.zoom=frame.zoom??0;
       this.fps.update({x:state.x,z:state.z,yaw:frame.look.yaw,pitch:frame.look.pitch,speed:frame.speed,sprint:frame.sprint,
         crouch:frame.crouch,dt:frame.paused&&!reading?0:dt,time,hasLight:state.items.includes('torch'),lightOn:state.lightOn,
-        press:frame.press,kick:frame.kick,armShown,bend});
-      if(this.paperPoseDirty){this.paperPoseDirty=false;this.publishPaperQuad();}
+        press:frame.press,kick:frame.kick,armShown,bend,wall:this.wallAhead});
+      if(this.paperPoseDirty){this.paperPoseDirty=false;if(this.paperW>=.01)publishSheet(this.inspect?.corners(),this.fps.vm.camera);}
       if(focusK>.001&&frame.focusId){
         const f=this.focusPose(frame.focusId),cam=this.fps.camera,e=focusK*focusK*(3-2*focusK);
         cam.position.lerp(f.pos,e);this.focusTmp.position.copy(f.pos);this.focusTmp.lookAt(f.look);cam.quaternion.slerp(this.focusTmp.quaternion,e);
@@ -688,6 +688,7 @@ export class IsoWorld {
         this.fuseKnife.update(state.fed?-2.1:-(frame.crank??0)*2.1,dt);
       }}
     if(this.batteryProp)this.batteryProp.visible=!state.items.includes('battery');
+    if(this.env.targets.vhs)this.env.targets.vhs.visible=!state.items.includes('vhs');
     // The cameras' red LEDs breathe slowly once the power is on (not before).
     {const k=state.power?Math.pow(.5+.5*Math.sin(time*2.3),2.2):0;for(const c of this.camLeds){(c.led.material as T.MeshBasicMaterial).opacity=k;(c.halo.material as T.SpriteMaterial).opacity=k*.75;}}
     this.cast.root.visible=!menu&&!cctv&&!fp;   // first person: no body, no legs, no arms of the actor, only the camera and what is held
@@ -706,21 +707,29 @@ export class IsoWorld {
       l.intensity=value*k*(fp?.3:1);
     }
     // In play the house is a dark, half-lit place: the torch has to do the work.
-    this.renderer.toneMappingExposure=fp?.86:1.13;
+    this.renderer.toneMappingExposure=fp?.94:1.13;
+    this.fps.vm.around=this.flameLit?1:state.power?.5:.2;
     this.scene.fog=fp?this.fogFx:null;this.scene.background=fp?this.darkBg:this.lightBg;
     const interval=time%34;
     const flicker=settings.reducedFlicker?1:1-.64*Math.exp(-((interval-8.7)**2)/.19)-.78*Math.exp(-((interval-23.4)**2)/.075);
     this.lamp.intensity=menu?25*flicker:(state.power?3.6:1.0)*flicker;
     const lit=menu||state.power,has=state.items.includes('torch');
     this.darkness=T.MathUtils.damp(this.darkness,lit?1:.3,3,dt);
-    const fill=fp?.1:1;
+    const fill=fp?.36:1;
     this.hemi.intensity=1.05*this.darkness*fill;this.sun.intensity=1.55*this.darkness*fill;
+    // the sun's shadows change only with doors, props and the hero's body: four times a second is enough when nothing swings
+    this.sunClock+=dt;
+    if(this.sunClock>.25||!fp||Object.values(this.doorSpin).some(w=>Math.abs(w)>.01)){this.sunClock=0;this.sun.shadow.needsUpdate=true;}
     const pick=this.torchPickup;
     this.torchProp.visible=!pick.held;   // in the hand it is drawn by the viewmodel
     if(this.physics){
       this.physics.movePlayer(state.x,state.z,this.fps.camera.position.y);
       for(const sync of this.doorSync)sync();
-      this.physics.step(frame.paused||menu?0:dt);
+      if(this.loose?.held){
+        const cam=this.fps.camera,goal=new T.Vector3(this.hand.phase==='holding'?-.13:.13,-.17,-.62).applyQuaternion(cam.quaternion).add(cam.position);
+        if(!this.loose.drive(goal))this.fps.vm.gestures?.release();
+      }
+      this.physics.step(frame.paused||menu?0:dt);this.loose?.sync();
       if(pick.body&&!pick.held){
         this.physics.pull(pick.body,this.torchProp);
         const at=this.torchProp.position;
@@ -757,13 +766,14 @@ export class IsoWorld {
     let burn=0;
     if(!menu&&!cctv){
       if(handFlame){
-        this.fire.position.copy(handFlame.position);burn=(fp?15:30)*handFlame.level*flick;
+        this.fire.position.copy(handFlame.position);burn=(fp?12:30)*handFlame.level*flick;
         // Held up against a wall the flame would sit inside it and the whole room would go dark: the light is drawn back to the wall's surface.
         if(fp){
           const eye=this.fps.camera.position,dir=this.fire.position.clone().sub(eye),len=dir.length();
           if(len>.05){
             dir.divideScalar(len);this.wallRay.set(eye,dir);this.wallRay.far=len;this.wallRay.camera=this.fps.camera;
             const hit=this.wallRay.intersectObject(this.env.root,true).find(h=>h.object.visible);
+            this.wallAhead=hit?1-hit.distance/len:0;
             if(hit)this.fire.position.copy(hit.point).addScaledVector(dir,-Math.min(.14,hit.distance*.5));
           }
         }
@@ -774,6 +784,11 @@ export class IsoWorld {
         this.fire.position.set(state.x+frame.direction.x*.3,1.3,state.z+frame.direction.z*.3);burn=28*flick;
       }
     }
+    // seen from first person the light burns a little above and behind the flame, so a table or a sheet right under it is lit, not bleached
+    if(handFlame&&fp)this.fire.position.lerp(this.fps.camera.position,.30).y+=.16;
+    // eyes get used to the dark: without a flame a faint cold light goes with the hero, enough to make out walls and furniture two steps away
+    this.flameLit=burn>0;
+    if(!burn&&fp&&!menu&&!cctv){this.fire.position.copy(this.fps.camera.position).y+=.15;this.fire.color.setHex(0x9db6c4);burn=5;}
     this.fire.intensity=burn;
     // The wrapped head is charred dark when the torch is out and glows when it burns.
     for(const m of this.torchHeads){const k=lyingLit?1:0;m.color.setScalar(.12+.88*k);m.emissive.setRGB(1,.42,.12);m.emissiveIntensity=k*.9;}
@@ -785,15 +800,13 @@ export class IsoWorld {
     for(const echo of Object.values(this.echoes))echo.root.visible=false;
     this.scene.updateMatrixWorld(true);
     if((menu||state.power)&&!cctv&&time-this.lastFeed>=.13&&!frame.paused)this.refreshFeed(time);
+    if(!menu)this.menu.update(dt,time,this.titleCamera,false,false);
     if(menu){
-      const drift=settings.motion?Math.sin(time*.119):0;
-      this.titleCamera.position.set(6.60+drift*.18,1.64+drift*.048,3.62+drift*.20);
-      // Keep the monitors at screen-right, with negative space for the menu.
-      this.titleCamera.lookAt(4.18,1.04,1.06);
-      this.titleCamera.updateProjectionMatrix();
+      const into=this.menu.update(dt,time,this.titleCamera,settings.motion,true);
+      this.focusLight.position.set(4.62,1.62,1.95);this.focusLight.intensity=1.5*flicker;
       const culled=Object.keys(ROOMS).filter(k=>k!=='surveillance').flatMap(k=>this.env.root.getObjectByName(k)??[]);
       culled.forEach(o=>{o.visible=false;});
-      this.analog.render(this.renderer,()=>this.renderer.render(this.scene,this.titleCamera),time,.55);
+      this.analog.render(this.renderer,()=>this.renderer.render(this.scene,this.titleCamera),time,.55+into*2.4,1-Math.max(0,into-.55)/.45);
       culled.forEach(o=>{o.visible=true;});
       return;
     }
@@ -814,7 +827,7 @@ export class IsoWorld {
       this.securityCamera.aspect=view?view.w/view.h:this.lastWidth/this.lastHeight;
       this.securityCamera.fov=T.MathUtils.damp(this.securityCamera.fov||60,cctv.zoom?43:60,6,dt);this.securityCamera.updateProjectionMatrix();
       this.stageFootage(cctv);
-      this.analog.setSoft(false);this.analog.resize(view?view.w:this.lastWidth,view?view.h:this.lastHeight,this.lowHeight);this.cctvSized=true;
+      this.analog.resize(view?view.w:this.lastWidth,view?view.h:this.lastHeight,480);this.cctvSized=true;
       this.analog.render(this.renderer,()=>this.renderer.render(this.scene,this.securityCamera),time,1.25,1,0,1,this.cctvCut,view);
       for(const echo of Object.values(this.echoes))echo.root.visible=false;
       return;
@@ -880,6 +893,50 @@ export class IsoWorld {
     echo.poseTape(pose);
   }
   // ---------------- hand interaction API (used by the page) ----------------
+  /**
+   * The free hand goes to a thing and `contact` runs when the fingers are on it, not when the key is pressed. A thing that is taken is
+   * carried back in the fingers. False when the hands cannot (busy, or no first-person view): the caller acts at once instead.
+   */
+  gesture(id:ObjectId,kind:GestureKind,contact:()=>void){
+    if(!this.fpActive)return false;
+    const door=doorFor[id],source=this.env.targets[id];if(!source)return false;
+    const point=()=>{
+      // a door is pushed beside its handle, on the leaf, wherever the leaf has swung to
+      if(door){const leaf=this.env.doors[door],span=2*DOORS[door].half;return leaf.localToWorld(new T.Vector3(0,1.12,span*.80));}
+      if(id==='exitDoor')return source.getWorldPosition(new T.Vector3()).setY(1.05);
+      const box=new T.Box3().setFromObject(source);return box.isEmpty()?source.getWorldPosition(new T.Vector3()):box.getCenter(new T.Vector3());
+    };
+    return this.reachPoint(point,kind,contact,kind==='take'?source:undefined);
+  }
+  /** The finger goes to one of the breaker's levers. */
+  pressLever(i:number,contact:()=>void){const l=this.env.levers[i];return !!l&&this.reachPoint(()=>new T.Box3().setFromObject(l).getCenter(new T.Vector3()),'press',contact);}
+  private reachPoint(point:()=>T.Vector3,kind:GestureKind,contact:()=>void,source?:T.Object3D){
+    const cam=this.fps.camera,last=point();
+    return this.fps.vm.reach({kind,item:source&&this.inFingers(source),onContact:()=>{last.copy(point());contact();},
+      target:()=>{const g=this.fps.vm.gestures;if(!g?.active||kind!=='take')last.copy(point());return cam.worldToLocal(last.clone());}},this.hand.phase==='holding');
+  }
+  /** A copy of a prop as it is seen now, centred on the fingers; big things (a file box) shrink to what one hand holds. */
+  private inFingers(source:T.Object3D){
+    source.updateWorldMatrix(true,true);
+    const box=new T.Box3().setFromObject(source);if(box.isEmpty())return undefined;
+    const c=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3()),k=Math.min(1,.20/Math.max(size.x,size.y,size.z));
+    const copy=source.clone(true),holder=new T.Group();
+    const m=new T.Matrix4().makeScale(k,k,k).multiply(new T.Matrix4().makeRotationFromQuaternion(this.fps.camera.getWorldQuaternion(new T.Quaternion()).invert()))
+      .multiply(new T.Matrix4().makeTranslation(-c.x,-c.y,-c.z)).multiply(source.matrixWorld);
+    m.decompose(copy.position,copy.quaternion,copy.scale);copy.visible=true;holder.add(copy);return holder;
+  }
+  get gesturing(){return !!this.fps.vm.gestures?.active;}
+  /** A loose thing under the crosshair, its place on the screen (0..1). */
+  aimLoose(){
+    const l=this.fpActive&&!this.loose?.held?this.loose?.aim(this.fps.camera):undefined;if(!l)return undefined;
+    const v=this.loose!.centre(l).project(this.fps.camera),[x,y]=throughLens(v.x,v.y);return {thing:l,x:(x+1)/2,y:(1-y)/2};
+  }
+  takeLoose(l:Loose){
+    const side=()=>{const c=this.loose!.centre(l),right=new T.Vector3(1,0,0).applyQuaternion(this.fps.camera.quaternion);return c.addScaledVector(right,(this.hand.phase==='holding'?-1:1)*l.radius*.6);};
+    return this.fps.vm.reach({kind:'carry',target:()=>this.fps.camera.worldToLocal(side()),onContact:()=>this.loose!.take(l)},this.hand.phase==='holding');
+  }
+  /** speed 0: put it down; more: throw it. */
+  dropLoose(speed=0){if(!this.loose?.held)return false;this.loose.drop(this.fps.camera.getWorldDirection(new T.Vector3()),speed);this.fps.vm.gestures?.release();return true;}
   /** Is the hand free to take something / is it holding the torch. */
   get handPhase(){return this.hand.phase;}
   /**
@@ -981,7 +1038,7 @@ export class IsoWorld {
   }
   diagnostics(){const r=this.renderer.info.render;return {calls:r.calls,triangles:r.triangles,scale:this.renderer.getPixelRatio()};}
   dispose(){
-    this.restoreOcclusion();this.cast.root.removeFromParent();
+    this.menu.dispose();this.restoreOcclusion();this.cast.root.removeFromParent();
     for(const echo of Object.values(this.echoes))echo.dispose();
     this.cast.dispose();
     const geometry=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(this.oldScreens),textures=new Set<T.Texture>();

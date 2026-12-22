@@ -4,7 +4,7 @@ export type ItemId='lighter'|'torch'|'technicalKey'|'archiveKey'|'plan'|'memo'|'
 export type PowerLine='lights'|'locks'|'cctv';
 export type CameraId='reception'|'corridor'|'archive';
 export type TapeId='shift'|'future';
-export type Panel='pause'|'settings'|'credits'|'inventory'|'journal'|'breaker'|'cctv'|'document'|'new-confirm'|'keypad';
+export type Panel='pause'|'settings'|'credits'|'inventory'|'journal'|'breaker'|'cctv'|'document'|'new-confirm'|'keypad'|'repair'|'desk';
 export type Mode='title'|'play'|'complete'|'loading'|'error';
 export interface Save {
   version:1;x:number;z:number;items:ItemId[];doors:DoorStates;
@@ -13,6 +13,8 @@ export interface Save {
   anomaly:boolean;
   /** the knife switch has been thrown by hand (J): with all three lines on, this is what lets the current through */
   fed:boolean;
+  /** the burnt feed in the fuse box has been repaired */
+  wired:boolean;
   /** charge of the camera's battery, percent */
   charge:number;
   /** The torch burns in the hand; `lit` = it has been lit at least once (the first quest). */
@@ -38,10 +40,11 @@ export type CCTVView={camera:CameraId;tape:TapeId;time:number;duration:number;pl
 export type PaperKind='document'|'note'|'map'|'letter'|'page'|'clipping';
 export type DocumentView={title:string;text:string;/** pinned to a wall: the camera moves up to it, nothing is taken in the hand */wall?:boolean;/** held up in both hands; defaults to a document */kind?:PaperKind};
 export type UIAction=
-  |{type:'torch'}|{type:'drop'}|{type:'skip-intro'}
+  |{type:'torch'}|{type:'drop'}|{type:'throw'}|{type:'skip-intro'}
   |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean}
   |{type:'start'|'continue'|'retry'|'resume'|'title'|'fullscreen'|'close'|'interact'|'archive-evidence'|'cctv-play'|'cctv-zoom'|'reset-breaker'}
   |{type:'cctv-step';delta:number}|{type:'cctv-seek';time:number}
   |{type:'cctv-camera';camera:CameraId}|{type:'cctv-tape';tape:TapeId}
   |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>}
-  |{type:'breaker';line:PowerLine}|{type:'keypad';code:string};
+  |{type:'breaker';line:PowerLine}|{type:'keypad';code:string}
+  |{type:'repair-done'}|{type:'tick'}|{type:'crank';on:boolean};
