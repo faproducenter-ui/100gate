@@ -37,6 +37,7 @@ export default function IsoPage(){
     let dead=false;
     let introT=-1,introGo=false,phoneNoteAt=0,zoomWant=false,zoomK=0,zoomMoving=false;
     // Close looks at the wall: the camera moves up to the breaker, the fuse box or the diagram; the fuse box's knife switch is turned by holding J.
+    let shown='';
     let focusK=0,focusId:'breaker'|'fuse'|'diagram'|'inventory'|'terminal'|null=null,crank=0,crankHeld=false,crankSounding=false;
     const lines=['lights','locks','cctv'] as const;
     const crankReady=()=>withinReach('fuseBox',state,.85)&&state.wired&&state.breaker.length===3&&!state.fed&&mode==='play'&&!panel;
@@ -377,6 +378,8 @@ export default function IsoPage(){
         const moving=Math.abs(zoomK-prev)>.0004;if(moving&&!zoomMoving)sound.zoom(settings,want>zoomK?1:-1);zoomMoving=moving;}
       if(phoneNoteAt>0&&clock>=phoneNoteAt){phoneNoteAt=0;if(mode==='play'&&!panel)commit('phone');}
       if(introT>=0&&world?.introReady&&introGo){const ac=manual?-1:sound.introClock();if(ac>=0)introT=Math.max(introT,ac);else if(!document.hidden)introT+=dt;if(introT>=INTRO_DURATION)endIntro();}
+      // the page is drawn again only when something on it changes: here the words over the film and the knife switch's progress
+      {const now=introT>=0?`${world?.introCaption(introT)}|${world?.introPrompt(introT)}|${introT>=26.9}`:crank>0?String(Math.round(crank*40)):'';if(now!==shown){shown=now;emit();}}
       if(gameplay&&world){
         const k=settings.keys,ax=Number(keys.has(k.right))-Number(keys.has(k.left)),az=Number(keys.has(k.down))-Number(keys.has(k.up));
         const mx=Math.max(-1,Math.min(1,ax+tmx)),mz=Math.max(-1,Math.min(1,az+tmz));
