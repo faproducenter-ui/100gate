@@ -22,7 +22,7 @@ export class ZoneWorld{
   readonly screens:Record<'main'|'log'|'state'|'term',Screen>;
   readonly menu:TitleMenu;readonly held:Thing|null|undefined;readonly near:number;readonly inside:boolean;
   load(quality:string,ctl:LoadingController):Promise<void>;
-  resize(w:number,h:number):void;setScale(k:number):void;setPower(on:boolean,now?:boolean):void;setGate(on:boolean,now?:boolean):void;
+  resize(w:number,h:number):void;/** sets every buffer again, after someone else has drawn with the same renderer */size():void;setScale(k:number):void;setPower(on:boolean,now?:boolean):void;setGate(on:boolean,now?:boolean):void;
   setFeeders(on:readonly boolean[],now?:boolean):void;feederEvent(i:number):void;feederPlace(i:number):T.Vector3;
   look(max?:number):Look|null;clear(p:T.Vector3,slack?:number):boolean;swing():{sw?:{o:T.Object3D;v:number};mg?:boolean}|null;
   grab(e:Thing):void;release(throwIt:boolean):void;push(l:Look,k?:number):void;surface():string;

@@ -176,7 +176,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         .then(()=>{if(film===f&&f.ready){ui.intro(settings,0,f.crash);filmGo=true;}})
         .catch(e=>{console.warn('[100GATE] the opening is not available',e);if(film===f)landing();});
     };
-    const dropFilm=()=>{film?.dispose();film=undefined;world?.resize(1,1);};
+    const dropFilm=()=>{film?.dispose();film=undefined;world?.size();};
     /** the film is over: the square */
     const landing=()=>{dropFilm();arrive=0;emit();};
     const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();if(film)dropFilm();arrive=-1;enter(fresh());};
