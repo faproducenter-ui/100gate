@@ -7,10 +7,8 @@ import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..'),out=path.join(root,'dist-yandex'),zip=path.join(root,'100gate-yandex.zip');
 /** Only what the game loads. antique-book.glb is CC BY-NC: it must never be in a build that carries advertising.
  * gait-*.json stay local until their licence has been read in full. */
-const ASSETS=['favicon.svg','assets/iso/draco','assets/iso/tex','assets/iso/trailer-audio',
-  ...['road','car','backpack','house'].map(n=>`assets/iso/trailer/${n}-lite.glb`),
-  ...['alexei-10.glb','flashlight.glb','backpack-2.glb','key-tag.glb','viewmodel-9.glb','door-kit.glb','phone-sfm.glb','cctv-cam.glb','fusebox.glb','battery9v.glb','paper-inspect-2.glb','station-1.glb',
-    'station-1.json','station-walk-1.png','grip.json'].map(n=>`assets/iso/${n}`)];
+const ASSETS=['favicon.svg','assets/zone','assets/iso/trailer-audio','assets/iso/film','assets/iso/viewmodel-9.glb',
+  ...['car','backpack'].map(n=>`assets/iso/trailer/${n}-lite.glb`)];
 const run=(cmd,args,cwd=root)=>{const r=spawnSync(cmd,args,{cwd,stdio:'inherit'});if(r.status!==0)throw new Error(`${path.basename(cmd)} failed`);};
 
 await rm(out,{recursive:true,force:true});await rm(zip,{force:true});   // both are made by this script only

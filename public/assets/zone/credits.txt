@@ -1,0 +1,31 @@
+100GATE - third-party material in this game
+
+"Car Generic Hatchback GameReady with interior" by Kinetic Vehicles
+https://sketchfab.com/3d-models/car-generic-hatchback-gameready-with-interior-9d21deaa0174412283965baf323133a1
+Sketchfab Standard licence. Changes: simplified and re-packed (assets/iso/trailer/car*.glb).
+
+"Large Camping BackPack" by Sebastian Webster
+https://sketchfab.com/3d-models/large-camping-backpack-freegameready-a7086b50dae84706b81bb3ce14ad9094
+CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Changes: simplified and re-packed (assets/iso/trailer/backpack*.glb).
+
+The driver's arms in the opening are based on "Rigged T-Pose Human Male w 50 Face Blendshapes" by Mike Alger
+https://sketchfab.com/3d-models/rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07
+CC BY 4.0. Changes: only the arm and the sleeve are kept, re-rigged and posed (assets/iso/viewmodel-9.glb).
+
+The same file also holds, not shown in the game: "Torch stick" by DJMaesen
+https://sketchfab.com/3d-models/torch-stick-d8eadee1a5c14483aade99b1fe5bc150 and "Zippo Lighter" by MH446
+https://sketchfab.com/3d-models/zippo-lighter-c59810d86f2a4938aad86abb575a3a8f, both CC BY 4.0, scaled, re-oriented and simplified.
+
+Models and textures of the town (assets/zone/models, assets/zone/tex, sky.hdr): Poly Haven (https://polyhaven.com) and ambientCG
+(https://ambientcg.com), CC0. Models in assets/zone/props are made for this project. 
+
+Sounds (assets/zone/audio): cut, levelled and joined into bank-1.mp3
+"Footsteps on different surfaces" by congusbongus, https://opengameart.org/content/footsteps-on-different-surfaces, CC BY 3.0
+(http://creativecommons.org/licenses/by/3.0/), derived from recordings on freesound.org:
+  concrete, grass: swuing (38873, 38874), CC BY 3.0; metal: Eelke (462598), CC BY 3.0; tile: swuing (38873), ceberation (235524), CC BY 3.0;
+  water: EminYILDIRIM (608663), swuing (38873), CC BY 3.0; gravel: Ali_6868 (pack 21608), CC0.
+CC0: Fantozzi's Footsteps (Fantozzi, submitted by qubodup), Door Open Door Close Set (qubodup), 100 CC0 metal and wood SFX (rubberduck),
+Different steps (TinyWorlds), mechanical sounds (BMacZero), ambience (Joth), wind, rain and birds from opengameart.org.
+
+Fonts (assets/zone/fonts): Inter, The Inter Project Authors, SIL Open Font License 1.1 (OFL-1.1.txt);
+DejaVu Sans Mono, Bitstream Vera licence (Bitstream-Vera.txt).

@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import {U,makeNoise,buildMats,pend,patch,LITE} from './engine/mats.js';
+import {genTerrain,buildGround,height,smp} from './engine/terrain.js';
+import {buildVeg} from './engine/veg.js';
+import {loadSky,bakeVis,Mirror,buildWeather} from './engine/env.js';
+import {initPhysics,Walker} from './engine/physics.js';
+import {clamp,lerp} from './engine/util.js';
+import {mergeStatic,freeze,Culler} from './engine/opt.js';
+import {loadAll,populate} from './props.js';
+import {boxes,buildInstitute,buildBlock,buildGate,letters,GATE,HOUSE_INV,inHouse,FH,Y0} from './build.js';
+import {SIDE} from './os';
+import {buildConsole,DESK,FLOOR,SCREEN} from './console.js';
+import {furnish} from './interior.js';
+import {buildItems} from './items.js';
+import {Feed} from './feed.js';
+import {TitleMenu} from './titleMenu';
+
+/** Two engines draw the same world. The site has the full one (engine/post.js: occlusion, temporal upscaling, bloom); the build for Yandex Games has
+ * a light one (engine/lite.js: one multisampled picture and one finishing pass), and the full one is not even in its files. */
+export {LITE};
+const engine=()=>LITE?import('./engine/lite.js'):import('./engine/post.js');
+
+/** What each quality setting draws. `sc` is the size of the 3D picture before the temporal upscaling. */
+const QS={
+ low:{desk:1,out:1,sc:.58,ao:0,refl:0,sh:1024,grit:1200,ring:2200,ringR:14,ring2:5000,ringR2:44,spr:128,grass:2500,gd:18,trees:90,bush:80,shrub:60,litter:2500,belt:200,lodk:.6,vis:80,lamps:2,rain:3500},
+ medium:{desk:1.4,out:1,sc:.67,ao:1,refl:.35,sh:1536,grit:2500,ring:4000,ringR:18,ring2:10000,ringR2:54,spr:160,grass:4000,gd:24,trees:130,bush:120,shrub:90,litter:5000,belt:330,lodk:.8,vis:120,lamps:3,rain:5000},
+ high:{desk:1.6,out:1.5,sc:.85,ao:2,refl:.5,sh:2048,grit:4500,ring:6400,ringR:20,ring2:18000,ringR2:64,spr:192,grass:6500,gd:30,trees:160,bush:160,shrub:120,litter:8000,belt:450,lodk:1,vis:150,lamps:4,rain:8000}};
+/** the light engine: no occlusion pass, no mirror, fewer plants, the picture nearer to the size of the screen because nothing is gathered over time */
+if(LITE){Object.assign(QS.low,{sc:.62,msaa:2,ring:1300,ring2:2800,grass:1500,trees:70,bush:60,shrub:44,litter:1300,belt:140,rain:2200});Object.assign(QS.medium,{sc:.80,msaa:2,ao:0,refl:0,ring:2600,ring2:6500,grass:2800,litter:3200,belt:240});Object.assign(QS.high,{sc:1,out:1.25,msaa:4,ao:0,refl:.35,ring:4200,ring2:11000,grass:4500,litter:5000,belt:330})}
+/** Overcast dusk that slowly changes: mist, drizzle, rain. */
+const WEATHER=[
+ {fog:.0135,rain:0,wet:.45,lvl:-.004,wind:.32,sky:[.40,.435,.47],fc:[.325,.355,.38],sun:.10,cl:.6},
+ {fog:.0125,rain:.32,wet:.75,lvl:.004,wind:.5,sky:[.355,.39,.425],fc:[.285,.315,.34],sun:.06,cl:.9},
+ {fog:.0155,rain:1,wet:1,lvl:.012,wind:.9,sky:[.275,.305,.335],fc:[.215,.24,.262],sun:.02,cl:1},
+ {fog:.030,rain:0,wet:.55,lvl:-.002,wind:.15,sky:[.38,.41,.435],fc:[.325,.35,.365],sun:.03,cl:.2}];
+const NEXT=[[1,3],[0,2,3],[1],[0,1]];
+/** where the player comes in, and which way he looks (0 = north, to the gate) */
+export const START={x:6.2,y:0,z:57.5,yaw:.10};
+
+/** What graphics card is this? Used only until the player has chosen the quality himself. */
+export function guessQuality(gl,coarse){const d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)):'';if(coarse||/Intel|UHD|Iris|SwiftShader|Basic|Mali|Adreno|PowerVR/i.test(n)&&!/Arc/.test(n))return 'low';if(/RTX|RX [67]\d|Arc|Apple M/i.test(n))return 'high';return 'medium'}
+
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),ease=k=>k*k*(3-2*k);
+export class ZoneWorld{
+ constructor(canvas){this.canvas=canvas;const r=this.r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});r.setPixelRatio(1);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;
+  this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;this.dir=V();this.tmp=V();this.on={}}
+ /** Builds everything. ctl: the loading screen's controller. */
+ async load(quality,ctl){
+  const post=engine(),Q=this.Q=QS[quality]??QS.low,{r,scene,cam}=this,breathe=()=>new Promise(q=>setTimeout(q,0));this.quality=quality;
+  ctl.start('engine');makeNoise();const M=this.M=buildMats();ctl.progress('engine',.2);await breathe();genTerrain(r);ctl.progress('engine',.4);this.sky=await loadSky(r,scene);ctl.progress('engine',.7);const P=this.P=await initPhysics();ctl.done('engine');
+  ctl.start('models');const kit=await loadAll(M,k=>ctl.progress('models',k));ctl.done('models');
+  ctl.start('build');await breathe();
+  M.steel??=M.metal;M.wood2??=M.wood;M.copper=patch(new THREE.MeshStandardMaterial({color:0x8a4f2c,roughness:.45,metalness:.8}),{wetK:0});
+  const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
+  const house=this.house=buildInstitute(M,scene);
+  for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
+  {const l=letters('ПОЛІССЯ',3.4,'#c9c8bd');l.position.set(-24,27.9,-86.3);scene.add(l)}
+  ctl.progress('build',.2);await breathe();
+  const A=this.A=populate(scene,M,kit,P,Q);ctl.progress('build',.4);await breathe();
+  this.gateParts=buildGate(M,scene);
+  // the four screens are painted by the page (os.ts); here they are only surfaces
+  this.screens={};const tex={};for(const [id,w,h] of[['main',1120*Q.desk,700*Q.desk],['log',...SIDE.log],['state',...SIDE.state],['term',...SIDE.term]]){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=id=='main';t.minFilter=id=='main'?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.anisotropy=8;t.premultiplyAlpha=false;tex[id]=t;this.screens[id]={canvas:c,tex:t}}
+  const con=this.con=buildConsole(M,scene,P,kit.models,tex);for(const m of con.screens)this.screens[m.id].mat=m.mat;
+  const inn=this.inn=furnish(scene,M,kit,P,house,A);this.items=buildItems(scene,M,this);this.buildStreet(scene,A);
+  this.menu=new TitleMenu(scene,V(DESK.x-.70,DESK.top,DESK.z+.33),V(SCREEN.x,SCREEN.y,SCREEN.z));ctl.progress('build',.6);await breathe();
+  // [x,z,rx,rz,isRect]: nothing grows here
+  const blocked=[[55.8,4,8.4,25,1],[23,-10,11.8,8.6,0],[23,-10,9.5,5.5,1],[-8,-33,8.5,4.6,0],[-44,-8.6,5.6,2.6,0],[12.6,18.6,2,2,1],[14.5,33.5,2.4,2.4,0],[-13.6,35.8,2.4,1.4,1],[15.2,24.6,.7,.7,1],[8,56,4,9,0],[-21,13,2,2,0],[4,-65,8.5,9,1],[13.1,-62,2.4,2.4,1],[19.4,-1.3,1.5,1.5,1],[-3.9,-27.2,.9,.9,1],[-1.4,-26.6,.8,.8,1],[16.6,21.6,.8,.8,1],[-39.2,-2.6,.8,.8,1]];
+  const veg=this.veg=await buildVeg(scene,kit.models,blocked,{...Q,msaa:LITE?Q.msaa:0,nobelt:[[-24,-92,36,10],[48,-98,25,10],[-96,2,10,38],[-62,88,30,11],[46,92,34,10],[4,-140,17,12]]},r);ctl.progress('build',.8);await breathe();
+  // every solid thing is solid with the very shape that is drawn
+  for(const b of boxes)P.box(b,b.s||(b.inv?null:'inside'));P.ground(ground.geometry);for(const [o,s] of A.colliders)P.mesh(o,s);for(const [x,z,rr,h] of veg.trunks)P.cyl(x,height(x,z)-.2,z,rr*1.05+.03,Math.min(h,6));
+  this.gateBodies=this.gateParts.leaves.map(g=>{const b=P.w.createRigidBody(P.R.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x,g.position.y,g.position.z)),c=P.w.createCollider(P.R.ColliderDesc.cuboid(GATE.half/2,GATE.h/2,.14).setTranslation(0,GATE.h/2,0),b);P.surf.set(c.handle,'metal');return b});
+  P.w.step(P.ev);
+  for(const [id,g] of this.items.settle){const h=P.ray(g.position,{x:0,y:-1,z:0},3);if(h)g.position.y-=h.timeOfImpact-.0095;this.items.spots[id].copy(g.position)}
+  const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...Object.values(inn.doors).map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,this.menu.root,ground]);
+  mergeStatic(scene,mov);ctl.done('build');
+  await ctl.track('textures',Promise.all(pend));
+  ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
+  ctl.start('shaders');await breathe();
+  const sun=this.sun=new THREE.DirectionalLight(0xfff1dc,.3);sun.castShadow=this.shadows!==false;sun.shadow.mapSize.set(Q.sh,Q.sh);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:130});sun.shadow.bias=-.0006;sun.shadow.normalBias=.05;sun.shadow.radius=5;scene.add(sun,sun.target);
+  const fl=this.fl=new THREE.SpotLight(0xffe6c0,0,28,.50,.72,1.6);cam.add(fl);fl.position.set(.10,-.16,.02);fl.target.position.set(0,-.02,-6);cam.add(fl.target);scene.add(cam);
+  // a fixed handful of lamps that move to the nearest burning tubes: the number of lights, and so the shaders, never change
+  this.lamps=Array.from({length:Q.lamps},()=>{const l=new THREE.PointLight(0xdfeadf,0,9.5,1.5);l.userData={at:null,k:0};scene.add(l);return l});
+  this.glow=new THREE.PointLight(0xbfe0d2,0,4.2,1.7);this.glow.position.set(SCREEN.x,SCREEN.y+.12,SCREEN.z+.55);scene.add(this.glow);
+  const mir=this.mir=new Mirror(r);U.uReflOn.value=Q.refl?1:0;this.noRefl=[];scene.traverse(o=>{if(o.userData.noRefl||o.name=='ground')this.noRefl.push(o)});
+  this.feed=new Feed(this);
+  const pl=this.pl=new Walker(P,cam,V(START.x,0,START.z));pl.home=[START.x,0,START.z,START.yaw];pl.place(...pl.home);
+  this.post=(await post).makePost(r,scene,cam,Q);this.f=this.post.f;this.resize(this.canvas.clientWidth||innerWidth,this.canvas.clientHeight||innerHeight);this.weather(0);pl.view(1,.016,0);
+  this.small=[];{const bs=new THREE.Box3,sp=new THREE.Sphere,lp=V();const reg=o=>{bs.setFromObject(o).getBoundingSphere(sp);if(sp.radius<4&&sp.radius>0){lp.copy(sp.center).applyMatrix4(HOUSE_INV);this.small.push({o,c:sp.center.clone(),r:sp.radius,ins:this.indoors(sp.center)})}};for(const d of P.dyn)reg(d.o);scene.children.forEach(o=>{if(!mov.has(o)&&!o.isInstancedMesh&&!o.isLight&&!o.isCamera&&o!==this.sky&&o.name!='merged'&&!o.material?.isShaderMaterial&&!o.geometry?.isInstancedBufferGeometry)reg(o)})}
+  this.cull=new Culler;this.cull.collect(scene,mov);freeze(scene,new Set([...mov,cam,this.sky,wx.rain,sun,sun.target,...this.lamps,this.glow]));
+  veg.update(cam);ctl.progress('shaders',.1);r.setRenderTarget(this.post.rt);{const c=r.compileAsync(scene,cam);r.setRenderTarget(null);await c}ctl.progress('shaders',.8);await breathe();
+  // one hidden picture of each kind, so that nothing is built in the middle of the game
+  this.first=true;this.render(.016,{});ctl.done('shaders')}
+ indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
+ resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
+ size(){if(!this.post||!this.w)return;const D=Math.min(devicePixelRatio||1,Math.max(this.Q.out,720/this.h));this.post.size(this.w,this.h,D,this.inScale(this.h*D));this.mir.size(this.w*D*(this.Q.refl||.1),this.h*D*(this.Q.refl||.1))}
+ /** the governor asks for a smaller or larger 3D picture; the output stays as sharp as the screen */
+ /** a phone's picture is only 390 points high: never fewer than 500 lines while the device keeps up */
+ inScale(lines){return Math.max(this.Q.sc,Math.min(1,500/lines))*this.scale}
+ setScale(k){if(Math.abs(k-this.scale)<.005)return;this.scale=k;this.post.inner(...this.post.o,this.inScale(this.post.o[1]))}
+ weather(dt){const T=WEATHER[this.wi],W=this.W,k=dt?1-Math.exp(-dt/9):1,s=dt?1-Math.exp(-dt/18):1;for(const n of['fog','rain','wet','lvl','wind','sun','cl'])W[n]=lerp(W[n],T[n],n=='lvl'||n=='wet'?s:k);for(let i=0;i<3;i++){W.sky[i]=lerp(W.sky[i],T.sky[i],k);W.fc[i]=lerp(W.fc[i],T.fc[i],k)}U.uFogD.value=W.fog;U.uRain.value=W.rain;U.uWet.value=W.wet;U.uLevel.value=W.lvl;U.uWind.value=W.wind;U.uSky.value.fromArray(W.sky);U.uFogC.value.fromArray(W.fc);U.uSpec.value=W.sky[1]/.6;this.sky.material.uniforms.uCl.value=W.cl;this.sun.intensity=W.sun}
+ /** the street lamps, three groups, each on one of the line boxes; `lights` are the points the pool of lights may move to */
+ buildStreet(scene,A){const S=this.street={bulbs:[],lights:[],k:[0,0,0],on:[false,false,false],t:[9,9,9],mats:[0,1,2].map(()=>new THREE.MeshBasicMaterial({color:0x101010}))},g=new THREE.PlaneGeometry(.46,.18).rotateX(Math.PI/2);
+  A.lampHeads.forEach(([p,ry],i)=>{const f=[1,1,0,1,2,0,1,2,0,1][i],b=new THREE.Mesh(g,S.mats[f]);b.position.copy(p);b.rotation.y=ry;b.userData.noVis=true;scene.add(b);S.bulbs.push(b);S.lights.push({at:V(p.x,p.y-.35,p.z),f})});
+  // inside the tram, when its line is live
+  const t=new THREE.Mesh(new THREE.PlaneGeometry(4.6,.12).rotateX(Math.PI/2),S.mats[2]);t.position.set(-44,2.62,-8.6);t.rotation.set(.02,.32,.035);t.userData.noVis=true;scene.add(t);S.bulbs.push(t);S.lights.push({at:V(-44,1.9,-8.6),f:2,w:9})}
+ // ---- the story's switches
+ /** the line boxes that are closed; `now`: no striking of the lamps, it was so before */
+ setFeeders(on,now=false){on.forEach((v,i)=>{if(v&&!this.street.on[i])this.street.t[i]=now?9:0;this.street.on[i]=v})}
+ /** what answers on the square when a box is closed */
+ feederEvent(i){if(i==0)this.A.kick(.16);this.wi=[1,3,2][i];this.auto=90}
+ feederPlace(i){return[this.A.wheelPos,this.items.spots.phone,V(-44,2,-8.6)][i]}
+ lightStreet(dt){const S=this.street;S.on.forEach((v,i)=>{const t=S.t[i]+=dt,to=!v||!this.powerOn?0:t<.5?0:t<2.4?(this.calm?.6:Math.sin(t*47)*Math.sin(t*19.3)>.1?.8:.05):1;S.k[i]+=(to-S.k[i])*Math.min(1,dt*14);const k=S.k[i];S.mats[i].color.setRGB(.05+4.6*k,.05+3.5*k,.045+2.1*k);
+  const f=this.items.feeders[i];f.k+=((v?1:0)-f.k)*Math.min(1,dt*9);f.arm.rotation.x=2.5*(1-f.k);f.leds[0].color.setRGB(this.powerOn&&!v?2.6:.06,.05,.03);f.leds[1].color.setRGB(.04,this.powerOn&&v?2.4:.06,.08)})}
+ /** current in the building: tubes flicker up one after another, then the screens warm */
+ setPower(on,now=false){this.powerOn=on;this.powerT=now?99:0;if(!on)this.powerT=99}
+ setGate(on,now=false){this.gateTo=on?1:0;if(now){this.gate=this.gateTo;this.poseGate()}}
+ poseGate(){const a=ease(this.gate)*1.72;this.gateParts.leaves.forEach((g,i)=>{const k=i?1:-1,hx=GATE.x+k*GATE.half,ang=-k*a*-1;const dx=-k*GATE.half/2*Math.cos(a),dz=-GATE.half/2*Math.sin(a);g.position.set(hx+dx,.04,GATE.z+dz);g.rotation.y=-k*a;const q=this._q??=new THREE.Quaternion;q.setFromAxisAngle(V(0,1,0),g.rotation.y);this.gateBodies[i].setNextKinematicTranslation(g.position);this.gateBodies[i].setNextKinematicRotation(q)})}
+ /** the thing right in front of the eyes */
+ look(max=2.2){this.cam.getWorldDirection(this.dir);const h=this.P.ray(this.cam.position,this.dir,max,this.pl.c);if(!h)return null;return{e:this.P.byH.get(h.collider.handle),h}}
+ /** nothing solid between the eyes and the point (the thing itself may be solid) */
+ clear(p,slack=.32){const d=this.tmp.copy(p).sub(this.cam.position),l=d.length();if(l<.4)return true;const h=this.P.ray(this.cam.position,d.divideScalar(l),l,this.pl.c);return !h||h.timeOfImpact>l-slack||!!this.P.byH.get(h.collider.handle)}
+ swing(){const {cam,A}=this;cam.getWorldDirection(this.dir);const t=V();for(const s of A.swings){t.copy(s.o.position);t.y-=1.6;t.sub(cam.position);if(t.length()<2.6&&t.normalize().dot(this.dir)>.8)return{sw:s}}t.copy(A.mgr.o.position);t.y+=.7;t.sub(cam.position);if(t.length()<2.6&&t.normalize().dot(this.dir)>.6)return{mg:true};return null}
+ /** hands without hands: take, let go, throw, push */
+ grab(e){this.held=e;this.pl.hold=[...this.P.byH].find(([,v])=>v===e)[0];e.b.setGravityScale(0,true);e.b.setAngularDamping(6)}
+ release(throwIt){const e=this.held;if(!e)return;this.held=null;this.pl.hold=null;e.b.setGravityScale(1,true);e.b.setAngularDamping(.4);if(throwIt){this.cam.getWorldDirection(this.dir);const d=this.dir,v=this.pl.v,f=Math.min(8,30/Math.sqrt(e.mass+6));e.b.setLinvel({x:d.x*f+v.x,y:d.y*f+1,z:d.z*f+v.z},true);e.b.setAngvel({x:Math.random()*4-2,y:Math.random()*4-2,z:Math.random()*4-2},true)}}
+ push(l,k=1.5){const e=l.e,f=e.mass*k,d=this.dir;e.b.applyImpulseAtPoint({x:d.x*f,y:0,z:d.z*f},this.cam.position.clone().addScaledVector(d,l.h.timeOfImpact),true)}
+ surface(){const p=this.pl.pos,h=this.P.ray({x:p.x,y:p.y,z:p.z},{x:0,y:-1,z:0},1.7,this.pl.c),s=h&&this.P.surf.get(h.collider.handle);if(s=='ground'||!s){if(height(p.x,p.z)<U.uLevel.value-.004)return'puddle';return smp(p.x,p.z,1)<.45||smp(p.x,p.z,2)>.6?'soft':'hard'}return s}
+ /** Physics at a steady 60 steps a second, whatever the picture does. */
+ physics(dt,cb){const {P,pl}=this;this.acc+=dt;let n=0;while(this.acc>=1/60&&n++<5){this.acc-=1/60;const h=this.held;if(h){this.cam.getWorldDirection(this.dir);const p=h.b.translation(),t=this.tmp.copy(this.cam.position).addScaledVector(this.dir,1.15).sub(p);t.y-=.16;if(t.length()>1.9)this.release();else{t.multiplyScalar(11);const m=t.length();if(m>7)t.multiplyScalar(7/m);h.b.setLinvel(t,true)}}
+   pl.fixed(1/60,cb);const feet={x:pl.pos.x,z:pl.pos.z};for(const d of Object.values(this.inn.doors))d.fixed(1/60,feet);
+   if(this.gate!==this.gateTo){this.gate=clamp(this.gate+Math.sign(this.gateTo-this.gate)/60/7.5);this.poseGate()}
+   P.step(cb.hit);for(const a of this.A.anim)a(1/60,this.t,U.uWind.value,pl.pos)}if(n>5)this.acc=0;const a=this.acc*60;P.sync(a);return a}
+ electric(dt){this.powerT=(this.powerT??99)+dt;const t=this.powerT,on=this.powerOn,L=this.inn;let k=on?1:0;if(on&&t<3.2){const s=this.calm?1:Math.sin(t*61)*Math.sin(t*23.7);k=t<.25?0:t<2.2?(s>.15?.75:.06):lerp(.6,1,(t-2.2))}this.power+=(k-this.power)*Math.min(1,dt*(on&&t<3?30:6));const p=this.power;
+  L.tubeMat.color.setRGB(.05+2.3*p,.053+2.55*p,.053+2.3*p);this.con.out;this.con.board&&(this.con.board.emissiveIntensity=p*1.1);this.con.bulb.material.color.setRGB(.06+3.2*p,.05+2.4*p,.03+1.3*p);L.beacon.material.color.setRGB(...(p>.5&&Math.sin(this.t*2.1)>.2?[4.2,.42,.18]:[.10,.012,.008]));
+  this.gateParts.lamp.material.color.setRGB(...(p<.5?[.09,.012,.01]:this.gateTo?[.25,3.2,.6]:[3.4,.22,.12]));L.needles.forEach((n,i)=>{const w=on?-.35+.03*Math.sin(this.t*3+i*2):.85;n.rotation.z+=(w-n.rotation.z)*Math.min(1,dt*2.5)});
+  const warm=on?clamp((t-1.6)/1.6):0;for(const m of this.con.screens){const u=m.mat.uniforms;u.on.value=warm;u.time.value=this.t%1000;m.led.material.color.setRGB(.05,on?1.2:.06,.06)}for(const c of this.con.lamps)if((this.n+c.seed)%23==0){const q=this._c??=new THREE.Color;for(let i=0;i<c.n;i++){const lit=p>.5&&Math.sin(i*12.9+c.seed+Math.floor(this.t*(.4+i%3*.3)))>.1;q.setHex([0x4dff74,0xffb52a,0xff2a14][i%5%3]).multiplyScalar(lit?1.6:.04);c.I.setColorAt(i,q)}c.I.instanceColor.needsUpdate=true}
+  // lamps go to the nearest tubes on this floor; they fade over so that none is seen jumping
+  this.lampT-=dt;const c=this.cam.position;if(this.lampT<0){this.lampT=.25;const up=c.y>FLOOR-.2,out=!this.inside,near=p>.02&&(this.near||out)?(out?[...this.street.lights.filter(l=>this.street.on[l.f]),...L.lights]:L.lights.filter(l=>(l.at.y>FLOOR)==up)).map(l=>({l,d:l.at.distanceToSquared(c)})).sort((a,b)=>a.d-b.d).slice(0,this.lamps.length).map(q=>q.l):[];const free=near.filter(l=>!this.lamps.some(q=>q.userData.at===l));for(const q of this.lamps)if(!near.includes(q.userData.at))q.userData.next=free.shift()??null;else q.userData.next=undefined}
+  for(const q of this.lamps){const u=q.userData,go=u.next!==undefined;u.k=clamp(u.k+(go?-1:1)*dt*5);if(go&&u.k<=0){u.at=u.next;u.next=undefined;if(u.at)q.position.copy(u.at.at)}const st=u.at?.f!==undefined;q.distance=st?17:9.5;q.color.setHex(st?0xffd9a0:0xdfeadf);q.intensity=u.at?p*ease(u.k)*(st?(u.at.w??34)*this.street.k[u.at.f]:7.5):0}this.lightStreet(dt)
+  this.glow.intensity=warm*1.5*this.near}
+ /** One picture. view: {torch 0..1, cursor:[u,v]|null, shot:(cam,t)=>void} */
+ render(dt,view){const {r,scene,cam,pl}=this,first=this.first;this.first=false;this.t+=dt;const t=this.t;U.uTime.value=t;this.auto-=dt;if(this.auto<0){this.auto=80+Math.random()*80;const o=NEXT[this.wi];this.wi=o[Math.random()*o.length|0]}this.weather(first?0:dt);
+  if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
+  const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
+  this.electric(dt);this.fl.intensity=38*(view.torch??0);
+  this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
+  if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
+  for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
+  const want=view.fov??70+(pl.run&&pl.speed>3?4:0);if(Math.abs(cam.fov-want)>.02){cam.fov=view.fov!==undefined?want:cam.fov+(want-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
+  this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();r.shadowMap.needsUpdate=true}
+  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));r.toneMappingExposure=this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.power*clamp((this.ex-1)/.45));U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
+  if(view.feed)this.feed.update(dt,view.feed);
+  if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
+  if(view.cut)this.post.T.reset=true;const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
+ dispose(){this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
+}
+export {FLOOR,SCREEN,DESK,GATE,inHouse,height};

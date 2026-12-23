@@ -53,7 +53,7 @@ try{
   check('slow: screen removed only after the menu exists',await page.locator('text=Новая игра').count()>0);
   check('slow: bar and percent never go backwards',slow.backwards===0);
   check('slow: no jump over 12% in one frame',slow.maxJump<=.12,`max ${slow.maxJump}`);
-  check('slow: stages in real order',slow.stages.join('>').includes('Загрузка персонажа>Загрузка моделей'),slow.stages.join(' > '));
+  check('slow: stages in real order',slow.stages.join('>').includes('Подготовка физики>Загрузка моделей>Сборка локации'),slow.stages.join(' > '));
   check('slow: no JS errors',errors.length===0,errors.join(' | '));
   await page.screenshot({path:`${OUT}/boot-slow-menu.png`});
 
@@ -77,13 +77,13 @@ try{
   // 4. a required file fails, then retry
   const ctx2=await browser.newContext({viewport:{width:1280,height:720}});const p2=await ctx2.newPage();const err2=[];
   p2.on('pageerror',e=>err2.push(e.message));
-  await p2.route('**/alexei-10.glb',r=>r.abort('failed'));
+  await p2.route('**/ferris.glb',r=>r.abort('failed'));
   await p2.goto(BASE);
   await p2.locator('.boot-retry').waitFor({state:'visible',timeout:60000});
   const pctAtError=await p2.locator('.boot-pct').textContent();
   check('error: retry shown, no false 100%',pctAtError!=='100%',`at ${pctAtError}`);
   await p2.screenshot({path:`${OUT}/boot-error.png`});
-  await p2.unroute('**/alexei-10.glb');
+  await p2.unroute('**/ferris.glb');
   const cdp2=await ctx2.newCDPSession(p2);
   await p2.click('.boot-retry');await waitGone(p2);
   await cdp2.send('HeapProfiler.collectGarbage');const heapA=await cdp2.send('Runtime.getHeapUsage');

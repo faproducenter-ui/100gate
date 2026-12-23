@@ -9,13 +9,15 @@ export const YANDEX=import.meta.env.MODE==='yandex';
 type Player={getData:(keys?:string[])=>Promise<Record<string,unknown>>;setData:(d:Record<string,unknown>,flush?:boolean)=>Promise<unknown>};
 type Sdk={
   features?:{LoadingAPI?:{ready?:()=>void};GameplayAPI?:{start?:()=>void;stop?:()=>void}};
+  environment?:{i18n?:{lang?:string}};
+  adv?:{showFullscreenAdv?:(o:{callbacks?:{onOpen?:()=>void;onClose?:(shown:boolean)=>void;onError?:(e:unknown)=>void;onOffline?:()=>void}})=>void};
   on?:(event:string,fn:()=>void)=>void;
   getPlayer?:(o?:{scopes?:boolean})=>Promise<Player>;
 };
 declare global{interface Window{ysdk?:Sdk;YaGames?:{init:()=>Promise<Sdk>}}}
 
-/** Everything the game keeps: the administration, the station and the settings. */
-export const CLOUD_KEYS=['100gate.isometric.save.v1','100gate-station-v1','100gate.isometric.settings.v1'] as const;
+/** Everything the game keeps: the way through the zone, the settings, the endings seen. */
+export const CLOUD_KEYS=['100gate-zone-v1','100gate.isometric.settings.v1','100gate-endings-v1'] as const;
 const within=<V,>(p:Promise<V>,ms:number)=>Promise.race([p,new Promise<never>((_,no)=>setTimeout(()=>no(new Error('timed out')),ms))]);
 
 let player:Player|undefined,sent='',playing=false,held=false;
@@ -50,7 +52,7 @@ export async function initPlatform(){
     const p:Player=await within(sdk.getPlayer?.({scopes:false})??Promise.reject<Player>(new Error('no player')),4000);player=p;
     const cloud=await within(p.getData([...CLOUD_KEYS]),4000);
     for(const [k,v] of Object.entries(mergeCloud(local(),cloud)))try{localStorage.setItem(k,v);}catch{/* storage unavailable */}
-    setInterval(()=>sync(),15000);
+    setInterval(()=>sync(),5000);
   }catch(e){console.warn('[100GATE] platform is not available, playing without it',e);}
 }
 
@@ -61,6 +63,23 @@ function report(){
 }
 /** Called every frame: true while the player is really playing (no menu, no panel, no cutscene). */
 export function gameplay(on:boolean){if(on!==playing){playing=on;report();}}
+
+/** The language the platform shows its own pages in; on the site, the browser's. */
+export const platformLang=()=>window.ysdk?.environment?.i18n?.lang??(typeof navigator!=='undefined'?navigator.language:'ru');
+
+const AD_GAP=120e3;let adAt=-Infinity;
+/** The platform's own full-screen advertisement, only where the game has stopped anyway (leaving for the menu, after an ending). The game and its
+ * sound stand still while it is shown; whatever happens to it, the player goes on. On the site there is none. */
+export function breakAd():Promise<void>{
+  const show=window.ysdk?.adv?.showFullscreenAdv;
+  if(!YANDEX||!show||performance.now()-adAt<AD_GAP)return Promise.resolve();
+  sync(true);
+  return new Promise(done=>{
+    let over=false,opened=false;const end=()=>{if(over)return;over=true;if(opened)hold(false);done();};
+    try{show.call(window.ysdk!.adv,{callbacks:{onOpen:()=>{opened=true;adAt=performance.now();hold(true);},onClose:end,onError:e=>{console.info('[100GATE] no advertisement',e);end();},onOffline:end}});}catch(e){console.warn('[100GATE] advertisement failed',e);end();}
+    setTimeout(()=>{if(!opened)end();},4000);
+  });
+}
 
 type FsElement=HTMLElement&{webkitRequestFullscreen?:()=>void};
 type FsDocument=Document&{webkitFullscreenElement?:Element|null;webkitExitFullscreen?:()=>void;webkitFullscreenEnabled?:boolean};

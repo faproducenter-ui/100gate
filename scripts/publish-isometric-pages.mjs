@@ -16,9 +16,8 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const sha=/^[0-9a-f]{40}$/;
 const emitted=/^assets\/[a-z0-9_.-]+-[a-z0-9_-]{8,}\.(?:js|css)$/i;
 const safePart=part=>/^[a-z0-9][a-z0-9_.-]*$/i.test(part)&&!part.endsWith('.')&&!/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(part);
-// the Draco mesh decoder (three.js DRACOLoader) is the one script/wasm allowed among the assets
-const draco=/^assets\/iso\/draco\/draco_(?:decoder|wasm_wrapper)\.(?:js|wasm)$/;
-const asset=name=>name.startsWith('assets/iso/')&&(/\.(?:glb|ktx2|png|jpe?g|webp|avif|svg|ogg|mp3|wav|opus|webm|woff2?|txt|json)$/i.test(name)||draco.test(name));
+// iso: the opening film; zone: the location
+const asset=name=>/^assets\/(?:iso|zone)\//.test(name)&&/\.(?:glb|ktx2|png|jpe?g|webp|avif|svg|ogg|mp3|wav|opus|webm|woff2?|txt|json|hdr|bin)$/i.test(name);
 
 export function allowedPath(name){
   return name.split('/').every(safePart)&&(name==='index.html'||emitted.test(name)||asset(name));
@@ -91,12 +90,12 @@ function localBase(){
 function isoInventory(dir){
   const files=inventory(dir),paths=files.map(row=>row.path);
   const entry=parseEntry(readFileSync(join(dir,'index.html'),'utf8'),paths);
-  if(!paths.includes('assets/iso/alexei-10.glb')||!paths.includes('assets/iso/alexei-credits.txt')){
-    throw Error('Isometric player or its attribution is missing');
+  if(!paths.includes('assets/zone/props/ferris.glb')||!paths.includes('assets/zone/credits.txt')){
+    throw Error('The location or its attribution is missing');
   }
   const code=files.filter(row=>row.path.endsWith('.js')).map(row=>readFileSync(join(dir,row.path),'utf8')).join('\n');
-  if(!code.includes('assets/iso/alexei-10.glb')||/outputs\/(?:story-intro|quality-overhaul)\/|__storyHomeTest/.test(code)){
-    throw Error('Package is not the standalone isometric build');
+  if(!code.includes('assets/zone/props/')||/outputs\/(?:story-intro|quality-overhaul)\/|__storyHomeTest/.test(code)){
+    throw Error('Package is not the standalone game build');
   }
   return {entry,files,buildSha256:hash(JSON.stringify(files))};
 }
@@ -110,10 +109,10 @@ async function packageIso(){
   const {build:buildVite}=await import('vite');
   await buildVite({root,mode:'production',envFile:false,build:{outDir:build,copyPublicDir:false,sourcemap:false}});
   // Use exact committed blobs, not OS-translated or ignored workspace files.
-  const rows=git(['ls-tree','-rz',source,'--','public/assets/iso']).split('\0').filter(Boolean);
+  const rows=git(['ls-tree','-rz',source,'--','public/assets/iso','public/assets/zone']).split('\0').filter(Boolean);
   for(const row of rows){
-    const record=/^100(?:644|755) blob ([0-9a-f]{40})\tpublic\/(assets\/iso\/.+)$/.exec(row);
-    if(!record||!allowedPath(record[2]))throw Error('Unsafe committed isometric asset');
+    const record=/^100(?:644|755) blob ([0-9a-f]{40})\tpublic\/(assets\/(?:iso|zone)\/.+)$/.exec(row);
+    if(!record||!allowedPath(record[2]))throw Error('Unsafe committed asset');
     const file=join(build,...record[2].split('/'));
     if(existsSync(file))throw Error('Committed asset collides with build output');
     mkdirSync(dirname(file),{recursive:true});

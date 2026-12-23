@@ -1,0 +1,465 @@
+import {useEffect,useRef,useState} from 'react';
+import * as T from 'three';
+import {Archive,Menu} from 'lucide-react';
+import {GATE,guessQuality,SCREEN,START,ZoneWorld} from './world.js';
+import {Sound} from './engine/audio.js';
+import {U} from './engine/mats.js';
+import {travel} from '../film/gesture';
+import {LoadingController,type TaskSpec} from '../boot/loading';
+import {LoadingScreen} from '../boot/screen';
+import {breakAd,gameplay as tellPlatform,onPlatformPause,platformLang,platformPaused,toggleFullscreen,YANDEX} from '../platform';
+import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
+import {drain,ending,ENDINGS_KEY,ITEMS,newZoneSave,objective,readEndings,tapesFound,type EndingId,pickSpot,readZone,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type Outcome,type ZoneSave} from './story';
+import {HUB,qualityChosen,readSettings,sanitizeSettings,SETTINGS_KEY,write,type Panel,type Settings,type UIAction} from './settings';
+import {FrameQueue,Governor} from './quality';
+import {IsoSound} from './sound';
+import {Film,INTRO_DURATION} from './film';
+import {Bag,Button,CamOverlay,Controls,CreditsText,Ending,FullscreenButton,Hints,isTouch,Key,keyLabel,Markers,Options,Overview,Prompt,Sheet,Title,TouchControls,type Mark} from './ui';
+import {getLang,pickLang,setLang,tr} from './lang';
+
+/** seconds: the way over the square into the player's eyes, the walk up to the monitor, the way back from it */
+const ARRIVE=6.2,LEAN=.95,BACK=.6;
+const LOOK=.0021,LOOK_TOUCH=.0042;
+/** how much smaller the 3D picture gets when the computer cannot keep up (Governor.perf) */
+const SHRINK=[1,.86,.74,.62];
+type Mode='loading'|'title'|'film'|'play'|'error';
+type View={mode:Mode;panel:Panel|null;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;title:boolean};
+
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const fresh=()=>newZoneSave(START);
+
+export default function ZonePage(){
+  // a new quality needs a new scene: the page is mounted again, and goes back to where the player was
+  const [turn,setTurn]=useState<{n:number;resume:boolean}>({n:0,resume:false});
+  return <Zone key={turn.n} resume={turn.resume} rebuild={resume=>{LoadingScreen.again();setTurn(t=>({n:t.n+1,resume}));}}/>;
+}
+
+const speak=(s:Settings)=>setLang(s.lang==='auto'?pickLang(platformLang()):s.lang);
+
+function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{});
+  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',title:false}));
+
+  useEffect(()=>{
+    const surface=canvas.current!,coarse=isTouch();
+    let settings=readSettings(),picked=qualityChosen(),kept=readZone(localStorage.getItem(ZONE_SAVE)),save:ZoneSave=kept??fresh();
+    let world:ZoneWorld|undefined,snd:Sound|undefined,film:Film|undefined,disposed=false,attempt=0,raf=0,prev=performance.now(),clock=0;
+    let mode:Mode='loading',panel:Panel|null=null,back:Panel|null=null,doc:Doc|undefined,ended=false,seen=readEndings(localStorage.getItem(ENDINGS_KEY));
+    const builtLang=getLang();let notice='',noticeTill=0,goal='',goalTill=0,goalNow='',saveClock=0,markClock=0,frames=0;
+    let locked=false,ownUnlock=false,saveWarned=false,ring=0;
+    let aimed='',thing:{label:string;verb:string}|undefined,marks:Mark[]=[];
+    let holding=false,holdT=0;
+    // the computer: want = the player goes to it or sits at it; pcK = how far he has come, 0..1
+    let pcWant=false,pcOn=false,pcAuto=false,pcK=0;const from={p:V(),q:new T.Quaternion(),fov:70};
+    let filmT=0,filmGo=false,arrive=-1,shown='',titleOut=0,outK=0,kneel=0,torch=0,fadeIn=1;
+    const ui=new IsoSound(),keys=new Set<string>(),governor=new Governor(coarse?1:0),queue=new FrameQueue();
+    const touch={x:0,z:0,run:false,crouch:false};
+    const desk=new Desktop({login:save.login,arms:save.arms,feeders:save.feeders,line:save.line,gate:save.gate},e=>deskEvent(e));
+    void Promise.all(['500 16px "Gate Sans"','700 16px "Gate Sans"','16px "Gate Mono"'].map(f=>document.fonts.load(f,'Aя1'))).then(()=>{desk.dirty=true;}).catch(()=>{});
+    let sideClock=0;
+
+    const persist=()=>{
+      if(!world||mode!=='play')return;
+      const p=world.pl.pos;if(arrive<0)save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
+      kept=save;if(!write(ZONE_SAVE,save)&&!saveWarned){saveWarned=true;inform('Сохранение на устройстве недоступно.');}
+    };
+    const emit=()=>{const film_=mode==='film';setView({mode,panel,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
+      hold:holding&&aimed&&aimed!=='pc'?holdT/(SPOTS[aimed]!.hold??1):0,carrying:!!world?.held,pc:pcOn,end:ended?ending(save):null,seen,
+      caption:film_&&arrive<0?tr(film?.caption(filmT)??''):'',prompt:film_&&arrive<0?film?.ready?tr(film.prompt(filmT)):tr('Плёнка мотается к началу'):'',title:arrive>1.2});};
+    const inform=(s:string)=>{notice=tr(s);noticeTill=clock+4.6;};
+    const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
+    const paused=()=>mode!=='play'||!!panel||!!doc||ended||platformPaused()||coarse&&innerHeight>innerWidth;
+    const lock=()=>{if(coarse)return;try{void Promise.resolve(surface.requestPointerLock?.()).catch(()=>{});}catch{/* unsupported */}};
+    const unlock=()=>{try{if(document.pointerLockElement===surface){ownUnlock=true;document.exitPointerLock();}}catch{/* not locked */}};
+    const wake=()=>{
+      void ui.unlock().catch(()=>{});
+      if(!snd){try{snd=new Sound();}catch{/* no audio */}}
+      if(snd?.a.state==='suspended'&&!document.hidden)void snd.a.resume().catch(()=>{});
+    };
+    const hush=(on:boolean)=>{ui.hush(on);if(snd){if(on)void snd.a.suspend().catch(()=>{});else void snd.a.resume().catch(()=>{});}};
+
+    /** The world shows what the save says. */
+    const sync=(now:boolean)=>{
+      const w=world;if(!w)return;
+      for(const [id,o] of Object.entries(w.items.take))o.visible=!save.taken.includes(id);
+      w.inn.fuse.visible=save.fuse;
+      if(now){
+        w.setPower(save.power&&!save.cut,true);w.setFeeders(save.feeders,true);w.setGate(save.gate,true);w.inn.lever.rotation.x=save.power&&!save.cut?LEVER_ON:LEVER_OFF;
+        for(const id of ['switch','control'] as const)w.inn.doors[id].set(save.doors[id],1);
+      }
+      desk.s={login:save.login,arms:save.arms,feeders:save.feeders,line:save.line,gate:save.gate};desk.dirty=true;
+    };
+    const apply=(o:Outcome)=>{
+      const w=world!,was=save;save=o.save;
+      if(o.got)o.got==='switchKey'?ui.jingle(settings):ui.cue(o.got==='tape'?'cassette':'take',settings);
+      if(o.sound==='locked')ui.cue('locked',settings);else if(o.sound==='click')ui.cue('switch',settings);else if(o.sound==='power'){ui.cue('key',settings);ui.lever(settings,true);ui.powerOn(settings);}
+      else if(o.sound==='off'){ui.lever(settings,true);snd?.creak(w.inn.lever.getWorldPosition(V()),1,90,2);}
+      else if(o.sound==='feeder'){ui.lever(settings,true);w.setFeeders(save.feeders);w.feederEvent(o.feeder!);if(o.feeder===0)snd?.creak(w.feederPlace(0),1,95,4);else if(o.feeder===2)snd?.at(w.feederPlace(2),'clack',.8,{at:.5,rate:.8});}
+      else if(o.sound==='phone')ui.cue('switch',settings);
+      if(o.door){const d=w.inn.doors[o.door];if(save.doors[o.door]!==d.open)d.toggle(w.pl.pos);ui.cue(save.doors[o.door]?'door':'shut',settings);}
+      if(save.power&&!was.power)w.setPower(true);if(save.cut&&!was.cut)w.setPower(false);
+      if(o.notice)inform(o.notice);
+      if(o.doc){doc=o.doc;keys.clear();unlock();ui.cue(o.doc.paper?'paper':'ui',settings);}
+      if(o.pc)startPc();
+      if(save!==was){sync(false);persist();}
+      emit();
+    };
+    const deskEvent=(e:OsEvent)=>{
+      if(e==='click')ui.mouse(settings);
+      else if(e==='key'||e==='open')ui.deckKey(settings);
+      else if(e==='error')ui.lever(settings,false);
+      else if(e==='turn')ui.relay(settings);
+      else if(e==='exit'){pcWant=pcOn=false;}
+      if(e==='login'||e==='turn'||e==='line'||e==='gate'){
+        save={...save,login:desk.s.login,arms:desk.s.arms,line:desk.s.line,gate:desk.s.gate};
+        if(e==='login')ui.cue('switch',settings);
+        if(e==='line'){ui.lever(settings,true);inform('Линия собрана. Где-то на севере ответил привод.');}
+        if(e==='gate'){world?.setGate(true);snd?.creak({x:GATE.x,y:2,z:GATE.z},1,90,6);inform('Ворота 100 открываются.');}
+        persist();emit();
+      }
+    };
+
+    // ---- the computer
+    const startPc=()=>{
+      const w=world!;if(pcWant)return;
+      if(pcK<=0){from.p.copy(w.cam.position);from.q.copy(w.cam.quaternion);from.fov=w.cam.fov;if(!save.login&&!desk.booting)desk.boot();}
+      pcWant=true;keys.clear();
+    };
+    const quitPc=()=>{if(!pcWant&&!pcOn)return;pcWant=pcOn=pcAuto=false;desk.release();ui.cue('ui',settings);emit();};
+    leavePc.current=quitPc;
+    const seat={p:V(SCREEN.x,SCREEN.y+.004,SCREEN.z+.612),q:new T.Quaternion()};
+    const ray=new T.Raycaster();
+    /** where on the glass a point of the page is */
+    const onGlass=(x:number,y:number)=>{
+      const w=world!,r=surface.getBoundingClientRect(),m=w.con.screens.find(s=>s.id==='main')?.screen;if(!m)return false;
+      ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),w.cam);
+      const hit=ray.intersectObject(m,false)[0];if(!hit?.uv)return false;desk.to(hit.uv.x*OW,(1-hit.uv.y)*OH);return true;
+    };
+
+    // ---- what the player does
+    const use=()=>{
+      const w=world;if(!w||paused()||pcWant)return;
+      if(w.held){w.release(false);emit();return;}
+      if(aimed){if(!SPOTS[aimed]!.hold){apply(useSpot(save,aimed));return;}if(!holding){holding=true;holdT=0;if(aimed==='pc'){const o=useSpot(save,'pc');if(o.pc){pcAuto=coarse;startPc();}else{holding=false;apply(o);}}}return;}
+      const s=w.swing();
+      if(s?.sw){const k=Math.cos(w.pl.yaw-s.sw.o.rotation.y);s.sw.v+=(k>0?1:-1)*1.9;snd?.creak(s.sw.o.position,.6,430,1.1);return;}
+      if(s?.mg){w.A.mgr.push(1.3);snd?.creak(w.A.mgr.o.position,.8,300,1.8);return;}
+      const l=w.look();if(!l?.e)return;
+      if(l.e.mass<30&&!l.e.hinge){w.grab(l.e);ui.cue('take',settings);}
+      else{w.push(l,l.e.hinge?1.6:1.1);snd?.creak(l.e.o.position,.5,300,1.1);}
+      emit();
+    };
+    const lamp=()=>{
+      if(paused()||pcWant)return;
+      if(!save.light&&save.charge<=0){inform('Батарея села. Нужна новая (B).');ui.lever(settings,false);}
+      else{save={...save,light:!save.light};ui.cue('switch',settings);}
+      emit();
+    };
+    const battery=()=>{if(paused())return;const o=swapBattery(save);if(o.save!==save)ui.batterySwap(settings);save=o.save;inform(o.notice??'');persist();emit();};
+    const heavy=()=>!!world&&(getLang()!==builtLang||settings.quality!==world.quality||settings.shadows!==(world.shadows!==false));
+    const setPanel=(p:Panel|null)=>{panel=p;keys.clear();holding=false;touch.x=touch.z=0;if(world)world.held&&world.release(false);if(p)unlock();else if(mode==='play'&&!doc)lock();};
+    closeDoc.current=()=>{doc=undefined;lock();emit();};
+    stay.current=()=>{void breakAd();ended=false;outK=0;save={...save,cut:false,ended:false};sync(true);world!.pl.place(GATE.x,0,GATE.z+6,0);lock();persist();emit();};
+
+    const enter=(s:ZoneSave,now=true)=>{
+      const w=world!;save=s;mode='play';ended=false;outK=0;doc=undefined;pcWant=pcOn=false;pcK=0;panel=null;
+      w.pl.place(s.x,s.y,s.z,s.yaw);w.pl.pitch=s.pitch;w.menu.update(0,0,w.cam,false,false);sync(now);
+      goalNow='';showGoal();fadeIn=0;if(!goal)goal=goalNow;ui.cue('switch',settings);persist();emit();
+    };
+    const begin=()=>{
+      // a new game: the drive, the crash, then over the square into his eyes
+      const w=world!;save=fresh();kept=undefined;mode='film';panel=null;filmT=0;filmGo=false;arrive=-1;shown='';sync(true);w.menu.update(0,0,w.cam,false,false);w.pl.place(START.x,0,START.z,START.yaw);w.pl.pitch=0;
+      lock();emit();
+      const f=film=new Film(w.r);
+      void Promise.all([f.prepare(YANDEX||coarse||settings.quality==='low',surface.clientWidth/Math.max(1,surface.clientHeight)),ui.unlock().then(()=>ui.prepareIntroAudio())])
+        .then(()=>{if(film===f&&f.ready){ui.intro(settings,0,f.crash);filmGo=true;}})
+        .catch(e=>{console.warn('[100GATE] the opening is not available',e);if(film===f)landing();});
+    };
+    const dropFilm=()=>{film?.dispose();film=undefined;world?.resize(1,1);};
+    /** the film is over: the square */
+    const landing=()=>{dropFilm();arrive=0;emit();};
+    const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();if(film)dropFilm();arrive=-1;enter(fresh());};
+    const toTitle=()=>{persist();unlock();mode='title';panel=null;doc=undefined;ended=false;outK=0;pcWant=pcOn=false;pcK=0;notice=goal='';aimed='';thing=undefined;marks=[];holding=false;world!.held&&world!.release(false);
+      desk.s={login:true,arms:null,feeders:[true,false,true],line:false,gate:false};desk.dirty=true;world!.setPower(true,true);emit();};
+
+    dispatch.current=a=>{
+      if(mode==='loading'||mode==='error')return;
+      wake();if(!['touch','interact','torch','battery'].includes(a.type))ui.cue('ui',settings);
+      switch(a.type){
+        case 'start':if(mode==='title'){if(kept&&panel!=='new-confirm')panel='new-confirm';else begin();}break;
+        case 'continue':if(mode==='title'&&kept){enter(kept);lock();}break;
+        case 'title':{const go=()=>{if(disposed)return;toTitle();};persist();if(YANDEX)void breakAd().then(go);else go();break;}
+        case 'resume':if(heavy()){persist();rebuild(true);return;}setPanel(null);break;
+        case 'close':
+          if(mode==='title'){const h=panel==='settings'&&heavy();panel=null;if(h){rebuild(false);return;}break;}
+          if(heavy()){persist();rebuild(true);return;}
+          setPanel(null);break;
+        case 'panel':
+          if(mode==='title'){if(a.panel==='settings'||a.panel==='credits')panel=a.panel;}
+          else if(mode==='play'&&!doc&&!ended&&HUB.includes(a.panel)&&panel!==a.panel){quitPc();if(panel){panel=a.panel;keys.clear();}else setPanel(a.panel);}
+          break;
+        case 'settings':
+          if(a.patch.quality)picked=true;
+          settings=sanitizeSettings({...settings,...a.patch});speak(settings);desk.dirty=true;write(SETTINGS_KEY,{...settings,picked});keys.clear();options();break;
+        case 'interact':use();return;
+        case 'torch':lamp();return;
+        case 'battery':battery();return;
+        case 'throw':world?.release(true);return;
+        case 'skip-intro':endFilm();return;
+        case 'touch':{
+          const w=world!;
+          if(a.move){touch.x=a.move.x;touch.z=a.move.z;}
+          if(a.look&&!pcWant&&!paused()){w.pl.yaw-=a.look.dx*LOOK_TOUCH*settings.sensitivity;w.pl.pitch=tilt(w.pl.pitch-a.look.dy*LOOK_TOUCH*settings.sensitivity*(settings.invert?-1:1));}
+          if(a.sprint!==undefined)touch.run=a.sprint;if(a.crouch!==undefined)touch.crouch=a.crouch;
+          if(a.jump&&!paused())w.pl.input.jump=true;return;}
+        case 'fullscreen':toggleFullscreen();break;
+      }
+      emit();
+    };
+    const options=()=>{const w=world;if(!w)return;w.calm=settings.reducedFlicker;w.wx.rain.visible=settings.ambient;w.wx.dust.visible=settings.ambient;};
+
+    // ---- keys and mouse
+    const keydown=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;
+      const k=settings.keys;
+      if(mode==='film'){if(['Space','Enter','Escape'].includes(e.code)){e.preventDefault();if(!e.repeat)endFilm();}return;}
+      if(mode==='title'){if(e.code==='Escape'&&panel){e.preventDefault();dispatch.current({type:'close'});}return;}
+      if(mode!=='play'||ended)return;
+      if(doc){if(e.code==='Escape'||e.code===k.interact){e.preventDefault();if(!e.repeat)closeDoc.current();}return;}
+      if(e.code==='Tab'&&(!panel||panel==='inventory')){e.preventDefault();if(!e.repeat)dispatch.current(panel?{type:'close'}:{type:'panel',panel:'inventory'});return;}
+      if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(pcWant)quitPc();else dispatch.current(panel?{type:'close'}:{type:'panel',panel:'pause'});return;}
+      if(panel)return;
+      if(pcOn){if(e.code===k.interact){e.preventDefault();if(!e.repeat)quitPc();}else if(desk.key(e.code))e.preventDefault();return;}
+      if(paused())return;
+      if(e.code===k.interact){e.preventDefault();if(!e.repeat)use();return;}
+      if(e.code===k.light){e.preventDefault();if(!e.repeat)lamp();return;}
+      if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)battery();return;}
+      if(e.code===k.jump){e.preventDefault();if(!e.repeat&&!pcWant)world!.pl.input.jump=true;return;}
+      if(Object.values(k).includes(e.code)||e.code.startsWith('Arrow')){e.preventDefault();keys.add(e.code);}
+    };
+    const keyup=(e:KeyboardEvent)=>{keys.delete(e.code);if(e.code===settings.keys.interact){holding=false;if(pcWant&&!pcOn&&pcK<.6&&!pcAuto){pcWant=false;}}};
+    const mouse=(e:MouseEvent)=>{
+      const w=world;if(!w||mode!=='play'||panel||doc)return;
+      if(pcOn){if(locked){const s=OH/(surface.clientHeight*.86)*settings.sensitivity;desk.move(e.movementX*s,e.movementY*s);}else if(!coarse)onGlass(e.clientX,e.clientY);return;}
+      if(!locked||pcWant||ended)return;
+      const k=LOOK*settings.sensitivity;w.pl.yaw-=e.movementX*k;w.pl.pitch=tilt(w.pl.pitch-e.movementY*k*(settings.invert?-1:1));
+    };
+    const down=(e:PointerEvent)=>{
+      wake();
+      if(mode==='film'&&!coarse){if(!locked)lock();return;}
+      if(mode!=='play'||panel||doc||ended)return;
+      if(pcOn){if(e.button)return;if(!locked&&!onGlass(e.clientX,e.clientY)){if(!coarse)lock();return;}desk.press();if(coarse)surface.setPointerCapture(e.pointerId);return;}
+      if(coarse)return;
+      if(!locked){lock();return;}
+      if(e.button===0){if(world?.held){world.release(true);emit();}else if(!aimed||!SPOTS[aimed]!.hold)use();}
+    };
+    const drag=(e:PointerEvent)=>{if(coarse&&pcOn)onGlass(e.clientX,e.clientY);};
+    const up=()=>{if(pcOn)desk.release();};
+    const lockChange=()=>{
+      locked=document.pointerLockElement===surface;
+      if(!locked&&!ownUnlock){if(mode==='film')endFilm();else if(mode==='play'){if(pcWant)quitPc();else if(!panel&&!doc&&!ended)dispatch.current({type:'panel',panel:'pause'});}}
+      if(!locked)ownUnlock=false;emit();
+    };
+    const blur=()=>{keys.clear();holding=false;persist();};
+    const visibility=()=>{hush(document.hidden||platformPaused());if(document.hidden)blur();prev=performance.now();};
+    const offPause=onPlatformPause(on=>{keys.clear();hush(on);prev=performance.now();});
+
+    // ---- sounds of the body and of things
+    const cb={
+      step:(run:boolean)=>{const s=world!.surface() as string;if(s==='puddle')snd?.splash();snd?.step(s==='puddle'?'hard':s,run,U.uWet.value);},
+      land:(v:number)=>{snd?.land(v);cb.step(true);},jump:()=>snd?.jump(),
+      hit:(a:{o:T.Object3D;last:number;metal?:number},f:number)=>{const n=performance.now();if(n-a.last>140&&clock>1){a.last=n;snd?.hit(a.o.position,Math.min(1.6,Math.max(.12,f/90)),a.metal);}},
+    };
+    const dir=V(),upv=V(),pt=V(),eyeQ=new T.Quaternion(),eyeP=V();
+    const aim=()=>{
+      const w=world!;w.cam.getWorldDirection(dir);
+      for(const id of ['switch','control'] as const){const d=w.inn.doors[id];pt.set(d.w*.72,1.05,0).applyAxisAngle(V(0,1,0),d.o.rotation.y).add(d.o.position);w.items.spots['door:'+id].copy(pt);}
+      const was=aimed+'|'+(thing?.label??'');
+      aimed=w.held||pcWant?'':pickSpot(save,w.items.spots,w.cam.position,dir,(id,p)=>!!SPOTS[id]!.far||w.clear(pt.set(p.x,p.y,p.z)))??'';
+      thing=undefined;
+      if(w.held)thing={label:'Положить',verb:''};
+      else if(!aimed&&!pcWant){
+        const s=w.swing(),l=s?null:w.look();
+        if(s)thing={label:s.mg?'Карусель':'Качели',verb:'толкнуть'};else if(l?.e)thing=l.e.hinge?{label:'Дверь',verb:'толкнуть'}:l.e.mass<30?{label:'',verb:'взять'}:{label:'',verb:'толкнуть'};
+      }
+      if(was!==aimed+'|'+(thing?.label??'')||frames%30===0)emit();
+    };
+    const markers=()=>{
+      const w=world!,list:Mark[]=[],c=w.cam;
+      if(!pcWant&&!coarse)for(const [id,def] of Object.entries(SPOTS)){
+        const p=w.items.spots[id];if(!p||!def.when(save))continue;const d=p.distanceTo(c.position);if(d>def.reach+1.3)continue;
+        pt.copy(p).project(c);if(pt.z>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1)continue;const x=(pt.x+1)/2,y=(1-pt.y)/2;
+        if(id!==aimed&&!def.far&&!w.clear(pt.copy(p)))continue;list.push({id,label:def.label,verb:def.verb,x,y,aimed:id===aimed,hold:!!def.hold});
+      }
+      if(list.length||marks.length){marks=list;emit();}
+    };
+
+    const step=(dt:number)=>{
+      clock+=dt;frames++;const w=world;if(!w)return;
+      if(notice&&clock>noticeTill){notice='';emit();}
+      if(goal&&clock>goalTill){goal='';emit();}
+      const play=!paused();tellPlatform(play);
+      const W=surface.clientWidth,H=surface.clientHeight;
+      if(mode==='film'){
+        if(arrive<0){
+          if(filmGo){const a=ui.introClock();filmT=a>=0?Math.max(filmT,a):filmT+dt;}
+          if(filmT>=INTRO_DURATION){landing();}
+          else{film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready?film.prompt(filmT):'…');if(s!==shown){shown=s;emit();}return;}
+        }
+        const before=arrive;arrive+=dt;if(before<=1.2&&arrive>1.2)emit();if(arrive>=ARRIVE){arrive=-1;enter(fresh(),false);}
+      }
+      w.resize(W,H);w.setScale(pcOn?1:Math.min(1,settings.scale)*SHRINK[governor.perf]!);   // small letters on the glass need every pixel
+      const pl=w.pl,k=settings.keys,on=(c:string)=>keys.has(c)?1:0;
+      // --- the body
+      const free=play&&!pcWant&&pcK<=0&&!outK;
+      pl.input.f=free?Math.max(-1,Math.min(1,on(k.up)+on('ArrowUp')-on(k.down)-on('ArrowDown')-touch.z)):0;pl.input.s=free?Math.max(-1,Math.min(1,on(k.right)+on('ArrowRight')-on(k.left)-on('ArrowLeft')+touch.x)):0;
+      pl.input.run=!!on(k.sprint)||touch.run;pl.input.crouch=free&&(!!on(k.crouch)||touch.crouch);if(!free)pl.input.jump=false;
+      const a=w.physics(mode==='title'||mode==='play'&&!play?0:dt,cb);pl.view(a,dt,settings.motion?clock:0);
+      // --- holding a key on a thing
+      if(holding&&play&&aimed&&aimed!=='pc'){holdT+=dt;if(aimed==='lever')w.inn.lever.rotation.x=LEVER_OFF+(LEVER_ON-LEVER_OFF)*.35*Math.min(1,holdT/SPOTS.lever!.hold!);if(holdT>=(SPOTS[aimed]!.hold??0)){const id=aimed;holding=false;apply(useSpot(save,id));}else emit();}
+      else if(aimed!=='pc'&&holding){holding=false;emit();}
+      {const l=w.inn.lever,to=save.power&&!save.cut?LEVER_ON:holding&&aimed==='lever'?l.rotation.x:LEVER_OFF;l.rotation.x+=(to-l.rotation.x)*Math.min(1,dt*13);}
+      // --- to the monitor and back
+      if(pcWant){if(play)pcK=Math.min(1,pcK+dt/LEAN);if(pcK>=1&&!pcOn){pcOn=true;holding=false;emit();}}
+      else if(pcK>0){pcK=Math.max(0,pcK-dt/BACK);if(pcK<=0)emit();}
+      kneel+=((panel==='inventory'?1:0)-kneel)*Math.min(1,dt*5);if(kneel<.002)kneel=0;
+      // --- out through the gate
+      if(play&&save.gate&&!save.ended&&pl.pos.z<GATE.z-3.4&&Math.abs(pl.pos.x-GATE.x)<9){save={...save,ended:true};outK=.001;keys.clear();}
+      if(outK){outK=Math.min(1,outK+dt/2.2);if(outK>=1&&!ended){ended=true;const e=ending(save);if(!seen.includes(e)){seen=[...seen,e];write(ENDINGS_KEY,seen);}unlock();persist();emit();}}
+      else if(save.ended&&pl.pos.z>GATE.z+4&&play)save={...save,ended:false};   // he came back: the way out counts again
+      fadeIn=Math.min(1,fadeIn+dt/.7);
+      if(play){
+        save=drain(save,dt);const lit=save.light?1:0;torch+=(lit*(save.charge<12?.55+.45*Math.sin(clock*31)*Math.sin(clock*7.7):1)-torch)*Math.min(1,dt*18);
+        if(frames%3===0)aim();markClock+=dt;if(markClock>.09){markClock=0;markers();}
+        saveClock+=dt;if(saveClock>2.5){saveClock=0;persist();}showGoal();
+        // the telephone in the street rings until somebody answers
+        if(save.feeders[1]&&!save.read.includes('phone')){ring-=dt;if(ring<=0){ring=4.2;snd?.ring(w.items.spots.phone);}}
+      }
+      // --- the screens: painted only while somebody can see them
+      if(w.near){
+        if(mode==='title'&&!desk.open.length)desk.start('map');
+        desk.tick(dt);const m=w.screens.main;
+        if(desk.dirty&&(save.power&&!save.cut||mode==='title')){desk.draw(m.canvas.getContext('2d')!);m.tex.needsUpdate=true;}
+        const u=m.mat.uniforms;u.cur.value.set(desk.x/OW,1-desk.y/OH,mode==='title'||desk.booting?0:1);const v=desk.view;if(v)u.rect.value.set(...v.rect);else u.rect.value.set(0,0,0,0);
+        sideClock-=dt;if(sideClock<=0){sideClock=.4;for(const id of ['log','state','term'] as const){const s=w.screens[id];drawSide(id,s.canvas.getContext('2d')!,clock,desk.s);s.tex.needsUpdate=true;}}
+        const ms=w.con.mouse,h=ms.userData.home as T.Vector3;ms.position.set(h.x+(desk.x/OW-.5)*.09,h.y,h.z+(desk.y/OH-.5)*.07);
+      }
+      const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:kneel>0?70-6*kneel:undefined;
+      const pose=(cam:T.PerspectiveCamera,t:number)=>{
+        if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}
+        if(arrive>=0){const q=travel(Math.max(0,arrive-.9)/(ARRIVE-.9));eyeP.copy(cam.position);eyeQ.copy(cam.quaternion);cam.position.copy(ARRIVAL.p).addScaledVector(ARRIVAL.v,arrive);cam.lookAt(ARRIVAL.to);cam.position.lerp(eyeP,q);cam.quaternion.slerp(eyeQ,q);return;}
+        if(pcK>0){
+          // two short steps, the body leans in, the eyes find the glass a little before the head arrives
+          const d=Math.min(1,from.p.distanceTo(seat.p)/1.4),r=1-pcK;eyeP.copy(cam.position);eyeQ.copy(cam.quaternion);
+          const a0=pcWant?from.p:eyeP,q0=pcWant?from.q:eyeQ;
+          cam.position.lerpVectors(a0,seat.p,e);cam.position.y-=.035*Math.sin(Math.PI*e)+.014*d*Math.abs(Math.sin(pcK*Math.PI*2))*r;cam.position.x+=.010*d*Math.sin(pcK*Math.PI*2)*r;
+          if(settings.motion){cam.position.y+=.0016*Math.sin(t*1.25)*e;cam.position.x+=.0012*Math.sin(t*.8)*e;}
+          cam.quaternion.slerpQuaternions(q0,seat.q,travel(Math.min(1,pcK*1.18)));
+        }
+        if(kneel>0){const s=travel(kneel);cam.position.y-=.78*s;cam.rotation.set(cam.rotation.x+(-1.02-cam.rotation.x)*s,cam.rotation.y,0,'YXZ');}
+      };
+      const fade=mode==='title'?1-titleOut*.9:arrive>=0?Math.min(1,arrive/.8):outK?1-outK:fadeIn;
+      const v=desk.view;
+      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:arrive>=0?58:fov,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade,cut:arrive>=0&&arrive<=dt*1.5});
+      // --- what is heard
+      ui.mix(settings,{paused:!play&&mode!=='title',power:save.power&&!save.cut&&w.inside,menu:mode==='title',inside:w.inside});
+      if(snd){const A=snd.a.currentTime;snd.m.gain.setTargetAtTime(settings.volume*(mode==='title'?.45:1)*(ended?0:.35+.65*settings.ambience/.55)*.8,A,.2);
+        w.cam.getWorldDirection(dir);upv.set(0,1,0).applyQuaternion(w.cam.quaternion);snd.listen(w.cam,dir,upv);snd.update(dt,{t:w.t,wind:U.uWind.value,rain:U.uRain.value,inside:w.inside?1:0,p:w.cam.position,near:w.near});}
+      if(first){first=false;requestAnimationFrame(()=>{if(disposed)return;boot.done('frame');bootScreen?.finish();});}
+    };
+
+    const loop=(now:number)=>{
+      raf=requestAnimationFrame(loop);if(document.hidden)return;
+      const fps=mode==='title'||coarse||settings.quality==='low'&&governor.perf>1?30:60,ms=now-prev;if(ms<1000/fps-2.5)return;
+      const gl=world?.r.getContext() as WebGL2RenderingContext|undefined;if(gl&&queue.busy(gl))return;
+      prev=now;if(world&&!first&&(mode==='play'||mode==='title'))governor.frame(ms,fps);
+      step(Math.min(.06,ms/1000));if(gl&&world)queue.drawn(gl);
+    };
+
+    // ---- the start
+    const BOOT:TaskSpec[]=[{id:'engine',label:'Подготовка физики',weight:1},{id:'models',label:'Загрузка моделей',weight:5},{id:'build',label:'Сборка локации',weight:2},{id:'textures',label:'Загрузка текстур',weight:3},{id:'light',label:'Расчёт света',weight:2},{id:'shaders',label:'Компиляция шейдеров',weight:2.5},{id:'frame',label:'Первый кадр',weight:.3}];
+    const bootScreen=LoadingScreen.attach();let boot=new LoadingController(),first=false;
+    async function load(){
+      const id=++attempt;mode='loading';const ctl=boot=new LoadingController();ctl.plan(BOOT);bootScreen?.bind(ctl);let next:ZoneWorld|undefined;
+      await Promise.resolve();if(disposed)return;   // React's development double mount must not touch the canvas twice
+      try{
+        next=new ZoneWorld(surface);if(!picked)settings={...settings,quality:guessQuality(next.r.getContext(),coarse)};
+        next.shadows=settings.shadows;await next.load(settings.quality,ctl);
+        if(disposed||id!==attempt){next.dispose();return;}
+        world=next;options();ctl.start('frame');first=true;
+        if(resume&&kept){enter(kept);panel='pause';}else toTitle();emit();
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,arrive,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass}});
+      }catch(error){
+        console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
+        const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
+        // the lost context cannot be used again: the next try is a new page part
+        bootScreen?.error(offline?'Нет соединения с интернетом. Проверьте сеть и попробуйте ещё раз.':'Не удалось загрузить игру. Попробуйте ещё раз.',()=>rebuild(resume));
+      }
+    }
+    // the page is a game, not a document: no selection, no pinch or double-tap zoom, no context menu
+    const block=(e:Event)=>e.preventDefault(),multi=(e:TouchEvent)=>{if(e.touches.length>1)e.preventDefault();},BLOCK=['contextmenu','selectstart','gesturestart','gesturechange','gestureend','dblclick','dragstart'];
+    for(const t of BLOCK)document.addEventListener(t,block,{passive:false});document.addEventListener('touchmove',multi,{passive:false});
+    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);window.addEventListener('pointerup',up);
+    document.addEventListener('mousemove',mouse);document.addEventListener('pointerlockchange',lockChange);document.addEventListener('visibilitychange',visibility);
+    surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',drag);
+    // a phone may take the graphics memory away while the game is in the background: build the scene again and go on from the save
+    const lost=(e:Event)=>{e.preventDefault();if(!disposed&&mode!=='loading'){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
+    void load();raf=requestAnimationFrame(loop);
+    return ()=>{
+      persist();disposed=true;cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
+      for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
+      window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
+      document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);
+      surface.removeEventListener('pointerdown',down);surface.removeEventListener('pointermove',drag);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+
+  const act=(a:UIAction)=>dispatch.current(a),{mode,panel,settings,save}=view,touch=isTouch(),hud=mode==='play'&&!panel&&!view.doc&&!view.end,close=()=>act({type:'close'}),K=settings.keys;
+  const spare=save.items.filter(i=>i==='battery').length,items=[...new Set(save.items)].map(id=>({id,glyph:id,name:ITEMS[id]?.name??id,description:ITEMS[id]?.description??'',count:id==='battery'&&spare>1?spare:id==='tape'?tapesFound(save):undefined}));
+  const aimedMark=view.marks.find(m=>m.aimed),sheet={act,onClose:close,caption:'100GATE'};
+  return <main className="zone-app" data-frame={YANDEX&&!touch?'2:1':undefined}>
+    <canvas ref={canvas} className="zone-canvas" aria-label={tr('Площадь и институт у Ворот 100')}/>
+    <div className="ui" lang={getLang()} style={{['--ui-text' as string]:settings.textScale}} data-motion={settings.motion?'on':'off'} data-flicker={settings.reducedFlicker?'reduced':'normal'}>
+      <div className="ui-rotate" role="alert"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="30" rx="3"/><path d="M8 34a18 18 0 0 0 30 6m0 0l-1-7m1 7l-7 1"/></svg><p>{tr('Поверните телефон горизонтально')}</p></div>
+      {mode==='title'&&<Title saved={view.saved} act={act} covered={!!panel} motion={settings.motion}/>}
+      {mode==='film'&&<>
+        <div className="ui-film" data-wide={!view.title} aria-hidden="true"><i/><i/></div>
+        {!!view.caption&&<p className="ui-caption" key={view.caption}>{view.caption}</p>}
+        {view.title&&<p className="ui-film-title">100<span>GATE</span></p>}
+        {!!view.prompt&&<p className="ui-film-prompt" role="status">{view.prompt}</p>}
+        <button type="button" className="ui-skip" onClick={()=>act({type:'skip-intro'})}>{!touch&&<Key>{tr('Пробел')}</Key>}{tr('Пропустить')}</button></>}
+      {mode==='play'&&!view.end&&!panel&&<div data-testid="iso-hud">
+        {!view.pc&&<CamOverlay charge={save.charge}/>}
+        {hud&&!view.pc&&<>
+          <div className="ui-cross" data-active={!!(view.hint||view.verb)} aria-hidden="true"/>
+          {settings.hints&&!touch&&<Markers list={view.marks}/>}
+          {!touch&&(view.carrying?<div className="ui-prompt" style={{padding:0,border:0,background:'none'}}><Hints list={[[keyLabel(K.interact),tr('положить')],[tr('ЛКМ'),tr('бросить')]]}/></div>
+            :(view.hint||view.verb)&&<Prompt k={keyLabel(K.interact)} label={view.hint} verb={view.verb} hold={view.hold} holds={aimedMark?.hold}/>)}
+          {touch&&<TouchControls act={act} light={save.light} hint={view.hint||view.verb} spare={save.charge<60&&spare>0}/>}
+          {touch&&<nav className="ui-corner" aria-label={tr('Меню')}>
+            <button type="button" className="ui-round" aria-label={tr('Сумка')} onClick={()=>act({type:'panel',panel:'inventory'})}><Archive/></button>
+            <button type="button" className="ui-round" aria-label={tr('Меню')} onClick={()=>act({type:'panel',panel:'pause'})}><Menu/></button><FullscreenButton/></nav>}
+          {!view.locked&&<div className="ui-lock" role="status"><Hints list={[[tr('ЛКМ'),tr('управлять взглядом')]]}/></div>}</>}
+        {hud&&view.pc&&(touch?<button type="button" className="ui-button ui-pc-leave" onClick={()=>leavePc.current()}>{tr('Отойти')}</button>:!view.notice&&<div className="ui-pc"><Hints list={[[tr('ЛКМ'),tr('нажать')],[keyLabel(K.interact),tr('отойти')]]}/></div>)}
+        {hud&&<div className="ui-low">{!!view.notice&&<p className="ui-notice" role="status" key={view.notice}>{view.notice}</p>}{!view.pc&&!!view.goal&&!view.notice&&<p className="ui-goal" key={view.goal} data-testid="zone-goal">{tr('Цель')}: {view.goal}</p>}</div>}
+      </div>}
+      {view.doc&&(view.doc.paper
+        ?<div className="ui-paper-wrap" role="dialog" aria-label={tr(view.doc.title)} onClick={()=>closeDoc.current()}><article className="ui-paper"><h2>{tr(view.doc.title)}</h2>{tr(view.doc.text)}</article><Hints list={[[touch?'✕':keyLabel(K.interact),tr('убрать')]]}/></div>
+        :<div className="ui-look" role="dialog" aria-label={tr(view.doc.title)} onClick={()=>closeDoc.current()}><p>{tr(view.doc.text)}</p><Hints list={[[touch?'✕':keyLabel(K.interact),tr('дальше')]]}/></div>)}
+      {panel==='pause'&&<Sheet {...sheet} tabs="pause" title={tr('Пауза')} testId="iso-pause"><Overview save={save} seen={view.seen} act={act}/></Sheet>}
+      {panel==='inventory'&&<Sheet {...sheet} tabs="inventory" title={tr('Сумка')} testId="iso-inventory"><Bag items={items} save={save}/></Sheet>}
+      {panel==='settings'&&<Sheet {...sheet} tabs={mode==='play'?'settings':undefined} title={tr('Настройки')} testId="iso-settings"><Options settings={settings} act={act}/></Sheet>}
+      {panel==='controls'&&<Sheet {...sheet} tabs="controls" title={tr('Управление')} testId="iso-controls"><Controls settings={settings} act={act}/></Sheet>}
+      {panel==='credits'&&<Sheet {...sheet} title={tr('Авторы')} testId="iso-credits"><CreditsText/></Sheet>}
+      {panel==='new-confirm'&&<Sheet {...sheet} narrow title={tr('Начать новую игру?')} testId="iso-new-confirm"><div className="ui-panel"><p>{tr('Прежнее прохождение будет стёрто. Найденные концовки останутся.')}</p><div className="ui-ask"><Button main onClick={()=>act({type:'start'})}>{tr('Новая игра')}</Button><Button onClick={close} autoFocus>{tr('Отмена')}</Button></div></div></Sheet>}
+      {view.end&&<Ending id={view.end} save={save} seen={view.seen} again={()=>stay.current()} title={()=>act({type:'title'})}/>}
+    </div>
+  </main>;
+}
+/** the switchroom's knife switch: down and up */
+const LEVER_OFF=2.4,LEVER_ON=.55;
+const tilt=(p:number)=>Math.min(1.45,Math.max(-1.45,p));
+/** the first look at the square: over the checkpoint, drifting down */
+const ARRIVAL={p:V(3.2,7.0,76),v:V(.10,-.20,-.60),to:V(-4,4.5,-20)};

@@ -1,4 +1,5 @@
 import type {LoadingController,Snapshot} from './loading';
+import {tr} from '../zone/lang';
 
 /**
  * LoadingScreen: drives the static #boot element that index.html paints before any script has run.
@@ -61,7 +62,8 @@ export class LoadingScreen{
     this.target=Math.max(this.target,s.progress);
     this.kick();
   }
-  private setStage(text:string){
+  private setStage(russian:string){
+    const text=tr(russian);
     if(!text||this.stage.textContent===text)return;
     this.stage.textContent=text;
     if(this.reduced)return;
@@ -92,7 +94,7 @@ export class LoadingScreen{
     if(this.gone)return;
     this.onRetry=onRetry;
     this.root.dataset.state='error';
-    this.message.textContent=message;
+    this.message.textContent=tr(message);this.retry.textContent=tr('Повторить');
     this.errorBox.hidden=false;
     this.retry.disabled=false;
     this.retry.focus({preventScroll:true});

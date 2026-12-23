@@ -1,0 +1,44 @@
+/** The player's settings (kept on the device) and what the page's buttons can ask for. */
+export type Settings={
+  quality:'low'|'medium'|'high';scale:number;shadows:boolean;ambient:boolean;motion:boolean;reducedFlicker:boolean;
+  volume:number;ambience:number;effects:number;ui:number;textScale:number;hints:boolean;sensitivity:number;invert:boolean;lang:'auto'|'ru'|'en';
+  keys:{up:string;down:string;left:string;right:string;interact:string;sprint:string;crouch:string;jump:string;light:string};
+};
+export const DEFAULTS:Settings={
+  quality:'medium',scale:1,shadows:true,ambient:true,motion:true,reducedFlicker:false,
+  volume:.8,ambience:.55,effects:.65,ui:.6,textScale:1,hints:true,sensitivity:1,invert:false,lang:'auto',
+  keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',interact:'KeyE',sprint:'ShiftLeft',crouch:'KeyC',jump:'Space',light:'KeyF'},
+};
+export type Panel='pause'|'inventory'|'settings'|'controls'|'credits'|'new-confirm';
+/** the parts of the one menu the player can step between while the game waits */
+export const HUB:readonly Panel[]=['pause','inventory','settings','controls'];
+export type UIAction=
+  |{type:'torch'}|{type:'throw'}|{type:'battery'}|{type:'skip-intro'}
+  |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean;jump?:boolean}
+  |{type:'start'|'continue'|'resume'|'title'|'fullscreen'|'close'|'interact'}
+  |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>};
+
+export const SETTINGS_KEY='100gate.isometric.settings.v1';
+/** keys the game itself uses */
+const RESERVED=['KeyB','Tab','Escape'];
+export function read(key:string):unknown{try{return JSON.parse(localStorage.getItem(key)??'null');}catch{return null;}}
+export function write(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}}
+export function sanitizeSettings(value:unknown):Settings{
+  const p=value as Partial<Settings>|null;
+  if(!p||typeof p!=='object')return {...DEFAULTS};
+  const n=(key:'scale'|'volume'|'ambience'|'effects'|'ui'|'textScale'|'sensitivity',min:number,max:number)=>
+    typeof p[key]==='number'&&Number.isFinite(p[key])?Math.min(max,Math.max(min,p[key]!)):DEFAULTS[key];
+  const flag=(key:'shadows'|'ambient'|'motion'|'reducedFlicker'|'hints'|'invert')=>typeof p[key]==='boolean'?p[key]!:DEFAULTS[key];
+  const codes=Object.keys(DEFAULTS.keys) as (keyof Settings['keys'])[],keys={...DEFAULTS.keys};
+  for(const key of codes){
+    const code=p.keys?.[key];
+    if(typeof code==='string'&&/^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Digit[0-9]|Shift(Left|Right)|Control(Left|Right)|Space)$/.test(code)&&!RESERVED.includes(code))keys[key]=code;
+  }
+  return {quality:p.quality==='low'||p.quality==='medium'||p.quality==='high'?p.quality:DEFAULTS.quality,scale:n('scale',.55,1.25),shadows:flag('shadows'),
+    ambient:flag('ambient'),motion:flag('motion'),reducedFlicker:flag('reducedFlicker'),hints:flag('hints'),sensitivity:n('sensitivity',.3,2.5),invert:flag('invert'),lang:p.lang==='ru'||p.lang==='en'?p.lang:'auto',
+    volume:n('volume',0,1),ambience:n('ambience',0,1),effects:n('effects',0,1),ui:n('ui',0,1),textScale:n('textScale',.8,1.5),
+    keys:new Set(Object.values(keys)).size===codes.length?keys:DEFAULTS.keys};
+}
+export const readSettings=()=>sanitizeSettings(read(SETTINGS_KEY));
+/** the quality was chosen by the player (otherwise the graphics card decides) */
+export const qualityChosen=()=>{const p=read(SETTINGS_KEY) as Partial<Settings>&{picked?:boolean}|null;return !!p?.picked;};
