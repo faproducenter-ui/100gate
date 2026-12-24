@@ -129,7 +129,7 @@ def solid(node,make,mat,at=(0,0,0),rot=(0,0,0),r=.003,hi=(),seg=3,dent=0,lo_r=No
     a=(lo_make or make)();bev(a,r if lo_r is None else lo_r,1);lo=place(mesh(node+'_lo',a,mat),at,rot);b=make();bev(b,r,seg);h=place(mesh(node+'_hi',b,mat),at,rot)
     if dent:
         m=h.modifiers.new('r','REMESH');m.mode='VOXEL';m.voxel_size=dent*3.2;m.use_smooth_shade=True;t=bpy.data.textures.new('d','CLOUDS');t.noise_scale=dent*42;t.noise_depth=1
-        d=h.modifiers.new('d','DISPLACE');d.texture=t;d.strength=dent;d.mid_level=.5;d.texture_coords='GLOBAL'
+        d=h.modifiers.new('d','DISPLACE');d.texture=t;d.strength=dent;d.mid_level=.5;d.texture_coords='LOCAL'
     return Part(node,lo,[h,*hi])
 def extra(bm,mat,at=(0,0,0),rot=(0,0,0),smooth=True):return place(mesh('x',bm,mat,smooth),at,rot)
 def screw(mat,at,r=.006,rot=(math.pi/2,0,0),slot=0.):
@@ -145,7 +145,7 @@ def active(o,also=()):
     o.select_set(True);bpy.context.view_layer.objects.active=o
 def img(name,size,data):
     i=bpy.data.images.new(name,size,size,alpha=False);i.colorspace_settings.name='Non-Color' if data else 'sRGB';i.generated_color=(.5,.5,1,1) if name.endswith('_n') else (0,0,0,1);return i
-def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=24,weights=None,pivots=None):
+def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=None,pivots=None):
     """bakes the parts into one atlas and writes public/assets/loop/props/<name>.glb with a node per part name"""
     s=bpy.context.scene;out=out or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
     los=[p.lo for p in parts]
@@ -162,27 +162,37 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=24,weights=No
     target=bpy.data.materials.new(name);target.use_nodes=True;tn=target.node_tree.nodes.new('ShaderNodeTexImage')
     for o in los:o.data.materials.clear();o.data.materials.append(target)
     target.node_tree.nodes.active=tn;s.render.bake.use_clear=False
-    def bake(kind,image,pairs,**kw):
-        tn.image=image
-        for lo,hi in pairs:
-            if hi:active(lo,hi);bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=cage,max_ray_distance=ray,**kw)
-            else:active(lo);bpy.ops.object.bake(type=kind,**kw)
-    pairs=[(p.lo,p.hi) for p in parts]
-    # the shading of the whole thing: every part where it stands
+    def bake(kind,image,lo,hi=()):
+        tn.image=image;active(lo,hi)
+        if hi:bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=cage,max_ray_distance=ray)
+        else:bpy.ops.object.bake(type=kind)
+        print('baked',image.name,flush=True)
+    def together(objs):
+        """one mesh out of copies, so that everything is baked in a single pass"""
+        c=[]
+        for o in objs:n=o.copy();n.data=o.data.copy();link(n);c.append(n)
+        bpy.context.view_layer.update();active(c[0],c)
+        if len(c)>1:bpy.ops.object.join()
+        return bpy.context.view_layer.objects.active
     his=[h for p in parts for h in p.hi]
+    # the shading of the whole thing: every part where it stands
     for h in his:h.hide_render=True
-    s.world.light_settings.distance=.25;s.cycles.samples=samples*3;bake('AO',bk['ao'],[(o,None) for o in los]);s.cycles.samples=samples
-    # each part by itself, so that a neighbour is never baked onto it, but dirt still knows its neighbours
-    for h in his:h.hide_render=False
+    one=together(los)
     for o in los:o.hide_render=True
-    def alone(fn):
-        for p in parts:
-            p.lo.hide_render=False;fn(p);p.lo.hide_render=True
+    s.world.light_settings.distance=.25;s.cycles.samples=samples*2;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
+    # then the parts stand apart in a row, each by itself, so that a neighbour is never baked onto it
+    for i,p in enumerate(parts):
+        for o in(p.lo,*p.hi):o.location.x+=i*3
+    for h in his:h.hide_render=False
+    one=together(los)
     for ch in('color','rough','metal'):
         for m in ALL:m.show(ch)
-        alone(lambda p:bake('EMIT',bk[ch],[(p.lo,p.hi)]))
+        bake('EMIT',bk[ch],one,his)
     for m in ALL:m.show(None)
-    alone(lambda p:bake('NORMAL',bk['n'],[(p.lo,p.hi)]))
+    bake('NORMAL',bk['n'],one,his);bpy.data.objects.remove(one)
+    for i,p in enumerate(parts):
+        for o in(p.lo,*p.hi):o.location.x-=i*3
+    for o in los:o.hide_render=False
     def px(i):a=np.empty(size*size*4,np.float32);i.pixels.foreach_get(a);return a.reshape(-1,4)
     orm=img(f'{name}_orm',size,True);a=np.ones((size*size,4),np.float32);a[:,0]=px(bk['ao'])[:,0];a[:,1]=np.clip(px(bk['rough'])[:,0],.08,1);a[:,2]=px(bk['metal'])[:,0];orm.pixels.foreach_set(a.ravel());orm.update()
     nt=target.node_tree;nt.nodes.clear();P=nt.nodes.new('ShaderNodeBsdfPrincipled');O=nt.nodes.new('ShaderNodeOutputMaterial');nt.links.new(P.outputs[0],O.inputs[0])
