@@ -6,8 +6,8 @@ PI=math.pi;a=sys.argv[sys.argv.index('--')+1:];what=a[0];shots=a[1] if len(a)>1 
 
 def linebox():
     """a street switch cabinet, 54 x 26 x 76 cm on an angle-iron stand; the door faces -Y. Nodes: body, arm (pivot on its axle), lamp1, lamp2, plate1..3"""
-    cream=paint('cream',0x9d957b,1.05,1.1,.55,.005,1);blue=paint('blue',0x4b6a70,1.1,1.,.5,.005,4);dark=paint('dark',0x2c2f2a,.9,1.3,.6,.005,7);red=plastic('red',0x7c1a12,.38,2,1.,0x5a4a3a,.8);steel=metal('steel',0x8c8d88,.42,.9,0x3a2a1c,3);black=plastic('black',0x1b1b19,.5,5);
-    brass=metal('brass',0x9a7b42,.36,1.,0x2a2414,6);white=ink('white',0xcfc7ab,.6,.45,0x4b5a5a,1);inkd=ink('inkd',0x1f1a14,.6,.35,0x9c937a,2);plate=paint('plate',0xb9b092,.8,1.2,.45,.003,9);redp=paint('redp',0x74241b,.8,1.,.45,.003,11)
+    cream=paint('cream',0x9d957b,1.05,1.1,.55,.014,1);blue=paint('blue',0x4b6a70,1.1,1.,.5,.014,4);dark=paint('dark',0x2c2f2a,.9,1.3,.6,.010,7);red=plastic('red',0x7c1a12,.38,2,1.,0x5a4a3a,.8);steel=metal('steel',0x8c8d88,.42,.9,0x3a2a1c,3);black=plastic('black',0x1b1b19,.5,5);
+    brass=metal('brass',0x9a7b42,.36,1.,0x2a2414,6);white=ink('white',0xc4bc9e,.65,.85,0x4b5a5a,1);inkd=ink('inkd',0x1f1a14,.6,.7,0x9c937a,2);plate=paint('plate',0xb9b092,.8,1.2,.45,.007,9);redp=paint('redp',0x74241b,.8,1.,.45,.004,11)
     P=[];add=P.append;F=-.13                           # the front of the case
     # stand: four legs of angle iron with feet, a cross brace, bolted to a slab
     for x in(-.235,.235):
@@ -40,10 +40,10 @@ def linebox():
     door+=[extra(text_bm('ВКЛ',.022,.0004),white,(.108,F-.0165,.945),(PI/2,0,0)),extra(text_bm('ОТКЛ',.022,.0004),white,(.112,F-.0165,.775),(PI/2,0,0))]
     # a lightning bolt in a triangle: the sign of high voltage, painted through a stencil
     def tri(k):
-        b=bmesh.new();v=[b.verts.new((math.sin(t)*.050*k,math.cos(t)*.050*k-.008,0)) for t in(0,PI*2/3,PI*4/3)];f=b.faces.new(v[::-1]);bmesh.ops.solidify(b,geom=[f],thickness=.0006);return b
+        b=bmesh.new();v=[b.verts.new((math.sin(t)*.050*k,math.cos(t)*.050*k-.008,0)) for t in(0,PI*2/3,PI*4/3)];f=b.faces.new(v[::-1]);bmesh.ops.solidify(b,geom=[f],thickness=.0005);bmesh.ops.triangulate(b,faces=b.faces);bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
     def bolt():
-        b=bmesh.new();v=[b.verts.new((x*.001,y*.001,0)) for x,y in((4,22),(-9,-2),(-1,-2),(-5,-24),(10,4),(2,4))];f=b.faces.new(v[::-1]);bmesh.ops.solidify(b,geom=[f],thickness=.0006);return b
-    door+=[extra(tri(1),redp,(-.165,F-.0170,.70),(PI/2,0,0),False),extra(tri(.80),plate,(-.165,F-.0176,.70),(PI/2,0,0),False),extra(bolt(),redp,(-.165,F-.0182,.70),(PI/2,0,0),False)]
+        b=bmesh.new();v=[b.verts.new((x*.001,y*.001,0)) for x,y in((4,22),(-9,-2),(-1,-2),(-5,-24),(10,4),(2,4))];f=b.faces.new(v[::-1]);bmesh.ops.solidify(b,geom=[f],thickness=.0005);bmesh.ops.triangulate(b,faces=b.faces);bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
+    door+=[extra(tri(1),redp,(-.165,F-.0170,.70),(PI/2,0,0),False),extra(tri(.80),plate,(-.165,F-.0180,.70),(PI/2,0,0),False),extra(bolt(),redp,(-.165,F-.0190,.70),(PI/2,0,0),False)]
     add(solid('body',lambda:box_bm(.475,.016,.69),blue,(0,F-.008,.88),r=.005,dent=.0011,hi=door))
     for z in(.64,.88,1.12):add(solid('body',lambda:cyl_bm(.0085,.075,24),steel,(-.2455,F-.012,z),r=.0012,lo_r=0,lo_make=lambda:cyl_bm(.0085,.075,8),hi=[extra(cyl_bm(.0052,.092,16),steel,(-.2455,F-.012,z))]))
     add(solid('body',lambda:cyl_bm(.015,.012,32),steel,(.205,F-.021,.88),(PI/2,0,0),r=.002,lo_make=lambda:cyl_bm(.015,.012,12),lo_r=0,hi=[extra(cyl_bm(.0052,.004,3),black,(.205,F-.0275,.88),(PI/2,0,0)),screw(steel,(.205,F-.0165,.915),.004)]))

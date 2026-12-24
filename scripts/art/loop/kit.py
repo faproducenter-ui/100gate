@@ -49,9 +49,9 @@ class N:
         s.link(c.outputs['Object'],m.inputs[0]);o=s.n('ShaderNodeTexNoise');s.link(m.outputs[0],o.inputs['Vector']);o.inputs['Scale'].default_value=scale;o.inputs['Detail'].default_value=detail;o.inputs['Roughness'].default_value=rough;return o.outputs[0]
     def edge(s,r):
         """1 where the surface turns within r metres: where paint is knocked off"""
-        b=s.n('ShaderNodeBevel',samples=8);b.inputs[0].default_value=r;g=s.n('ShaderNodeNewGeometry');d=s.n('ShaderNodeVectorMath',operation='DOT_PRODUCT');s.link(b.outputs[0],d.inputs[0]);s.link(g.outputs['True Normal'],d.inputs[1]);return s.step(d.outputs['Value'],.995,.86)
+        b=s.n('ShaderNodeBevel',samples=4);b.inputs[0].default_value=r;g=s.n('ShaderNodeNewGeometry');d=s.n('ShaderNodeVectorMath',operation='DOT_PRODUCT');s.link(b.outputs[0],d.inputs[0]);s.link(g.outputs['True Normal'],d.inputs[1]);return s.step(d.outputs['Value'],.992,.90)
     def cavity(s,d):
-        o=s.n('ShaderNodeAmbientOcclusion',samples=16);o.inputs['Distance'].default_value=d;return s.math('SUBTRACT',1,o.outputs['AO'],clamp=True)
+        o=s.n('ShaderNodeAmbientOcclusion',samples=8);o.inputs['Distance'].default_value=d;return s.math('SUBTRACT',1,o.outputs['AO'],clamp=True)
     def up(s):
         g=s.n('ShaderNodeNewGeometry');x=s.n('ShaderNodeSeparateXYZ');s.link(g.outputs['Normal'],x.inputs[0]);return x.outputs[2]
     def done(s,color,rough,metal,bump=None,depth=.0004):
@@ -69,17 +69,18 @@ class N:
 ALL=[]
 def lin(h):
     c=[((h>>k)&255)/255 for k in(16,8,0)];return tuple(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in c)
-def paint(name,hexc,wear=1.,rust=1.,rough=.55,edge=.004,seed=0,scale=1.):
-    """old enamel on sheet steel: chipped along the edges, rust in the chips and running down, dirt in the corners"""
-    k=N(name);c=lin(hexc);big=k.noise(2.2/scale,5,.6,seed=seed);fine=k.noise(38/scale,6,.62,seed=seed+1);tiny=k.noise(210/scale,3,.6,seed=seed+2);run=k.noise(9/scale,5,.6,(1,1,.10),seed+3)
-    base=k.mix(k.step(big,.32,.70),tuple(x*.74 for x in c),tuple(min(1,x*1.14) for x in c));base=k.mix(k.math('MULTIPLY',k.step(fine,.52,.75),.22),base,tuple(x*.55+.02 for x in c))
-    e=k.edge(edge);chip=k.step(k.math('ADD',k.math('MULTIPLY',e,.42*wear),k.math('ADD',k.math('MULTIPLY',fine,.62),k.math('MULTIPLY',big,.26))),.70,.745)
-    halo=k.step(k.math('ADD',k.math('MULTIPLY',e,.42*wear),k.math('ADD',k.math('MULTIPLY',fine,.62),k.math('MULTIPLY',big,.26))),.60,.72)
-    ru=k.mix(k.step(tiny,.35,.68),lin(0x2c150c),lin(0x7a3e1c));ru=k.mix(k.step(fine,.62,.8),ru,lin(0x9a5a2a))
-    cav=k.cavity(.03);dirt=k.math('MULTIPLY',k.step(cav,.12,.75),k.math('ADD',.45,k.math('MULTIPLY',fine,.7)),clamp=True)
-    streak=k.math('MULTIPLY',k.step(run,.54,.74),.42*rust)
-    col=k.mix(streak,base,lin(0x5b3218));col=k.mix(k.math('MULTIPLY',halo,.55*rust),col,lin(0x4a2412));col=k.mix(dirt,col,lin(0x15120d));col=k.mix(chip,col,ru)
-    r=k.math('ADD',rough-.12,k.math('MULTIPLY',fine,.26));r=k.math('MAXIMUM',r,k.math('MULTIPLY',chip,.88));r=k.math('MAXIMUM',r,k.math('MULTIPLY',dirt,.9))
+def paint(name,hexc,wear=1.,rust=1.,rough=.55,edge=.012,seed=0,scale=1.):
+    """old enamel on sheet steel left in the rain for years: knocked off along the edges and in patches, rust in the chips and
+    running down from them, chalky where the sun was, dirt in the corners and along the bottom"""
+    k=N(name);c=lin(hexc);big=k.noise(2.6/scale,5,.6,seed=seed);mid=k.noise(9/scale,7,.68,seed=seed+5);fine=k.noise(38/scale,6,.62,seed=seed+1);tiny=k.noise(210/scale,3,.6,seed=seed+2);run=k.noise(16/scale,6,.62,(1,1,.07),seed+3)
+    base=k.mix(k.step(big,.36,.64),tuple(x*.62 for x in c),tuple(min(1,x*1.12+.012) for x in c));base=k.mix(k.math('MULTIPLY',k.step(fine,.50,.68),.35),base,tuple(x*.45+.02 for x in c))
+    e=k.edge(edge);w=k.math('ADD',k.math('MULTIPLY',e,.24*wear),k.math('ADD',k.math('MULTIPLY',mid,.62),k.math('ADD',k.math('MULTIPLY',fine,.22),k.math('MULTIPLY',big,.16))))
+    t=.640-.035*wear;chip=k.step(w,t,t+.022);halo=k.step(w,t-.085,t+.01)
+    ru=k.mix(k.step(tiny,.35,.68),lin(0x24110a),lin(0x6b3318));ru=k.mix(k.step(fine,.54,.70),ru,lin(0x9a5426))
+    cav=k.cavity(.03);dirt=k.math('MULTIPLY',k.step(cav,.10,.70),k.math('ADD',.50,k.math('MULTIPLY',fine,.7)),clamp=True)
+    streak=k.math('MULTIPLY',k.step(run,.50,.68),k.math('MULTIPLY',k.step(mid,.42,.62),.75*rust))
+    col=k.mix(streak,base,lin(0x54290f));col=k.mix(k.math('MULTIPLY',halo,.60*rust),col,lin(0x4a2412));col=k.mix(dirt,col,lin(0x15120d));col=k.mix(chip,col,ru)
+    r=k.math('ADD',rough-.12,k.math('MULTIPLY',fine,.30));r=k.math('MAXIMUM',r,k.math('MULTIPLY',chip,.90));r=k.math('MAXIMUM',r,k.math('MULTIPLY',dirt,.9))
     h=k.math('SUBTRACT',k.math('MULTIPLY',tiny,.18),k.math('MULTIPLY',chip,.9))
     return k.done(col,r,k.math('MULTIPLY',chip,.25),h,.0006*scale)
 def metal(name,hexc,rough=.38,dirt=.8,tarnish=0x2a2118,seed=0,scale=1.,brushed=(1,1,1)):
@@ -145,7 +146,7 @@ def active(o,also=()):
     o.select_set(True);bpy.context.view_layer.objects.active=o
 def img(name,size,data):
     i=bpy.data.images.new(name,size,size,alpha=False);i.colorspace_settings.name='Non-Color' if data else 'sRGB';i.generated_color=(.5,.5,1,1) if name.endswith('_n') else (0,0,0,1);return i
-def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=None,pivots=None):
+def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None):
     """bakes the parts into one atlas and writes public/assets/loop/props/<name>.glb with a node per part name"""
     s=bpy.context.scene;out=out or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
     los=[p.lo for p in parts]
@@ -179,7 +180,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=No
     for h in his:h.hide_render=True
     one=together(los)
     for o in los:o.hide_render=True
-    s.world.light_settings.distance=.25;s.cycles.samples=samples*2;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
+    s.world.light_settings.distance=.25;s.cycles.samples=48;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
     # then the parts stand apart in a row, each by itself, so that a neighbour is never baked onto it
     for i,p in enumerate(parts):
         for o in(p.lo,*p.hi):o.location.x+=i*3
@@ -189,7 +190,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=No
         for m in ALL:m.show(ch)
         bake('EMIT',bk[ch],one,his)
     for m in ALL:m.show(None)
-    bake('NORMAL',bk['n'],one,his);bpy.data.objects.remove(one)
+    s.cycles.samples=4;bake('NORMAL',bk['n'],one,his);bpy.data.objects.remove(one)
     for i,p in enumerate(parts):
         for o in(p.lo,*p.hi):o.location.x-=i*3
     for o in los:o.hide_render=False
