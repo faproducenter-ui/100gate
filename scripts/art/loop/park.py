@@ -4,24 +4,6 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 PI=math.pi;a=sys.argv[sys.argv.index('--')+1:];what=a[0];shots=a[1] if len(a)>1 else None
 
-def wood(name,hexc=None,wear=1.,along=(1,1,.05),seed=0):
-    """boards: with hexc painted years ago, the paint has come off along the grain; without it bare and grey"""
-    k=N(name);grain=k.noise(46,7,.7,along,seed);big=k.noise(2.4,5,.6,seed=seed+1);mid=k.noise(11,6,.65,tuple(max(x,.25) for x in along),seed+2);fine=k.noise(120,3,.6,along,seed+3);cav=k.cavity(.02)
-    bare=k.mix(k.step(grain,.30,.70),lin(0x2f2820),lin(0x857a68));bare=k.mix(k.math('MULTIPLY',k.step(big,.45,.70),.5),bare,lin(0x4a4436));dirt=k.math('MULTIPLY',k.step(cav,.08,.65),.85,clamp=True)
-    if hexc is None:return k.done(k.mix(dirt,bare,lin(0x14110c)),k.math('ADD',.62,k.math('MULTIPLY',grain,.25)),0,grain,.0012)
-    c=lin(hexc);base=k.mix(k.step(big,.36,.64),tuple(x*.70 for x in c),tuple(min(1,x*1.12+.012) for x in c));base=k.mix(k.math('MULTIPLY',k.step(fine,.52,.66),.30),base,tuple(x*.45+.02 for x in c))
-    e=k.edge(.010);w=k.math('ADD',k.math('MULTIPLY',e,.20*wear),k.math('ADD',k.math('MULTIPLY',mid,.55),k.math('ADD',k.math('MULTIPLY',grain,.32),k.math('MULTIPLY',big,.14))));t=.625-.035*wear;chip=k.step(w,t,t+.018)
-    col=k.mix(chip,base,bare);col=k.mix(dirt,col,lin(0x15120d));h=k.math('SUBTRACT',k.math('MULTIPLY',grain,.45),k.math('MULTIPLY',chip,.6));return k.done(col,k.math('ADD',.50,k.math('MULTIPLY',chip,.32)),0,h,.0012)
-def join(bs):
-    b=bmesh.new()
-    for x in bs:me=bpy.data.meshes.new('t');x.to_mesh(me);x.free();b.from_mesh(me);bpy.data.meshes.remove(me)
-    return b
-def boards(w,d,h,n,seed=1,flat=False):
-    """a wall w x h made of n boards d thick, not one of them quite like the next; flat: they lie, w long"""
-    r=random.Random(seed);l=[]
-    for i in range(n):
-        s=(h if flat else w)/n;b=box_bm(w,d,s-.004) if flat else box_bm(s-.004,d,h-r.random()*.006);o=-(h if flat else w)/2+s*(i+.5);bmesh.ops.translate(b,verts=b.verts,vec=(0,(r.random()-.5)*.004,o) if flat else (o,(r.random()-.5)*.004,0));l.append(b)
-    return join(l)
 def nails(m,pts,rot=(PI/2,0,0)):return [extra(cyl_bm(.0045,.003,12),m,p,rot) for p in pts]
 
 def pult():

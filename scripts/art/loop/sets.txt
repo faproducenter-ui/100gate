@@ -6,3 +6,10 @@ handheld battery
 handheld tape
 #park pult
 #park booth
+rooms desk
+rooms ctable
+rooms shelf
+rooms folders
+rooms cabinet
+rooms cot
+rooms lamp

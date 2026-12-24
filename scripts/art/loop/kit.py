@@ -15,7 +15,7 @@ FONT=next(iter(glob.glob('/usr/share/fonts/**/PTN77F.ttf',recursive=True)+glob.g
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True);s=bpy.context.scene;s.render.engine='CYCLES';s.unit_settings.system='METRIC'
     p=bpy.context.preferences.addons['cycles'].preferences
-    for k in('OPTIX','CUDA'):
+    for k in() if os.environ.get('BAKE_CPU') else('OPTIX','CUDA'):
         try:
             p.compute_device_type=k;p.get_devices()
             for d in p.devices:d.use=d.type==k
@@ -95,6 +95,25 @@ def ink(name,hexc,rough=.6,worn=.35,under=0xb9ae8c,seed=0,scale=1.):
     """printed or painted: letters that have rubbed off in places"""
     k=N(name);a=k.noise(70/scale,6,.7,seed=seed);return k.done(k.mix(k.math('MULTIPLY',k.step(a,.56,.70),worn),lin(hexc),lin(under)),rough,0)
 
+def wood(name,hexc=None,wear=1.,along=(1,1,.05),seed=0):
+    """boards: with hexc painted years ago, the paint has come off along the grain; without it bare and grey"""
+    k=N(name);grain=k.noise(46,7,.7,along,seed);big=k.noise(2.4,5,.6,seed=seed+1);mid=k.noise(11,6,.65,tuple(max(x,.25) for x in along),seed+2);fine=k.noise(120,3,.6,along,seed+3);cav=k.cavity(.02)
+    bare=k.mix(k.step(grain,.30,.70),lin(0x2f2820),lin(0x857a68));bare=k.mix(k.math('MULTIPLY',k.step(big,.45,.70),.5),bare,lin(0x4a4436));dirt=k.math('MULTIPLY',k.step(cav,.08,.65),.85,clamp=True)
+    if hexc is None:return k.done(k.mix(dirt,bare,lin(0x14110c)),k.math('ADD',.62,k.math('MULTIPLY',grain,.25)),0,grain,.0012)
+    c=lin(hexc);base=k.mix(k.step(big,.36,.64),tuple(x*.70 for x in c),tuple(min(1,x*1.12+.012) for x in c));base=k.mix(k.math('MULTIPLY',k.step(fine,.52,.66),.30),base,tuple(x*.45+.02 for x in c))
+    e=k.edge(.010);w=k.math('ADD',k.math('MULTIPLY',e,.20*wear),k.math('ADD',k.math('MULTIPLY',mid,.55),k.math('ADD',k.math('MULTIPLY',grain,.32),k.math('MULTIPLY',big,.14))));t=.625-.035*wear;chip=k.step(w,t,t+.018)
+    col=k.mix(chip,base,bare);col=k.mix(dirt,col,lin(0x15120d));h=k.math('SUBTRACT',k.math('MULTIPLY',grain,.45),k.math('MULTIPLY',chip,.6));return k.done(col,k.math('ADD',.50,k.math('MULTIPLY',chip,.32)),0,h,.0012)
+def veneer(name,dark,light,rough=.34,seed=0,along=(.045,1,1),wear=1.):
+    """varnished veneer of office furniture: long figure of the wood, cloudy varnish, pale worn edges, stains and scratches"""
+    k=N(name);warp=k.noise(7,3,.5,tuple(max(x,.10) for x in along),seed);fig=k.noise(34,6,.62,along,seed+1);pore=k.noise(420,3,.6,along,seed+2);big=k.noise(1.7,4,.6,seed=seed+3);spot=k.noise(6.5,6,.7,seed=seed+4);scr=k.noise(150,2,.5,(.02,1,.4),seed+5);e=k.edge(.004);cav=k.cavity(.025)
+    f=k.step(k.math('ADD',k.math('MULTIPLY',fig,.72),k.math('MULTIPLY',warp,.34)),.34,.70);col=k.mix(f,lin(dark),lin(light));col=k.mix(k.math('MULTIPLY',k.step(pore,.52,.70),.45),col,tuple(x*.4 for x in lin(dark)))
+    col=k.mix(k.math('MULTIPLY',k.step(big,.42,.70),.30),col,tuple(x*.55 for x in lin(light)));st=k.math('MULTIPLY',k.step(spot,.60,.66),.45*wear);col=k.mix(st,col,tuple(x*.35 for x in lin(dark)))
+    sc=k.math('MULTIPLY',k.step(scr,.66,.72),.5*wear);col=k.mix(sc,col,lin(0x9a8364));chip=k.step(k.math('ADD',k.math('MULTIPLY',e,.42*wear),k.math('MULTIPLY',spot,.6)),.60,.68);col=k.mix(chip,col,lin(0x8f7650));d=k.math('MULTIPLY',k.step(cav,.12,.75),.7,clamp=True);col=k.mix(d,col,lin(0x15110b))
+    r=k.math('ADD',rough-.07,k.math('MULTIPLY',big,.22));r=k.math('MAXIMUM',r,k.math('MULTIPLY',k.math('MAXIMUM',chip,st),.72));return k.done(col,r,0,k.math('SUBTRACT',k.math('MULTIPLY',pore,.2),k.math('ADD',k.math('MULTIPLY',chip,.6),k.math('MULTIPLY',sc,.4))),.0004)
+def cloth(name,hexc,seed=0,scale=1.):
+    """coarse cloth or felt with dust and damp stains"""
+    k=N(name);c=lin(hexc);wv=k.noise(700/scale,2,.6,seed=seed);big=k.noise(3.2/scale,6,.65,seed=seed+1);cav=k.cavity(.03*scale);col=k.mix(k.step(wv,.3,.7),tuple(x*.62 for x in c),tuple(min(1,x*1.25+.01) for x in c));col=k.mix(k.math('MULTIPLY',k.step(big,.50,.66),.55),col,tuple(x*.42 for x in c));col=k.mix(k.math('MULTIPLY',k.step(cav,.1,.7),.7,clamp=True),col,lin(0x12100c));return k.done(col,.93,0,wv,.0006*scale)
+
 # ---------------------------------------------------------------- meshes
 def link(o):bpy.context.scene.collection.objects.link(o);return o
 def mesh(name,bm,mat,smooth=True):
@@ -119,6 +138,16 @@ def tube_bm(pts,r,seg):
 def text_bm(s,size,depth=.0004,font=FONT):
     cu=bpy.data.curves.new('x','FONT');cu.body=s;cu.size=size;cu.align_x='CENTER';cu.align_y='CENTER';cu.extrude=depth;cu.resolution_u=4;cu.font=bpy.data.fonts.load(font,check_existing=True)
     o=bpy.data.objects.new('x',cu);link(o);bpy.context.view_layer.update();me=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()));bm=bmesh.new();bm.from_mesh(me);bpy.data.objects.remove(o);return bm
+def join(bs):
+    b=bmesh.new()
+    for x in bs:me=bpy.data.meshes.new('t');x.to_mesh(me);x.free();b.from_mesh(me);bpy.data.meshes.remove(me)
+    return b
+def boards(w,d,h,n,seed=1,flat=False):
+    """a wall w x h made of n boards d thick, not one of them quite like the next; flat: they lie, w long"""
+    r=random.Random(seed);l=[]
+    for i in range(n):
+        s=(h if flat else w)/n;b=box_bm(w,d,s-.004) if flat else box_bm(s-.004,d,h-r.random()*.006);o=-(h if flat else w)/2+s*(i+.5);bmesh.ops.translate(b,verts=b.verts,vec=(0,(r.random()-.5)*.004,o) if flat else (o,(r.random()-.5)*.004,0));l.append(b)
+    return join(l)
 def place(o,at=(0,0,0),rot=(0,0,0)):
     o.data.transform(Matrix.Translation(at)@Matrix.Rotation(rot[2],4,'Z')@Matrix.Rotation(rot[1],4,'Y')@Matrix.Rotation(rot[0],4,'X'));return o
 
