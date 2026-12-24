@@ -25,7 +25,7 @@ def fuse():
         add(solid('fuse',lambda:box_bm(.0045,.060,.060),steel,(s*.0750,0,0),r=.0012,lo_r=0,hi=[screw(steel,(s*.0772,y*.0215,z*.0215),.0042,(0,s*PI/2,0),y+z*2) for y in(-1,1) for z in(-1,1)]))
         add(solid('fuse',lambda:box_bm(.010,.030,.012),cop,(s*.0815,0,0),r=.0012,lo_r=0))
         add(solid('fuse',lambda:outline([(-.032,-.013),(.026,-.013),(.032,-.007),(.032,.007),(.026,.013),(-.032,.013)],.0055),cop,(s*.113,0,0),(PI/2,0,0 if s>0 else PI),r=.0009,lo_r=0))
-    return build('fuse',P,1024,cage=.0015,ray=.005),(1.1,-1.7,1.2)
+    return build('fuse',P,1024,cage=.0035,ray=.010),(1.1,-1.7,1.2)
 
 def key():
     """the key of the switchroom: a bow, a stem, a bit with notches, a wire ring and a stamped tin tag; it hangs from the origin down"""
@@ -50,11 +50,11 @@ def battery():
     add(solid('battery',lambda:box_bm(.0285,.0173,.0012),card,(0,0,.0303),r=.0004,lo_r=0))
     stud=[(.0001,.0046),(.0030,.0046),(.0037,.0040),(.0037,.0030),(.0031,.0022),(.0031,.0006),(.0044,.0002),(.0044,-.0006),(.0001,-.0006)];cup=[(.0001,.0010),(.0034,.0010),(.0034,.0038),(.0044,.0044),(.0052,.0038),(.0052,-.0006),(.0001,-.0006)]
     for x,p in((-.0078,stud),(.0078,cup)):add(solid('battery',lambda:lathe_bm(p,28),tin,(x,0,.0312),r=0,lo_make=lambda:lathe_bm(p,10)))
-    return build('battery',P,512,cage=.0008,ray=.003),(.9,-2.1,1.0)
+    return build('battery',P,512,cage=.0018,ray=.005),(.9,-2.1,1.0)
 
 def tape():
     """a small video cassette lying label up, its top looks at -Y from above: shell, window with two reels, the tape's lid; n1..n6 are the numbers on the label"""
-    sh=plastic('sh',0x1d2022,.50,3,.5,0x6a6252,.7);lid=plastic('lid',0x141617,.38,5,.5,0x6a6252,.7);glass=plastic('glass',0x0b0c0d,.12,7,.6,0x5a5244,.3);reel=plastic('reel',0xb9b3a0,.45,9,.4);film=plastic('film',0x2a1a12,.3,11,.5);paper=paint('paper',0xb8ae92,.35,.5,.8,.0008,8,.10);red=ink('red',0x86301f,.7,.5,0xb8ae92,2);pen=ink('pen',0x22303f,.7,.25,0xb8ae92,4);st=metal('st',0x8b867a,.36,.9,0x35230f,3,.3);P=[];add=P.append
+    sh=plastic('sh',0x1d2022,.50,3,.5,0x6a6252,.7);lid=plastic('lid',0x141617,.38,5,.5,0x6a6252,.7);glass=plastic('glass',0x0b0c0d,.12,7,.6,0x5a5244,.3);reel=plastic('reel',0xb9b3a0,.45,9,.4);film=plastic('film',0x2a1a12,.3,11,.5);paper=plastic('paper',0xb8ae92,.82,8,.35,0x6b5f48,.2);red=ink('red',0x86301f,.7,.5,0xb8ae92,2);pen=ink('pen',0x22303f,.7,.25,0xb8ae92,4);st=metal('st',0x8b867a,.36,.9,0x35230f,3,.3);P=[];add=P.append
     hi=[]
     for x in(-.0205,.0205):
         hi+=[extra(cyl_bm(.0115 if x<0 else .0085,.0006,48),film,(x,-.0135,.00755)),extra(cyl_bm(.0058,.0008,32),reel,(x,-.0135,.00765)),extra(cyl_bm(.0032,.0010,24),lid,(x,-.0135,.00770))]

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: props, cancel-in-progress: true }
+concurrency: { group: props, cancel-in-progress: false }
 jobs:
   plan:
     runs-on: ubuntu-latest
