@@ -29,7 +29,7 @@ def fuse():
 
 def key():
     """the key of the switchroom: a bow, a stem, a bit with notches, a wire ring and a stamped tin tag; it hangs from the origin down"""
-    st=metal('st',0x8b867a,.36,.9,0x35230f,3,.4);tin=metal('tin',0xa39c85,.42,.9,0x40301c,8,.6);inkb=ink('inkb',0x241c12,.6,.45,0x8f8a74,2);P=[];add=P.append
+    st=metal('st',0x8b867a,.36,.9,0x35230f,3,.4);tin=paint('tin',0xb3aa8c,.8,1.,.5,.0010,8,.12);inkb=ink('inkb',0x241c12,.6,.3,0x8f8a74,2);P=[];add=P.append
     add(solid('key',lambda:torus(.0165,.0011,40,8),st,(0,0,-.0165),(PI/2,0,1.1),r=0,lo_make=lambda:torus(.0165,.0011,16,4)))
     add(solid('key',lambda:torus(.0190,.0042,40,14),st,(0,0,-.0500),(PI/2,0,0),r=0,lo_make=lambda:torus(.0190,.0042,18,6)))
     prof=[(.0001,.0375),(.0058,.0375),(.0066,.034),(.0058,.0305),(.0043,.029),(.0043,-.0365),(.0030,-.0385),(.0001,-.0385)]

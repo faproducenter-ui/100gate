@@ -11,6 +11,8 @@ export async function open(browser,{query='',width=1280,height=720,quality='low'
   if(seed)await page.addInitScript(seeded);
   await page.addInitScript(([q,s,more])=>{localStorage.setItem('100gate.isometric.settings.v1',JSON.stringify({quality:q,picked:true,ambient:false}));if(s)localStorage.setItem('100gate-zone-v1',JSON.stringify(s));for(const k in more)localStorage.setItem(k,JSON.stringify(more[k]));},[quality,save,storage]);
   await page.goto(BASE+query,{waitUntil:'commit'});
-  await page.waitForFunction(()=>!document.getElementById('boot')&&window.zone,null,{timeout:150000});
+  // a start that failed is said at once, not after the whole wait
+  const failed=new Promise((_,no)=>page.on('console',m=>{if(/start failed/.test(m.text()))no(new Error(m.text().slice(0,600)));}));failed.catch(()=>{});
+  await Promise.race([failed,page.waitForFunction(()=>!document.getElementById('boot')&&window.zone,null,{timeout:150000})]);
   return {page,ctx,errors};
 }
