@@ -218,7 +218,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=No
         col.objects.link(h)
     col.hide_render=True;bpy.context.view_layer.layer_collection.children[col.name].hide_viewport=True
     active(final[0],final);f=os.path.join(out,name+'.glb');bpy.ops.export_scene.gltf(filepath=f,use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_image_format='WEBP',export_image_quality=86,export_tangents=False)
-    blend=os.path.join(ROOT,'art/loop',name+'.blend');bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
+    blend=os.path.join(ROOT,'art/loop',name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
     tris=sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in final);print(f'BUILT {name}: {tris} triangles, {len(final)} nodes, {os.path.getsize(f)//1024} KB');return final
 
 def picture(final,file,size=(900,700),view=(1,-2.4,.9),lens=60,zoom=1.):
