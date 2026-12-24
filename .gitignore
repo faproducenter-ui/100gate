@@ -21,3 +21,8 @@ public/assets/iso/gait-*.json
 
 # original third-party models, kept local (CC-BY / Sketchfab Standard); the optimised ones go to public/assets
 assets-src/
+
+# variants of voices and sounds to choose from (scripts/build-loop-audio.mjs review); the sound libraries may not be passed on
+audio-review/
+# reference pictures of the optimisation, 150 MB: scripts/loop/baseline.mjs makes them again
+docs/baseline/raw/

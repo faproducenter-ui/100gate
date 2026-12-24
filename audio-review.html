@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>100GATE: выбор голосов и звуков</title>
+<!-- Only for development: `vite build` packs index.html alone. Choices are written to docs/audio-choices.json by vite.config.ts. -->
+<style>
+:root{--bg:#14171a;--card:#1c2125;--line:#2e353b;--ink:#e6e4dc;--dim:#98a0a3;--on:#d9a441;--ok:#7fb58a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 16px}
+header div,main{max-width:900px;margin:0 auto}
+h1{font-size:20px;margin:0 0 2px;font-weight:650}
+header p{margin:0;color:var(--dim)}
+#left{color:var(--on);font-weight:600}
+main{padding:16px}
+h2{font-size:17px;margin:30px 0 10px;font-weight:650}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0 0 12px}
+section[data-done=true]{border-color:#3d5a45}
+h3{margin:0;font-size:16px;font-weight:650}
+.where{color:var(--dim);font-size:14px;margin:0 0 10px}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row b{font-weight:500}
+.src{display:block;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;background:#262d32;border:1px solid #3a434a;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a666e}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.play{min-width:92px}
+.two{display:flex;gap:6px;flex-wrap:wrap}
+.play[data-on=true]{background:var(--on);color:#1a1408;border-color:var(--on)}
+.pick[aria-pressed=true]{background:var(--ok);color:#0f1a12;border-color:var(--ok)}
+textarea{width:100%;margin-top:10px;min-height:44px;background:#15191c;color:inherit;border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit;resize:vertical}
+.none{margin-top:8px;background:none}
+.none[aria-pressed=true]{border-color:var(--on);color:var(--on)}
+#bad{color:#ff9b86}
+@media(max-width:560px){.row{grid-template-columns:auto 1fr}.pick{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><div><h1>Выбор голосов и звуков</h1><p><span id="left"></span> <span id="bad" role="alert"></span></p></div></header>
+<main id="list"></main>
+<script type="module">
+const get=(u,d)=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():d).catch(()=>d);
+const [voices,sounds,saved]=await Promise.all([get('/audio-review/voices.json',[]),get('/audio-review/sounds.json',[]),get('/__audio-choices',{})]);
+const choice=saved??{},list=document.getElementById('list'),player=new Audio();let playing=null;
+const el=(t,o={},...c)=>{const e=Object.assign(document.createElement(t),o);e.append(...c);return e;};
+const count=()=>{const all=[...voices,...sounds],n=all.filter(i=>choice[i.id]?.pick!==undefined).length;document.getElementById('left').textContent=n===all.length?`Всё выбрано: ${n} из ${n}. Можно вернуться в чат.`:`Выбрано ${n} из ${all.length}. Сохраняется само.`;};
+let timer;const save=()=>{count();clearTimeout(timer);timer=setTimeout(async()=>{const bad=document.getElementById('bad');try{const r=await fetch('/__audio-choices',{method:'POST',body:JSON.stringify(choice)});if(!r.ok)throw 0;bad.textContent='';}catch{bad.textContent='Не сохранилось: игра на компьютере не запущена.';}},250);};
+const stop=()=>{player.pause();if(playing){playing.dataset.on=false;playing.textContent=playing.ariaLabel.startsWith('Как')?'Как в игре':'Играть';playing=null;}};player.onended=stop;
+function card(i){
+  const s=el('section'),c=()=>choice[i.id]??={},paint=()=>{s.dataset.done=c().pick!==undefined;for(const b of s.querySelectorAll('[aria-pressed]'))b.setAttribute('aria-pressed',String(b.dataset.f)===String(c().pick));};
+  s.append(el('h3',{textContent:i.title}),el('p',{className:'where',textContent:i.where}));
+  i.variants.forEach((v,k)=>{
+    const p=el('button',{className:'play',textContent:'Играть',ariaLabel:`Играть: ${i.title}, ${v.name}`}),q=el('button',{className:'pick',textContent:'Выбрать'});q.dataset.f=v.file;q.setAttribute('aria-pressed','false');
+    p.onclick=()=>{const was=playing===p;stop();if(was)return;player.src='/audio-review/'+v.file;player.play();playing=p;p.dataset.on=true;p.textContent='Стоп';};
+    q.onclick=()=>{c().pick=c().pick===v.file?undefined:v.file;paint();save();};
+    const g=v.game&&el('button',{className:'play',textContent:'Как в игре',ariaLabel:`Как в игре: ${i.title}, ${v.name}`});
+    if(g)g.onclick=()=>{const was=playing===g;stop();if(was)return;player.src='/audio-review/'+v.game;player.play();playing=g;g.dataset.on=true;g.textContent='Стоп';};
+    s.append(el('div',{className:'row'},el('div',{className:'two'},p,...g?[g]:[]),el('div',{},el('b',{textContent:`${k+1}. ${v.name}`}),el('span',{className:'src',textContent:v.sources?`Записи: ${v.sources.join(', ')}`:''})),q));});
+  const none=el('button',{className:'none',textContent:'Ни один не подходит'});none.dataset.f='none';none.setAttribute('aria-pressed','false');none.onclick=()=>{c().pick=c().pick==='none'?undefined:'none';paint();save();};
+  const t=el('textarea',{rows:1,placeholder:'Замечание, если есть',ariaLabel:`Замечание: ${i.title}`,value:c().note??''});t.oninput=()=>{c().note=t.value;save();};
+  s.append(none,t);paint();return s;}
+if(voices.length)list.append(el('h2',{textContent:'Голоса'}),...voices.map(card));
+if(sounds.length)list.append(el('h2',{textContent:'Главные звуки'}),...sounds.map(card));
+list.append(el('p',{className:'where',textContent:'Записи звуков: наборы Sonniss GDC (коммерческое использование разрешено, автора указывать не нужно), OpenGameArt: drawing with chalk, автор sinny (CC0), и звуки, которые уже есть в игре. Голоса созданы моделью Qwen3-TTS (Apache 2.0), настоящих людей она не копирует.'}));
+count();
+</script>
+</body>
+</html>
