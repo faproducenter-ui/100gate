@@ -11,10 +11,6 @@ def torus(R,r,seg,cs):
     for i in range(seg):
         for j in range(cs):b.faces.new((v[i][j],v[(i+1)%seg][j],v[(i+1)%seg][(j+1)%cs],v[i][(j+1)%cs]))
     return b
-def outline(pts,d):
-    """a flat shape in the XZ plane, d thick along Y"""
-    b=bmesh.new();f=b.faces.new([b.verts.new((x,-d/2,z)) for x,z in pts]);r=bmesh.ops.extrude_face_region(b,geom=[f]);bmesh.ops.translate(b,verts=[v for v in r['geom'] if isinstance(v,bmesh.types.BMVert)],vec=(0,d,0));bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
-
 def fuse():
     """a cartridge fuse for a switchboard: a porcelain block, steel end plates on screws, copper blades along X, 29 cm over the blades"""
     por=plastic('por',0xb7ae98,.22,3,.6,0x4a4030,.25);steel=metal('steel',0x85857e,.42,1.,0x3a2614,4,.5);cop=metal('cop',0x9a5c38,.40,1.1,0x2b1d12,6,.5);inkb=ink('inkb',0x2a2723,.5,.5,0xb7ae98,2);P=[];add=P.append

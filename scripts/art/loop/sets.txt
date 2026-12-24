@@ -13,3 +13,4 @@ rooms folders
 rooms cabinet
 rooms cot
 rooms lamp
+board board

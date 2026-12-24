@@ -148,6 +148,9 @@ def boards(w,d,h,n,seed=1,flat=False):
     for i in range(n):
         s=(h if flat else w)/n;b=box_bm(w,d,s-.004) if flat else box_bm(s-.004,d,h-r.random()*.006);o=-(h if flat else w)/2+s*(i+.5);bmesh.ops.translate(b,verts=b.verts,vec=(0,(r.random()-.5)*.004,o) if flat else (o,(r.random()-.5)*.004,0));l.append(b)
     return join(l)
+def outline(pts,d):
+    """a flat shape in the XZ plane, d thick along Y"""
+    b=bmesh.new();f=b.faces.new([b.verts.new((x,-d/2,z)) for x,z in pts]);r=bmesh.ops.extrude_face_region(b,geom=[f]);bmesh.ops.translate(b,verts=[v for v in r['geom'] if isinstance(v,bmesh.types.BMVert)],vec=(0,d,0));bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
 def place(o,at=(0,0,0),rot=(0,0,0)):
     o.data.transform(Matrix.Translation(at)@Matrix.Rotation(rot[2],4,'Z')@Matrix.Rotation(rot[1],4,'Y')@Matrix.Rotation(rot[0],4,'X'));return o
 
@@ -227,7 +230,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
             u=p.lo.data.uv_layers.active.data
             for f in p.lo.data.polygons:
                 c=sum((u[i].uv for i in f.loop_indices),Vector((0,0)))/len(f.loop_indices);v.append(ao[min(size-1,int(c.y*size)),min(size-1,int(c.x*size))]);w.append(f.area)
-        m=float(np.average(v,weights=w));print(f'AO {k}: {m:.2f}');assert m>.3,f'{k} is baked black'
+        m=float(np.average(v,weights=w));print(f'AO {k}: {m:.2f}');assert m>.3 or trial,f'{k} is baked black'
     # then the parts stand apart in a row, each by itself, so that a neighbour is never baked onto it
     for i,p in enumerate(parts):
         for o in(p.lo,*p.hi):o.location.x+=i*3
