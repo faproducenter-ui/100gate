@@ -170,7 +170,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=16,weights=No
     def together(objs):
         """one mesh out of copies, so that everything is baked in a single pass"""
         c=[]
-        for o in objs:n=o.copy();n.data=o.data.copy();link(n);c.append(n)
+        for o in objs:n=o.copy();n.data=o.data.copy();n.hide_render=False;link(n);c.append(n)
         bpy.context.view_layer.update();active(c[0],c)
         if len(c)>1:bpy.ops.object.join()
         return bpy.context.view_layer.objects.active

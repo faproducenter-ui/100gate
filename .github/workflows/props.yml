@@ -47,7 +47,7 @@ jobs:
             docs/props
   save:
     needs: bake
-    if: always() && needs.plan.result != 'failure'
+    if: '!cancelled()'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +55,6 @@ jobs:
         with: { merge-multiple: true, pattern: 'set-*' }
       - run: |
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add public/assets/loop/props art/loop docs/props
+          for d in public/assets/loop/props art/loop docs/props; do [ -d $d ] && git add $d; done
           git diff --cached --quiet || git commit -m "Props baked on GitHub"
           git pull --rebase -q origin loop-100 && git push -q origin HEAD:loop-100
