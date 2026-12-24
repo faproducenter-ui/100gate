@@ -7,7 +7,7 @@ import {boxes,inHouse,FH,Y0,GATE,CZ0} from './build.js';
 import {height} from './engine/terrain.js';
 
 /** Things of the story that lie in the world, and the points the player can act on. */
-export function buildItems(scene,M,w){
+export function buildItems(scene,M,w,kit){
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),out={movable:[],take:{},spots:{}},{inn,con}=w;
  const std=(p,wet=0)=>patch(new THREE.MeshStandardMaterial(p),{wetK:wet});
  const put=(id,g,p,ry=0,rx=0,rz=0)=>{g.position.copy(p);g.rotation.set(rx,ry,rz,'YXZ');g.traverse(o=>{o.castShadow=o.receiveShadow=true;o.userData.noVis=true});scene.add(g);out.movable.push(g);out.take[id]=g;out.spots[id]=p.clone();return g};
@@ -24,15 +24,15 @@ export function buildItems(scene,M,w){
  {const {part,label}=pult;part(.62,.05,.46,0,.02,0,dark);part(.50,.92,.34,0,.48,0,cream);part(.60,.05,.46,0,.985,0,blue,{rx:.38});label(.34,.10,0,.74,.172,'ПУСК КОЛЕСА','#6b2018','#d8cfae');
   for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.018,.020,.024,14),dusty([0x7a1410,0x274a2c,0x1c1c1a][i%3],.4,6,.1));b.position.set(-.18+i%3*.18,1.03-(i/3|0)*.055,-.06+(i/3|0)*.14);b.rotation.x=.38;pult.g.add(b)}
   part(.012,.012,.05,.17,.64,.195,M.copper,{solid:false})}
- // three line boxes on the square: a steel cabinet on legs, a door with a knife switch, two signal lamps
- out.feeders=[];for(const [n,x,z,ry,name] of[[1,-1.4,-26.6,.12,'КОЛЕСО'],[2,16.6,21.6,-1.4,'КИОСК'],[3,-39.2,-2.6,.3,'ТРАМВАЙ']]){const f=stand(x,z,ry),{part,label}=f;
-  part(.60,.05,.34,0,.06,0,dark);for(const k of[-1,1])part(.04,.44,.04,k*.22,.29,0,dark,{solid:false});part(.54,.76,.26,0,.88,0,cream);part(.62,.03,.36,0,1.275,.01,dark);part(.47,.69,.012,0,.88,.136,blue,{solid:false});
-  label(.36,.085,0,1.135,.1435,'ЛИНЕЙНЫЙ ЯЩИК '+n,'#c9c0a0','#2a2116');label(.30,.075,0,.60,.1435,name,'#6b2018','#e2d8b6');
-  for(const [k,h] of[[-1,.88],[1,.88]])part(.014,.05,.03,k*.255,h+k*.16,.139,M.steel,{solid:false});
-  part(.13,.20,.016,0,.86,.148,dark,{solid:false});
-  const arm=new THREE.Group;arm.position.set(...f.at(0,.86,.158).toArray());arm.rotation.y=ry;const bar=new THREE.Mesh(new RoundedBoxGeometry(.020,.135,.014,2,.004),M.steel),knob=new THREE.Mesh(new THREE.CapsuleGeometry(.017,.045,4,12).rotateZ(Math.PI/2),dusty(0x7a1410,.45,4,.15));bar.position.y=.055;knob.position.y=.122;arm.add(bar,knob);arm.traverse(o=>{o.castShadow=true;o.userData.noVis=true});scene.add(arm);out.movable.push(arm);
-  const leds=[-1,1].map(k=>{const m=new THREE.MeshBasicMaterial({color:0x000000}),b=new THREE.Mesh(new THREE.SphereGeometry(.013,12,8),m);b.position.copy(f.at(k*.055,1.035,.147));b.userData.noVis=true;scene.add(b);out.movable.push(b);return m});
-  out.feeders.push({arm,leds,k:0});out.spots['feeder'+n]=f.at(0,.92,.18)}
+ // three line boxes on the square (linebox.glb): a steel cabinet on a stand, a handle that comes up, two signal lamps
+ out.feeders=[];for(const [n,x,z,ry] of[[1,-1.4,-26.6,.12],[2,16.6,21.6,-1.4],[3,-39.2,-2.6,.3]]){
+  const g=kit.loop.linebox.clone(),y=height(x,z),at=(px,py,pz)=>V(px,py,pz).applyAxisAngle(V(0,1,0),ry).add(V(x,y,z)),part=k=>g.getObjectByName(k);
+  for(const k of[1,2,3])if(k!==n)part('plate'+k).removeFromParent();
+  const arm=part('arm'),lamps=[part('lamp1'),part('lamp2')];for(const o of[arm,...lamps]){o.position.copy(at(o.position.x,o.position.y,o.position.z));o.rotation.set(0,ry,0,'YXZ');o.userData.noVis=true;scene.add(o);out.movable.push(o)}
+  g.position.set(x,y-.012,z);g.rotation.y=ry;scene.add(g);
+  const leds=lamps.map(o=>{const m=o.material=o.material.clone();patch(m,{wetK:0});m.emissive.set(0x000000);return{color:m.emissive}});
+  for(const [w2,h,d,py] of[[.33,.029,.20,.029],[.255,.23,.12,.28],[.27,.38,.145,.89],[.31,.025,.175,1.29]])solid(at(0,py,0),[w2,h,d],ry,'metal');
+  out.feeders.push({arm,leds,k:0});out.spots['feeder'+n]=at(0,.92,.18)}
  // the fuse on the counter of the autodrome's ticket desk
  {const g=new THREE.Group,b=new THREE.Mesh(new THREE.CylinderGeometry(.030,.030,.15,18).rotateZ(Math.PI/2),dusty(0xb9ad92,.4,4,.1));g.add(b);for(const s of[-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(.032,.032,.03,18).rotateZ(Math.PI/2),M.copper);c.position.x=s*.075;const k=new THREE.Mesh(new THREE.BoxGeometry(.06,.02,.006),M.copper);k.position.x=s*.115;g.add(c,k)}put('fuse',g,booth.at(.22,1.066,.50),.6)}
  // the key of the switchroom with its tin tag

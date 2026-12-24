@@ -148,10 +148,15 @@ def img(name,size,data):
     i=bpy.data.images.new(name,size,size,alpha=False);i.colorspace_settings.name='Non-Color' if data else 'sRGB';i.generated_color=(.5,.5,1,1) if name.endswith('_n') else (0,0,0,1);return i
 def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None):
     """bakes the parts into one atlas and writes public/assets/loop/props/<name>.glb with a node per part name"""
-    s=bpy.context.scene;out=out or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
+    # BAKE_SIZE, BAKE_OUT: a small quick trial that touches nothing of the game
+    size=int(os.environ.get('BAKE_SIZE',size));trial=os.environ.get('BAKE_OUT')
+    s=bpy.context.scene;out=out or trial or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
     los=[p.lo for p in parts]
     for o in los:
-        active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=.004,scale_to_bounds=False,correct_aspect=False);bpy.ops.object.mode_set(mode='OBJECT')
+        # the big faces decide the shading: otherwise a flat door is lit as if it were a cushion
+        active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
+        w=o.modifiers.new('w','WEIGHTED_NORMAL');w.mode='FACE_AREA';w.weight=100;w.keep_sharp=True;bpy.ops.object.modifier_apply(modifier='w')
+        bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=.004,scale_to_bounds=False,correct_aspect=False);bpy.ops.object.mode_set(mode='OBJECT')
     # the same density everywhere (more for what is looked at closely), then one tight pack
     active(los[0],los);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.select_all(action='SELECT');bpy.ops.uv.average_islands_scale();bpy.ops.object.mode_set(mode='OBJECT')
     for p in parts:
@@ -176,11 +181,24 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
         if len(c)>1:bpy.ops.object.join()
         return bpy.context.view_layer.objects.active
     his=[h for p in parts for h in p.hi]
-    # the shading of the whole thing: every part where it stands
+    # the shading: each node by itself, because nodes move, and some of them are never in the game together
     for h in his:h.hide_render=True
+    apart=list(dict.fromkeys(p.node for p in parts))
+    for p in parts:p.lo.location.x+=apart.index(p.node)*4
     one=together(los)
+    for p in parts:p.lo.location.x-=apart.index(p.node)*4
     for o in los:o.hide_render=True
     s.world.light_settings.distance=.25;s.cycles.samples=48;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
+    # a part that came out black is a mistake of the bake, not a shadow
+    ao=np.empty(size*size*4,np.float32);bk['ao'].pixels.foreach_get(ao);ao=ao.reshape(size,size,4)[:,:,0]
+    for k in apart:
+        v=[];w=[]
+        for p in parts:
+            if p.node!=k:continue
+            u=p.lo.data.uv_layers.active.data
+            for f in p.lo.data.polygons:
+                c=sum((u[i].uv for i in f.loop_indices),Vector((0,0)))/len(f.loop_indices);v.append(ao[min(size-1,int(c.y*size)),min(size-1,int(c.x*size))]);w.append(f.area)
+        m=float(np.average(v,weights=w));print(f'AO {k}: {m:.2f}');assert m>.3,f'{k} is baked black'
     # then the parts stand apart in a row, each by itself, so that a neighbour is never baked onto it
     for i,p in enumerate(parts):
         for o in(p.lo,*p.hi):o.location.x+=i*3
@@ -219,7 +237,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
         col.objects.link(h)
     col.hide_render=True;bpy.context.view_layer.layer_collection.children[col.name].hide_viewport=True
     active(final[0],final);f=os.path.join(out,name+'.glb');bpy.ops.export_scene.gltf(filepath=f,use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_image_format='WEBP',export_image_quality=86,export_tangents=False)
-    blend=os.path.join(ROOT,'art/loop',name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
+    blend=os.path.join(trial or os.path.join(ROOT,'art/loop'),name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
     tris=sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in final);print(f'BUILT {name}: {tris} triangles, {len(final)} nodes, {os.path.getsize(f)//1024} KB');return final
 
 def picture(final,file,size=(900,700),view=(1,-2.4,.9),lens=60,zoom=1.):

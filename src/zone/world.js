@@ -61,7 +61,7 @@ export class ZoneWorld{
   // the four screens are painted by the page (os.ts); here they are only surfaces
   this.screens={};const tex={};for(const [id,w,h] of[['main',1120*Q.desk,700*Q.desk],['log',...SIDE.log],['state',...SIDE.state],['term',...SIDE.term]]){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=id=='main';t.minFilter=id=='main'?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.anisotropy=8;t.premultiplyAlpha=false;tex[id]=t;this.screens[id]={canvas:c,tex:t}}
   const con=this.con=buildConsole(M,scene,P,kit.models,tex);for(const m of con.screens)this.screens[m.id].mat=m.mat;
-  const inn=this.inn=furnish(scene,M,kit,P,house,A);this.items=buildItems(scene,M,this);this.buildStreet(scene,A);
+  const inn=this.inn=furnish(scene,M,kit,P,house,A);this.items=buildItems(scene,M,this,kit);this.buildStreet(scene,A);
   this.menu=new TitleMenu(scene,V(DESK.x-.70,DESK.top,DESK.z+.33),V(SCREEN.x,SCREEN.y,SCREEN.z));ctl.progress('build',.6);await breathe();
   // [x,z,rx,rz,isRect]: nothing grows here
   const blocked=[[55.8,4,8.4,25,1],[23,-10,11.8,8.6,0],[23,-10,9.5,5.5,1],[-8,-33,8.5,4.6,0],[-44,-8.6,5.6,2.6,0],[12.6,18.6,2,2,1],[14.5,33.5,2.4,2.4,0],[-13.6,35.8,2.4,1.4,1],[15.2,24.6,.7,.7,1],[8,56,4,9,0],[-21,13,2,2,0],[4,-65,8.5,9,1],[13.1,-62,2.4,2.4,1],[19.4,-1.3,1.5,1.5,1],[-3.9,-27.2,.9,.9,1],[-1.4,-26.6,.8,.8,1],[16.6,21.6,.8,.8,1],[-39.2,-2.6,.8,.8,1]];

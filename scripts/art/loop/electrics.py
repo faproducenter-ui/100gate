@@ -6,7 +6,7 @@ PI=math.pi;a=sys.argv[sys.argv.index('--')+1:];what=a[0];shots=a[1] if len(a)>1 
 
 def linebox():
     """a street switch cabinet, 54 x 26 x 76 cm on an angle-iron stand; the door faces -Y. Nodes: body, arm (pivot on its axle), lamp1, lamp2, plate1..3"""
-    cream=paint('cream',0x9d957b,1.05,1.1,.55,.014,1);blue=paint('blue',0x4b6a70,1.1,1.,.5,.014,4);dark=paint('dark',0x2c2f2a,.9,1.3,.6,.010,7);red=plastic('red',0x7c1a12,.38,2,1.,0x5a4a3a,.8);steel=metal('steel',0x8c8d88,.42,.9,0x3a2a1c,3);black=plastic('black',0x1b1b19,.5,5);
+    cream=paint('cream',0x9d957b,1.05,1.1,.55,.014,1);blue=paint('blue',0x6f8c90,1.1,1.,.5,.014,4);dark=paint('dark',0x2c2f2a,.9,1.3,.6,.010,7);red=plastic('red',0x7c1a12,.38,2,1.,0x5a4a3a,.8);steel=metal('steel',0x8c8d88,.42,.9,0x3a2a1c,3);black=plastic('black',0x1b1b19,.5,5);
     brass=metal('brass',0x9a7b42,.36,1.,0x2a2414,6);white=ink('white',0xc4bc9e,.65,.85,0x4b5a5a,1);inkd=ink('inkd',0x1f1a14,.6,.7,0x9c937a,2);plate=paint('plate',0xb9b092,.8,1.2,.45,.007,9);redp=paint('redp',0x74241b,.8,1.,.45,.004,11)
     P=[];add=P.append;F=-.13                           # the front of the case
     # stand: four legs of angle iron with feet, a cross brace, bolted to a slab

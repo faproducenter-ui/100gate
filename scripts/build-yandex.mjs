@@ -7,7 +7,7 @@ import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..'),out=path.join(root,'dist-yandex'),zip=path.join(root,'100gate-yandex.zip');
 /** Only what the game loads. antique-book.glb is CC BY-NC: it must never be in a build that carries advertising.
  * gait-*.json stay local until their licence has been read in full. */
-const ASSETS=['favicon.svg','assets/zone','assets/iso/trailer-audio','assets/iso/film','assets/iso/viewmodel-9.glb',
+const ASSETS=['favicon.svg','assets/zone','assets/loop','assets/iso/trailer-audio','assets/iso/film','assets/iso/viewmodel-9.glb',
   ...['car','backpack'].map(n=>`assets/iso/trailer/${n}-lite.glb`)];
 const run=(cmd,args,cwd=root)=>{const r=spawnSync(cmd,args,{cwd,stdio:'inherit'});if(r.status!==0)throw new Error(`${path.basename(cmd)} failed`);};
 

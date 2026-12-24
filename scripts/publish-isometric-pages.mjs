@@ -16,8 +16,8 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const sha=/^[0-9a-f]{40}$/;
 const emitted=/^assets\/[a-z0-9_.-]+-[a-z0-9_-]{8,}\.(?:js|css)$/i;
 const safePart=part=>/^[a-z0-9][a-z0-9_.-]*$/i.test(part)&&!part.endsWith('.')&&!/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(part);
-// iso: the opening film; zone: the location
-const asset=name=>/^assets\/(?:iso|zone)\//.test(name)&&/\.(?:glb|ktx2|png|jpe?g|webp|avif|svg|ogg|mp3|wav|opus|webm|woff2?|txt|json|hdr|bin)$/i.test(name);
+// iso: the opening film; zone: the location; loop: the hundred gates
+const asset=name=>/^assets\/(?:iso|zone|loop)\//.test(name)&&/\.(?:glb|ktx2|png|jpe?g|webp|avif|svg|ogg|mp3|wav|opus|webm|woff2?|txt|json|hdr|bin)$/i.test(name);
 
 export function allowedPath(name){
   return name.split('/').every(safePart)&&(name==='index.html'||emitted.test(name)||asset(name));
@@ -109,9 +109,9 @@ async function packageIso(){
   const {build:buildVite}=await import('vite');
   await buildVite({root,mode:'production',envFile:false,build:{outDir:build,copyPublicDir:false,sourcemap:false}});
   // Use exact committed blobs, not OS-translated or ignored workspace files.
-  const rows=git(['ls-tree','-rz',source,'--','public/assets/iso','public/assets/zone']).split('\0').filter(Boolean);
+  const rows=git(['ls-tree','-rz',source,'--','public/assets/iso','public/assets/zone','public/assets/loop']).split('\0').filter(Boolean);
   for(const row of rows){
-    const record=/^100(?:644|755) blob ([0-9a-f]{40})\tpublic\/(assets\/(?:iso|zone)\/.+)$/.exec(row);
+    const record=/^100(?:644|755) blob ([0-9a-f]{40})\tpublic\/(assets\/(?:iso|zone|loop)\/.+)$/.exec(row);
     if(!record||!allowedPath(record[2]))throw Error('Unsafe committed asset');
     const file=join(build,...record[2].split('/'));
     if(existsSync(file))throw Error('Committed asset collides with build output');
