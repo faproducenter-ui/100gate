@@ -1,0 +1,60 @@
+# Models are made on GitHub, not on the author's computer: every push to scripts/art/loop bakes the sets named in sets.txt
+# and commits the game files (public/assets/loop/props), the Blender sources (art/loop) and pictures (docs/props) back.
+name: props
+on:
+  push:
+    branches: [loop-100]
+    paths: ['scripts/art/loop/**', '.github/workflows/props.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: props, cancel-in-progress: true }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { sets: '${{ steps.s.outputs.sets }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts/art/loop }
+      - id: s
+        run: echo "sets=$(grep -v '^#' scripts/art/loop/sets.txt | jq -Rnc '[inputs|select(length>0)]')" >> "$GITHUB_OUTPUT"
+  bake:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { set: '${{ fromJson(needs.plan.outputs.sets) }}' } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "scripts/art/loop\npublic/assets/zone\nart/loop\n" }
+      - uses: actions/cache@v4
+        id: blender
+        with: { path: ~/blender, key: blender-4.5.15 }
+      - if: steps.blender.outputs.cache-hit != 'true'
+        run: mkdir -p ~/blender && curl -fsSL https://download.blender.org/release/Blender4.5/blender-4.5.15-linux-x64.tar.xz | tar -xJ -C ~/blender --strip-components=1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 fonts-paratype
+      - name: Bake
+        run: |
+          set -- ${{ matrix.set }}
+          ~/blender/blender -b --factory-startup -P scripts/art/loop/$1.py -- $2 docs/props 2>&1 | grep -vE '^Fra|^$' | tee log.txt
+          grep -q BUILT log.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: set-${{ strategy.job-index }}
+          retention-days: 3
+          path: |
+            public/assets/loop/props
+            art/loop
+            docs/props
+  save:
+    needs: bake
+    if: always() && needs.plan.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true, pattern: 'set-*' }
+      - run: |
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add public/assets/loop/props art/loop docs/props
+          git diff --cached --quiet || git commit -m "Props baked on GitHub"
+          git pull --rebase -q origin loop-100 && git push -q origin HEAD:loop-100

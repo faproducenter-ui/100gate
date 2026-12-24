@@ -1,0 +1,2 @@
+# file  prop : one line, one machine
+electrics linebox
