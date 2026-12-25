@@ -3,7 +3,7 @@
 import {launch,open} from './lib.mjs';import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';import {join} from 'node:path';import {tmpdir} from 'node:os';
 const [dir,query='',only='']=process.argv.slice(2);mkdirSync(dir,{recursive:true});
 const b=await launch('strong'),{page,errors}=await open(b,{quality:process.env.QUALITY??'high',query,width:960,height:720});
-const all=await page.evaluate(async only=>{window.requestAnimationFrame=()=>0;const w=window.zone.w,V=w.cam.position.constructor;w.auto=1e9;w.wi=0;for(let i=0;i<40;i++)w.weather(5);w.setPower(true,true);for(let i=0;i<60;i++)w.lightStreet?.(1/30);
+const all=await page.evaluate(async only=>{window.requestAnimationFrame=()=>0;const w=window.zone.w,V=w.cam.position.constructor;w.auto=1e9;w.wi=0;for(let i=0;i<40;i++)w.weather(5);w.setPower(true,true);{const no=()=>{};for(let i=0;i<240;i++)w.physics(1/60,{step:no,land:no,jump:no,hit:no});}for(let i=0;i<60;i++)w.lightStreet?.(1/30);
   const Y0=.12,FH=3.5,inn=(lx,ly,lz)=>new V(54-lz,ly,lx+4),list={},T=w.items.take;
   // what is seen: the middle of the drawn thing, its front direction
   const lie=(k,ry,d=.34)=>{const o=T[k];o.updateWorldMatrix(true,true);const c=o.position.clone(),f=new V(Math.sin(ry),0,Math.cos(ry)),s=new V(f.z,0,-f.x);

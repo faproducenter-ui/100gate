@@ -90,11 +90,11 @@ def metal(name,hexc,rough=.38,dirt=.8,tarnish=0x2a2118,seed=0,scale=1.,brushed=(
 def copper(name,seed=0,scale=1.):
     """contacts that have lain about for years: brown with tarnish, green in the corners, scratched bright where they rubbed"""
     k=N(name);a=k.noise(34/scale,6,.65,seed=seed);b=k.noise(150/scale,4,.6,seed=seed+1);t=k.noise(420/scale,3,.6,seed=seed+2);cav=k.cavity(.006*scale);e=k.edge(.0016*scale)
-    col=k.mix(k.step(a,.34,.66),lin(0x241812),lin(0x523426));col=k.mix(k.math('MULTIPLY',k.step(b,.50,.70),.55),col,lin(0x1b120d))
+    col=k.mix(k.step(a,.34,.66),lin(0x2b1f19),lin(0x5b4234));col=k.mix(k.math('MULTIPLY',k.step(b,.50,.70),.55),col,lin(0x1b120d))
     g=k.step(k.math('ADD',k.math('MULTIPLY',cav,.55),k.math('ADD',k.math('MULTIPLY',a,.34),k.math('MULTIPLY',b,.30))),.405,.52);col=k.mix(k.math('MULTIPLY',g,.70),col,k.mix(k.step(t,.35,.65),lin(0x3c5f52),lin(0x7d9b86)))
     s=k.math('MAXIMUM',k.step(k.noise(190/scale,2,.5,(.05,1,1),seed+4),.655,.70),k.step(k.noise(240/scale,2,.5,(1,.06,.7),seed+5),.685,.72));s=k.math('MAXIMUM',k.math('MULTIPLY',s,.8),k.math('MULTIPLY',k.step(k.math('ADD',k.math('MULTIPLY',e,.5),k.math('MULTIPLY',b,.6)),.52,.66),.75));s=k.math('MULTIPLY',s,k.math('SUBTRACT',1,k.math('MULTIPLY',g,.7)))
-    col=k.mix(s,col,lin(0x9c6a4c));r=k.math('ADD',.40,k.math('ADD',k.math('MULTIPLY',b,.25),k.math('SUBTRACT',k.math('MULTIPLY',g,.30),k.math('MULTIPLY',s,.16))),clamp=True)
-    return k.done(col,r,k.math('SUBTRACT',.92,k.math('MULTIPLY',g,.85),clamp=True),k.math('SUBTRACT',k.math('ADD',k.math('MULTIPLY',t,.3),k.math('MULTIPLY',g,.5)),k.math('MULTIPLY',s,.5)),.00010*scale)
+    col=k.mix(s,col,lin(0xa5785c));r=k.math('ADD',.40,k.math('ADD',k.math('MULTIPLY',b,.25),k.math('SUBTRACT',k.math('MULTIPLY',g,.30),k.math('MULTIPLY',s,.16))),clamp=True)
+    return k.done(col,r,k.math('SUBTRACT',k.math('ADD',.34,k.math('MULTIPLY',s,.6)),k.math('MULTIPLY',g,.34),clamp=True),k.math('SUBTRACT',k.math('ADD',k.math('MULTIPLY',t,.3),k.math('MULTIPLY',g,.5)),k.math('MULTIPLY',s,.5)),.00010*scale)
 def plastic(name,hexc,rough=.42,seed=0,scale=1.,dust=0x6a6252,wear=.5):
     k=N(name);c=lin(hexc);a=k.noise(30/scale,6,.6,seed=seed);b=k.noise(260/scale,3,.6,seed=seed+1);e=k.edge(.0014*scale);cav=k.cavity(.006*scale)
     col=k.mix(k.math('MULTIPLY',k.step(a,.42,.74),.18),c,lin(dust));col=k.mix(k.math('MULTIPLY',e,wear*.5),col,tuple(min(1,x*1.7+.03) for x in c));col=k.mix(k.math('MULTIPLY',k.step(cav,.08,.6),.7),col,lin(0x0d0b08))

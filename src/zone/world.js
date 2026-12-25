@@ -50,7 +50,7 @@ export class ZoneWorld{
   ctl.start('engine');makeNoise();const M=this.M=buildMats();ctl.progress('engine',.2);await breathe();genTerrain(r);ctl.progress('engine',.4);this.sky=await loadSky(r,scene);ctl.progress('engine',.7);const P=this.P=await initPhysics();ctl.done('engine');
   ctl.start('models');const kit=await loadAll(M,k=>ctl.progress('models',k));ctl.done('models');
   ctl.start('build');await breathe();
-  M.steel??=M.metal;M.copper=patch(new THREE.MeshStandardMaterial({color:0x8a4f2c,roughness:.45,metalness:.8}),{wetK:0});
+  M.steel??=M.metal;
   const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
   const house=this.house=buildInstitute(M,scene);
   for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
@@ -70,7 +70,7 @@ export class ZoneWorld{
   for(const b of boxes)P.box(b,b.s||(b.inv?null:'inside'));P.ground(ground.geometry);for(const [o,s] of A.colliders)P.mesh(o,s);for(const [x,z,rr,h] of veg.trunks)P.cyl(x,height(x,z)-.2,z,rr*1.05+.03,Math.min(h,6));
   this.gateBodies=this.gateParts.leaves.map(g=>{const b=P.w.createRigidBody(P.R.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x,g.position.y,g.position.z)),c=P.w.createCollider(P.R.ColliderDesc.cuboid(GATE.half/2,GATE.h/2,.14).setTranslation(0,GATE.h/2,0),b);P.surf.set(c.handle,'metal');return b});
   P.w.step(P.ev);
-  for(const [id,g] of this.items.settle){const h=P.ray(g.position,{x:0,y:-1,z:0},3);if(h)g.position.y-=h.timeOfImpact-.0095;this.items.spots[id].copy(g.position)}
+  this.items.rest();
   const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...Object.values(inn.doors).map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,this.menu.root,ground]);
   mergeStatic(scene,mov);ctl.done('build');
   await ctl.track('textures',Promise.all(pend));

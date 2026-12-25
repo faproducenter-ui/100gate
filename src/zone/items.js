@@ -10,7 +10,7 @@ import {height} from './engine/terrain.js';
 export function buildItems(scene,M,w,kit){
  const V=(x,y,z)=>new THREE.Vector3(x,y,z),out={movable:[],take:{},spots:{}},{inn,con}=w;
  const std=(p,wet=0)=>patch(new THREE.MeshStandardMaterial(p),{wetK:wet});
- const put=(id,g,p,ry=0,rx=0,rz=0)=>{g.position.copy(p);g.rotation.set(rx,ry,rz,'YXZ');g.traverse(o=>{o.castShadow=o.receiveShadow=true;o.userData.noVis=true});scene.add(g);out.movable.push(g);out.take[id]=g;out.spots[id]=p.clone();return g};
+ const put=(id,g,p,ry=0,rx=0,rz=0)=>{g.position.copy(p);g.rotation.set(rx,ry,rz,'YXZ');g.traverse(o=>{if(!/shadow/.test(o.name))o.castShadow=o.receiveShadow=true;o.userData.noVis=true});scene.add(g);out.movable.push(g);out.take[id]=g;out.spots[id]=p.clone();return g};
  // the autodrome's ticket booth: three walls, a counter, a roof; the wheel's control stand: a pillar with an inclined lid
  const solid=(p,h,ry,sf)=>boxes.push({p:[p.x,p.y,p.z],h,q:new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry),s:sf});
  const stand=(x,z,ry)=>{const g=new THREE.Group,y=height(x,z);g.position.set(x,y,z);g.rotation.y=ry;scene.add(g);
@@ -23,7 +23,7 @@ export function buildItems(scene,M,w,kit){
  const pult=stand(-3.9,-27.2,.12);
  {const {part,label}=pult;part(.62,.05,.46,0,.02,0,dark);part(.50,.92,.34,0,.48,0,cream);part(.60,.05,.46,0,.985,0,blue,{rx:.38});label(.34,.10,0,.74,.172,'ПУСК КОЛЕСА','#6b2018','#d8cfae');
   for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.018,.020,.024,14),dusty([0x7a1410,0x274a2c,0x1c1c1a][i%3],.4,6,.1));b.position.set(-.18+i%3*.18,1.03-(i/3|0)*.055,-.06+(i/3|0)*.14);b.rotation.x=.38;pult.g.add(b)}
-  part(.012,.012,.05,.17,.64,.195,M.copper,{solid:false})}
+  }
  // three line boxes on the square (linebox.glb): a steel cabinet on a stand, a handle that comes up, two signal lamps
  out.feeders=[];for(const [n,x,z,ry] of[[1,-1.4,-26.6,.12],[2,16.6,21.6,-1.4],[3,-39.2,-2.6,.3]]){
   const g=kit.loop.linebox.clone(),y=height(x,z),at=(px,py,pz)=>V(px,py,pz).applyAxisAngle(V(0,1,0),ry).add(V(x,y,z)),part=k=>g.getObjectByName(k);
@@ -33,18 +33,27 @@ export function buildItems(scene,M,w,kit){
   const leds=lamps.map(o=>{const m=o.material=o.material.clone();patch(m,{wetK:0});m.emissive.set(0x000000);return{color:m.emissive}});
   for(const [w2,h,d,py] of[[.33,.029,.20,.029],[.255,.23,.12,.28],[.27,.38,.145,.89],[.31,.025,.175,1.29]])solid(at(0,py,0),[w2,h,d],ry,'metal');
   out.feeders.push({arm,leds,k:0});out.spots['feeder'+n]=at(0,.92,.18)}
- // the fuse on the counter of the autodrome's ticket desk
- {const g=new THREE.Group,b=new THREE.Mesh(new THREE.CylinderGeometry(.030,.030,.15,18).rotateZ(Math.PI/2),dusty(0xb9ad92,.4,4,.1));g.add(b);for(const s of[-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(.032,.032,.03,18).rotateZ(Math.PI/2),M.copper);c.position.x=s*.075;const k=new THREE.Mesh(new THREE.BoxGeometry(.06,.02,.006),M.copper);k.position.x=s*.115;g.add(c,k)}put('fuse',g,booth.at(.22,1.066,.50),.6)}
- // the key of the switchroom with its tin tag
- {const g=new THREE.Group,m=std({color:0x8d8468,roughness:.35,metalness:.85}),a=(q,x,y,z)=>{const o=new THREE.Mesh(q,m);o.position.set(x,y,z);g.add(o);return o};a(new THREE.TorusGeometry(.016,.0035,8,20),0,-.026,0);a(new THREE.CylinderGeometry(.0034,.0034,.055,10),0,-.068,0);a(new THREE.BoxGeometry(.017,.012,.003),.009,-.088,0);a(new THREE.TorusGeometry(.013,.0013,6,18),0,-.004,0).rotation.y=1.2;
-  const t=canvasTex(256,160,(c,W,H)=>{c.fillStyle='#8f8a74';c.fillRect(0,0,W,H);c.fillStyle='#2a2116';c.font='700 58px "Arial Narrow",Arial';c.textAlign='center';c.fillText('ЩИТ.',W/2,100)});const tag=new THREE.Mesh(new THREE.BoxGeometry(.050,.031,.0016),std({map:t,roughness:.4,metalness:.4}));tag.position.set(-.026,-.040,.008);tag.rotation.z=.5;g.add(tag);g.scale.setScalar(1.35);put('switchKey',g,pult.at(.17,.632,.212),.12)}
- // batteries for the camcorder and its light
- const bat=(id,p,ry)=>{const g=new THREE.Group,t=canvasTex(256,256,(c,W,H)=>{c.fillStyle='#20282c';c.fillRect(0,0,W,H);c.fillStyle='#a8431f';c.fillRect(0,0,W,84);c.fillStyle='#d8d0b8';c.font='700 60px "Arial Narrow",Arial';c.textAlign='center';c.fillText('КРОНА',W/2,60);c.font='700 74px "Arial Narrow",Arial';c.fillText('9 В',W/2,186)});const b=new THREE.Mesh(new RoundedBoxGeometry(.026,.048,.017,2,.002),std({map:t,roughness:.45}));g.add(b);for(const s of[-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.004,10),M.copper);c.position.set(s*.006,.026,0);g.add(c)}g.scale.setScalar(1.25);put(id,g,p,ry,-Math.PI/2+.02)};
- bat('battery1',inHouse(-21.2,Y0+.775,1.25),.6);bat('battery2',inHouse(8.3,Y0+FH+.777,1.35),-.8);bat('battery3',inHouse(-9.9,Y0+.777,-8.1),2);
- // the cassettes of the one who filmed here before; each lies on what is under it (settle)
- const cassette=(n,p,ry)=>{const g=new THREE.Group,t=canvasTex(512,320,(c,W,H)=>{c.fillStyle='#16181a';c.fillRect(0,0,W,H);c.fillStyle='#cfc7ad';c.fillRect(34,30,W-68,118);c.fillStyle='#8c2f1f';c.fillRect(34,30,W-68,20);c.fillStyle='#24303a';c.font='600 62px "Gate Mono",monospace';c.textAlign='left';c.fillText('ЗАПИСЬ '+n,58,122);c.fillStyle='#0a0b0c';c.fillRect(120,176,W-240,84);c.fillStyle='#d8d4c6';for(const x of[176,336]){c.beginPath();c.arc(x,218,30,0,7);c.fill();c.fillStyle='#0a0b0c';c.beginPath();c.arc(x,218,13,0,7);c.fill();c.fillStyle='#d8d4c6'}});
-  const side=std({color:0x17191b,roughness:.55}),top=std({map:t,roughness:.5});g.add(new THREE.Mesh(new THREE.BoxGeometry(.112,.017,.070),[side,side,top,side,side,side]));put('tape'+n,g,p,ry);out.settle.push(['tape'+n,g])};out.settle=[];
- cassette(1,V(1.15,.9,17.98),.5);cassette(2,V(-19.2,1.4,12.6),-.7);cassette(3,V(-1.75,.9,-21.4),1.1);cassette(4,inHouse(-15.0,Y0+1.2,3.85),.4);cassette(5,inHouse(10.8,Y0+FH+1.2,4.7),-.3);cassette(6,V(52.5,FLOOR+1.25,-6.8),.9);
+ // small things (handheld.py): each comes with the soft shade it leaves on what it touches
+ const L=kit.loop,node=(k,n)=>{const o=L[k].getObjectByName(n).clone();o.userData.noVis=true;return o};
+ // a thing that lies: its lowest face is y = 0 of the model; rest() puts it on what is really drawn under it
+ const lying=[],lay=(id,k,p,ry,parts=[k,'shadow'],s=1)=>{const g=new THREE.Group,q=new THREE.Group;q.scale.setScalar(s);for(const n of parts)q.add(node(k,n));g.add(q);put(id,g,p,ry);const b=new THREE.Box3().setFromObject(q.children[0].isMesh?new THREE.Mesh(q.children[0].geometry):q.children[0]);lying.push({id,g,ry,x:(b.max.x-b.min.x)*s/2,z:(b.max.z-b.min.z)*s/2,h:b.max.y*s})};
+ lay('fuse','fuse',booth.at(.22,1.066,.50),.6);
+ for(const [id,p,ry] of[['battery1',inHouse(-21.2,Y0+.775,1.25),.6],['battery2',inHouse(8.3,Y0+FH+.777,1.35),-.8],['battery3',inHouse(-9.9,Y0+.777,-8.1),2]])lay(id,'battery',p,ry);
+ // the cassettes of the one who filmed here before
+ for(const [n,p,ry] of[[1,V(1.15,.9,17.98),.5],[2,V(-19.2,1.4,12.6),-.7],[3,V(-1.75,.9,-21.4),1.1],[4,inHouse(-15.0,Y0+1.2,3.85),.4],[5,inHouse(10.8,Y0+FH+1.2,4.7),-.3],[6,V(52.5,FLOOR+1.25,-6.8),.9]])lay('tape'+n,'tape',p,ry,['tape','n'+n,'shadow'],1.175);
+ // the key of the switchroom: a hook that stays on the pillar, and the ring with the key and the tag that is taken from it
+ {const at=pult.at(.17,.64,.17);for(const n of['hook','hookshadow']){const o=node('key',n);o.position.copy(at);o.rotation.y=.12;scene.add(o)}
+  const g=new THREE.Group;for(const n of['key','shadow']){const o=node('key',n);o.position.set(0,.008,-.042);g.add(o)}put('switchKey',g,pult.at(.17,.632,.212),.12)}
+ /** Lays every small thing on the drawn surface under it: flat where it is flat, leaning where it leans. Called while the furniture is still apart. */
+ out.rest=()=>{scene.updateMatrixWorld(true);const all=[],own=new Set;for(const o of out.movable)o.traverse(q=>own.add(q));scene.traverse(o=>{if(o.isMesh&&!own.has(o)&&!o.material.transparent&&!o.isSkinnedMesh&&!o.geometry.isInstancedBufferGeometry)all.push(o)});
+  const ray=new THREE.Raycaster,down=V(0,-1,0),bb=new THREE.Box3;ray.far=3;
+  for(const t of lying){const {g,ry}=t,c=g.position,near=all.filter(o=>{if(o.isInstancedMesh)return true;bb.copy(o.geometry.boundingBox??(o.geometry.computeBoundingBox(),o.geometry.boundingBox)).applyMatrix4(o.matrixWorld).expandByScalar(.02);return bb.min.x<c.x+.2&&bb.max.x>c.x-.2&&bb.min.z<c.z+.2&&bb.max.z>c.z-.2&&bb.min.y<c.y}),pts=[];
+   for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++){const p=V(t.x*i/3*.995,.03,t.z*k/3*.995).applyAxisAngle(V(0,1,0),ry).add(c);ray.set(p,down);const h=ray.intersectObjects(near,false)[0];if(h)pts.push(h.point.clone().sub(c))}
+   if(!pts.length)continue;const top=Math.max(...pts.map(p=>p.y)),l=pts.filter(p=>p.y>top-.02);
+   // where it is uneven, a hard thing stands on three points: of all planes over the surface the one that is lowest under its middle
+   let a=0,b=0,best=top;if(l.some(p=>p.y<top-.0004)){const n=l.length;for(let i=0;i<n;i++)for(let k=i+1;k<n;k++)for(let q=k+1;q<n;q++){const A=l[i],B=l[k],C=l[q],x1=B.x-A.x,z1=B.z-A.z,y1=B.y-A.y,x2=C.x-A.x,z2=C.z-A.z,y2=C.y-A.y,D=x1*z2-x2*z1;if(Math.abs(D)<1e-7)continue;const u=(y1*z2-y2*z1)/D,v=(x1*y2-x2*y1)/D,h=A.y-u*A.x-v*A.z;if(h>=best-1e-7||Math.hypot(u,v)>.4||l.some(p=>p.y>u*p.x+v*p.z+h+1e-5))continue;best=h;a=u;b=v}}
+   const d=Math.max(...l.map(p=>p.y-a*p.x-b*p.z));c.y+=d+.0001;g.quaternion.setFromUnitVectors(V(0,1,0),V(-a,1,-b).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry));
+   t.gap=Math.max(...l.map(p=>d-(p.y-a*p.x-b*p.z)))+.0001;t.lean=Math.hypot(a,b);out.spots[t.id].copy(c).y+=t.h/2}out.lying=lying};
  // what is already standing there
  const w3=o=>{o.updateWorldMatrix(true,true);return new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)};
  out.spots.guardNote=w3(inn.guardNote);out.spots.chiefNote=w3(inn.chiefNote);out.spots.board=w3(inn.board);out.spots.socket=w3(inn.fuse);out.spots.lever=w3(inn.lever).add(V(0,.05,0));
