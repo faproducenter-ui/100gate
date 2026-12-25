@@ -13,7 +13,7 @@ const run=(cmd,args,cwd=root)=>{const r=spawnSync(cmd,args,{cwd,stdio:'inherit'}
 
 await rm(out,{recursive:true,force:true});await rm(zip,{force:true});   // both are made by this script only
 run(process.execPath,[path.join(root,'node_modules/vite/bin/vite.js'),'build','--mode','yandex','--outDir',out,'--logLevel','warn']);
-for(const a of ASSETS){const to=path.join(out,a);await mkdir(path.dirname(to),{recursive:true});await cp(path.join(root,'public',a),to,{recursive:true});}
+for(const a of ASSETS){const to=path.join(out,a);await mkdir(path.dirname(to),{recursive:true});await cp(path.join(root,'public',a),to,{recursive:true,filter:f=>!/veneer_(d|n|arm)\.webp$/.test(f)});}   // the light engine draws the _1k ones
 
 // --- what the moderators' rules ask of the archive
 const files=(await readdir(out,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(out,path.join(f.parentPath,f.name)).replaceAll('\\','/'));
