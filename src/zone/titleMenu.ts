@@ -19,7 +19,7 @@ export const TAPES:readonly {id:TapeAction;label:string;color:string}[]=[
   {id:'fullscreen',label:'На весь экран',color:'#a9d3da'},{id:'credits',label:'Авторы',color:'#d0574a'},
 ];
 /** Set by the page's buttons, read by the scene. */
-export const titleMenu:{hover:TapeAction|null;press:TapeAction|null;saved:boolean}={hover:null,press:null,saved:false};
+export const titleMenu:{hover:TapeAction|null;press:TapeAction|null;saved:boolean;/** the menu lies over the desk: the tapes are put away */away:boolean}={hover:null,press:null,saved:false,away:false};
 /** Seconds from choosing a tape to what it does. */
 export const PRESS_TIME=.72;
 
@@ -78,7 +78,7 @@ export class TitleMenu{
   /** Poses the tapes and the camera. Returns how much the picture breaks up and goes dark (0..1) while the view goes into the monitor. */
   update(dt:number,time:number,camera:T.PerspectiveCamera,motion:boolean,active:boolean){
     if(active!==this.listening){this.listening=active;if(active)addEventListener('pointermove',this.pointer);else removeEventListener('pointermove',this.pointer);}
-    this.root.visible=active;if(!active){this.pressT=-1;this.pressed=null;return 0;}
+    if(titleMenu.away)titleMenu.press=titleMenu.hover=null;this.root.visible=active&&!titleMenu.away;if(!active){this.pressT=-1;this.pressed=null;return 0;}
     this.arrange();
     if(titleMenu.press&&titleMenu.press!==this.pressed){this.pressed=titleMenu.press;this.pressT=0;}
     if(!titleMenu.press&&this.pressed){this.pressed=null;this.pressT=-1;}

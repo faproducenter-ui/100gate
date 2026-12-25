@@ -1,12 +1,16 @@
 """The lettering of the menu: a stencil face drawn here (Cyrillic, Latin, figures), the logo, brush strokes and wear made from the scanned paint of rusty_metal_04 (Poly Haven, CC0).
-   python scripts/art/loop/stencil.py <folder with fonttools, brotli, numpy>  -> public/assets/loop/menu/"""
+   python scripts/art/loop/stencil.py <folder with fonttools, brotli, numpy, shapely>  -> the face alone, public/assets/loop/ui/stencil.woff2
+   ... --all  -> the pictures too, public/assets/loop/menu/ (already published: a changed one needs a new name)"""
 import sys,os,math
 sys.path.insert(0,sys.argv[1])
 import numpy as np
+import random
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
 from PIL import Image,ImageDraw,ImageFilter,ImageFont
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-OUT='public/assets/loop/menu';os.makedirs(OUT,exist_ok=True)
+OUT='public/assets/loop/menu';UI='public/assets/loop/ui';os.makedirs(OUT,exist_ok=True);os.makedirs(UI,exist_ok=True)
 W=110;A,B,T,O,M,C=55,345,645,55,350,64;G=17;K=A+W/2+32   # stem half in, right stem, top, bottom, middle, chamfer, half a bridge, where an arm starts beside a stem
 def line(*p,w=W):
     """a stroke of even width along points, mitred, cut square"""
@@ -41,26 +45,45 @@ def g(ch,polys,w=400):
 g('АA',[line((A,0),(A,T-110),(A+92,T),(200-G,T)),line((200+G,T),(B-92,T),(B,T-110),(B,0)),rect(K,175,400-K,275)])
 g('Б',[S,line((K-32,T),(385,T)),line((K-32,O),(B-C,O),(B,O+C),(B,M+30-C),(B-C,M+30),(K,M+30))])
 g('ВB',[S,line((K-32,T),(B-C-18,T),(B-18,T-C),(B-18,M+C),(B-18-C,M),(K,M)),line((B-18-C,M),(B,M-C),(B,O+C),(B-C,O),(K-32,O))])
-g('Г',[line((A,0),(A,T),(385,T))],385);g('Д',[line((A+30,165),(A+30,T-140),(A+140,T),(225-G,T)),line((225+G,T),(B+30,T),(B+30,165)),rect(0,110,460,215),rect(0,0,100,112),rect(360,0,460,112)],460)
+g('Г',[line((A,0),(A,T),(385,T))],385);g('Д',[line((104,60),(222,T),(B+50,T),(B+50,60)),rect(0,0,480,104),rect(0,-120,96,20),rect(384,-120,480,20)],480)
 e=[line((385,T),(A,T),(A,O),(385,O)),rect(K-32,M-52,340,M+52)];g('ЕE',e,385);g('Ё',e+[rect(85,755,180,850),rect(235,755,330,850)],385)
 g('Ж',[rect(240,0,350,700)]+[[(a+215,b) for a,b in p] for p in karms]+mir([[(a+215,b) for a,b in p] for p in karms],590),590)
-g('З3',z);g('И',i);g('Й',i+[rect(120,760,280,850)]);g('КK',[S]+karms);g('Л',[line((A,0),(A,T-140),(A+118,T),(B,T),(B,0))]);g('МM',em,480);g('НH',[S,S2,rect(A,M-52,B,M+52)]);g('ОO0',o);g('П',[line((A,0),(A,T),(B,T),(B,0))]);g('РP',r);g('СC',c)
+g('З3',z);g('И',i);g('Й',i+[line((92,872),(140,792),(260,792),(308,872),w=66)]);g('КK',[S]+karms);g('Л',[line((52,0),(196,T),(B+30,T),(B+30,0))],430);g('МM',em,480);g('НH',[S,S2,rect(A,M-52,B,M+52)]);g('ОO0',o);g('П',[line((A,0),(A,T),(B,T),(B,0))]);g('РP',r);g('СC',c)
 g('ТT',[rect(0,590,400,700),rect(145,0,255,592)]);g('У',[line((A,700),(A,M+C-30),(A+C,M-30),(B,M-30)),line((B,700),(B,O+C),(B-C,O),(A-10,O))])
 f=[line((250-87,595),(A+C,595),(A,595-C),(A,205+C),(A+C,205),(250-87,205))];g('Ф',[rect(195,0,305,700)]+f+mir(f,500),500);g('ХX',x)
-g('Ц',[line((A,700),(A,165),(440,165)),rect(290,110,400,700),rect(350,0,440,170)],440);g('Ч4',[line((A,700),(A,M+C-30),(A+C,M-30),(B,M-30)),S2]);g('Ш',sh,560)
-g('Щ',[line((A,700),(A,165),(600,165)),rect(225,110,335,700),rect(450,110,560,700),rect(510,0,600,170)],600);g('Ь',soft);g('Ъ',[line((0,T),(A+80,T),(A+80,O),(B+80-C,O),(B+80,O+C),(B+80,M+20-C),(B+80-C,M+20),(K+80,M+20))],480);g('Ы',soft+[rect(440,0,550,700)],550)
+g('Ц',[line((A,700),(A,O),(452,O)),rect(290,20,400,700),rect(362,-120,452,20)],452);g('Ч4',[line((A,700),(A,M+C-30),(A+C,M-30),(B,M-30)),S2]);g('Ш',sh,560)
+g('Щ',[line((A,700),(A,O),(612,O)),rect(225,20,335,700),rect(450,20,560,700),rect(522,-120,612,20)],612);g('Ь',soft);g('Ъ',[line((0,T),(A+80,T),(A+80,O),(B+80-C,O),(B+80,O+C),(B+80,M+20-C),(B+80-C,M+20),(K+80,M+20))],480);g('Ы',soft+[rect(440,0,550,700)],550)
 g('Э',mir(c,400)+[rect(150,M-52,B,M+52)]);g('Ю',[S,rect(A,M-52,200,M+52)]+mv(o,180),580);g('Я',mir(r,400)+[[(0,0),(125,0),(225,275),(105,275)]])
 g('D',[S,line((K,T),(B-C,T),(B,T-C),(B,O+C),(B-C,O),(K,O))]);g('F',[line((A,0),(A,T),(385,T)),rect(K-32,M-60,330,M+44)],385);g('G',[c[0],line((B,O+120),(B,M-20),(215,M-20))]);g('I',[S],110);g('J',[line((B,700),(B,O+C),(B-C,O),(A+C,O),(A,O+C),(A,O+130))]);g('L',[line((A,700),(A,O),(385,O))],385)
 g('N',[S,S2,[(128,625),(128,438),(272,75),(272,262)]]);g('Q',o+[[(230,150),(340,150),(420,-40),(310,-40)]]);g('R',r+[[(175,275),(295,275),(400,0),(275,0)]]);g('S',s);g('5',[line((385,T),(A,T),(A,M+15),(B-C,M+15),(B,M+15-C),(B,O+C),(B-C,O),(A+C-20,O),(A,O+C-20),(A,O+95))]);g('U',[line((A,700),(A,O+C),(A+C,O),(B-C,O),(B,O+C),(B,700))]);g('V',[[(0,700),(118,700),(200,190),(282,700),(400,700),(262,0),(138,0)]]);g('W',up(em),480);g('Y',[rect(145,0,255,330),[(0,700),(124,700),(255,330),(145,330)],[(400,700),(276,700),(145,330),(255,330)]]);g('Z7',[rect(0,590,400,700),[(268,592),(400,592),(150,0),(18,0)]]);D['Z']=(D['Z'][0]+[rect(18,0,400,108)],400)
 g('1',[rect(110,0,220,700),[(0,520),(0,640),(112,700),(112,580)]],220);g('2',[line((A,T-120),(A,T-C),(A+C,T),(B-C,T),(B,T-C),(B,M+30),(A+20,O+40)),rect(0,0,400,108)]);g('6',[line((B,T-110),(B,T-C),(B-C,T),(A+C,T),(A,T-C),(A,O+C),(A+C,O),(B-C,O),(B,O+C),(B,M+10-C),(B-C,M+10),(K,M+10))]);D['9']=(mir(up(D['6'][0]),400),400);g('8',[line((200-G,T),(A+C,T),(A,T-C),(A,M+C),(A+C-10,M),(A,M-C),(A,O+C),(A+C,O),(200-G,O))]);D['8']=(D['8'][0]+mir(D['8'][0],400)+[rect(A+C,M-50,400-A-C,M+50)],400)
 g('-',[rect(20,300,280,400)],300);g('.,',[rect(0,0,110,110)],110);g(':',[rect(0,80,110,190),rect(0,400,110,510)],110);g('?',[line((A,T-110),(A,T-C),(A+C,T),(B-C,T),(B,T-C),(B,M+C),(200,M-40),(200,190)),rect(145,0,255,110)]);g('!',[rect(0,190,110,700),rect(0,0,110,110)],110);g('/',[[(0,0),(110,0),(300,700),(190,700)]],300);D[' ']=([],210)
+def worn(ch,P):
+    '''the pieces of a letter as one outline whose edges are rubbed: a fine roughness everywhere, small chips here and there, never a hole in the middle'''
+    rnd=random.Random(ord(ch)*7919);u=unary_union([Polygon(p).buffer(1.2,join_style=2) for p in P]);out=[]
+    for q in (u.geoms if hasattr(u,'geoms') else [u]):
+        q=q.simplify(1.5)
+        for ring,hole in [(q.exterior,False)]+[(h,True) for h in q.interiors]:
+            p=list(ring.coords)[:-1];n=len(p);L=ring.length;ccw=ring.is_ccw;chips=[]
+            for _ in range(int(L/230)):chips.append((rnd.uniform(0,L),rnd.uniform(9,24),rnd.uniform(5,13)))      # where, half width, how deep
+            o=[];s0=0
+            for i in range(n):
+                a,b=p[i],p[(i+1)%n];l=math.hypot(b[0]-a[0],b[1]-a[1]);k=max(1,round(l/26));nx,ny=-(b[1]-a[1])/l,(b[0]-a[0])/l   # to the left of the way
+                if ccw==hole:nx,ny=-nx,-ny
+                for j in range(k):
+                    t=j/k;s1=s0+l*t;d=rnd.uniform(0,3.6) if j else rnd.uniform(0,3)
+                    for c,w,h in chips:d=max(d,h*max(0,1-abs(s1-c)/w)**.6)
+                    o.append((a[0]+(b[0]-a[0])*t+nx*d,a[1]+(b[1]-a[1])*t+ny*d))
+                s0+=l
+            if (sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(o,o[1:]+o[:1]))>0)!=hole:o=o[::-1]      # outlines one way round, holes the other
+            out.append(o)
+    return out
 def font():
     names=['.notdef']+[f'u{ord(q):04X}' for q in D];cm={ord(q):f'u{ord(q):04X}' for q in D};cm.update({ord(q.lower()):f'u{ord(q):04X}' for q in D if q.lower()!=q})
     gl,mt={'.notdef':TTGlyphPen(None).glyph()},{'.notdef':(400,0)}
     for q,(P,w) in D.items():
         pen=TTGlyphPen(None)
-        for p in P:
-            if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(p,p[1:]+p[:1]))>0:p=p[::-1]   # every piece the same way round
+        for p in worn(q,P) if P else []:
             pen.moveTo(tuple(map(round,p[0])));[pen.lineTo(tuple(map(round,a))) for a in p[1:]];pen.closePath()
         n=f'u{ord(q):04X}';gl[n]=pen.glyph();mt[n]=(w+72,36)
         if P:gl[n].flags[0]|=0x40 if hasattr(gl[n],'flags') else 0
@@ -68,8 +91,8 @@ def font():
     fb.setupHorizontalMetrics({n:(mt[n][0],getattr(gl[n],'xMin',0)+36 if n!='.notdef' else 0) for n in names});
     for n in names:
         if n!='.notdef' and gl[n].numberOfContours:gl[n].coordinates.translate((36,0));gl[n].recalcBounds(None)
-    fb.setupHorizontalHeader(ascent=880,descent=-160);fb.setupNameTable({'familyName':'Gate Stencil','styleName':'Regular'});fb.setupOS2(sTypoAscender=880,sTypoDescender=-160,usWinAscent=880,usWinDescent=160,sCapHeight=700);fb.setupPost()
-    fb.save(f'{OUT}/stencil.ttf');fb.font.flavor='woff2';fb.save(f'{OUT}/stencil.woff2')
+    fb.setupHorizontalHeader(ascent=880,descent=-160);fb.setupNameTable({'familyName':'Gate Stencil','styleName':'Regular'});fb.setupOS2(sTypoAscender=880,sTypoDescender=-160,usWinAscent=880,usWinDescent=170,sCapHeight=700);fb.setupPost()
+    fb.save(f'{UI}/stencil.ttf');fb.font.flavor='woff2';fb.save(f'{UI}/stencil.woff2')
 font()
 # ---- paint: 1 where the scanned coat still holds, 0 where it is rust
 t=Image.open('public/assets/zone/tex/rusty_metal_04_d.webp').convert('RGB');a=np.asarray(t,float)/255
@@ -82,8 +105,8 @@ def field(f,w,h,k,ox=0,oy=0):
 step=lambda v,a,b:np.clip((v-a)/(b-a),0,1)
 def save(rgb,al,n,q=88):Image.fromarray(np.dstack([np.clip(rgb,0,1)*255,np.clip(al,0,1)[...,None]*255]).astype('uint8'),'RGBA').save(f'{OUT}/{n}.webp',quality=q,alpha_quality=82,method=6)
 def logo():
-    w,h=1130,470;m=Image.new('L',(w*2,h*2));d=ImageDraw.Draw(m);f=ImageFont.truetype(f'{OUT}/stencil.ttf',1120);d.text((20,int(-(.88-.70)*1120)+20),'100',font=f,fill=255);x=d.textlength('100',font=f)
-    f2=ImageFont.truetype(f'{OUT}/stencil.ttf',430);d.text((int(x)+60,20+784-301-int((.88-.70)*430)),'GATE',font=f2,fill=255)
+    w,h=1130,470;m=Image.new('L',(w*2,h*2));d=ImageDraw.Draw(m);f=ImageFont.truetype(f'{UI}/stencil.ttf',1120);d.text((20,int(-(.88-.70)*1120)+20),'100',font=f,fill=255);x=d.textlength('100',font=f)
+    f2=ImageFont.truetype(f'{UI}/stencil.ttf',430);d.text((int(x)+60,20+784-301-int((.88-.70)*430)),'GATE',font=f2,fill=255)
     g=np.asarray(m.resize((w,h),Image.LANCZOS),float)/255;y=np.linspace(0,1,h)[:,None]
     n=field(hold,w,h,.72,0,300)*.52+field(hold,w,h,.31,200,80)*.34+.06+.05*(np.arange(w)[None,:]>690)                       # coarse flakes and fine ones
     rub=step(y,.52,.86)**1.6*.40                                                             # the lower edge is worn away
@@ -135,4 +158,5 @@ def paper():
     top=16+11*edge(w,9)+5*edge(w,3);al=step(yy-top[None,:],0,1.6)*step(xx-2-2*edge(h,30)[:,None],0,1.5)*step(w-3-2*edge(h,26)[:,None]-xx,0,1.5)*step(h-3-2*edge(w,30)[None,:]-yy,0,1.5)
     for x0 in range(36,w,42):al*=step(np.hypot(xx-x0,yy-40)-8.5,0,1.5)
     save(np.array([0xd8,0xd0,0xb8])/255*v[...,None],al,'paper',72)
-logo();strokes();paper();os.remove(f'{OUT}/stencil.ttf') if '--keep' not in sys.argv else None
+if '--all' in sys.argv:logo();strokes();paper()
+if '--keep' not in sys.argv:os.remove(f'{UI}/stencil.ttf')

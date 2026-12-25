@@ -1,6 +1,7 @@
 /** The pause as a pause on tape: one kept frame of the game that jerks, stops, loses its colour and darkens on the left; then it only drifts, with grain and a rare band of noise.
- * The world is not drawn meanwhile. `look`: how far the dark reaches (0..1 of the width) and how deep it is. */
-export type StillLook={reach:number;deep:number;gain:number};
+ * The world is not drawn meanwhile. */
+/** how far the dark reaches (0..1 of the width), how deep it is, how light the rest */
+const LOOK=[.64,.97,1] as const;
 export type Still={draw(seconds:number):void;resize(w:number,h:number):void;dispose():void};
 const FS=`precision highp float;varying vec2 u;uniform sampler2D t;uniform float T,calm,bright;uniform vec2 px;uniform vec4 fit;uniform vec3 look;
 float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
@@ -22,7 +23,7 @@ void main(){float k=clamp(T/.25,0.,1.),live=1.-calm,ln=floor(u.y*300.),fr=floor(
  float gr=h(gl_FragCoord.xy/max(1.,px.y/1080.)+fract(T*live*7.13)*vec2(91.,57.)*floor(1.+fr*live))-.5;o+=gr*.055*mix(.4,1.,k)*(.6+y);
  float fl=step(.72,h(vec2(floor(gl_FragCoord.x/(px.x/420.)),ln+fr*13.)));o=mix(o,vec3(.62,.66,.60)*fl+o*.55,band*.55);
  gl_FragColor=vec4(o*bright,1);}`;
-export function createStill(canvas:HTMLCanvasElement,image:HTMLCanvasElement|HTMLImageElement|ImageBitmap,look:StillLook,opt:{calm:boolean;bright:()=>number}):Still|null{
+export function createStill(canvas:HTMLCanvasElement,image:HTMLCanvasElement|HTMLImageElement|ImageBitmap,opt:{calm:boolean;bright:()=>number}):Still|null{
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,powerPreference:'low-power'});if(!gl)return null;
   const sh=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.warn(gl.getShaderInfoLog(s));gl.attachShader(p,s);return s;};
   const p=gl.createProgram()!;sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 u;void main(){u=a*.5+.5;gl_Position=vec4(a,0,1);}');sh(gl.FRAGMENT_SHADER,FS);gl.linkProgram(p);gl.useProgram(p);
@@ -30,7 +31,7 @@ export function createStill(canvas:HTMLCanvasElement,image:HTMLCanvasElement|HTM
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
   for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]] as const)gl.texParameteri(gl.TEXTURE_2D,k,v);
   const at=(n:string)=>gl.getUniformLocation(p,n),time=at('T'),bright=at('bright'),iw=image.width,ih=image.height;
-  gl.uniform1f(at('calm'),opt.calm?1:0);gl.uniform3f(at('look'),look.reach,look.deep,look.gain);
+  gl.uniform1f(at('calm'),opt.calm?1:0);gl.uniform3f(at('look'),...LOOK);
   return {
     draw(s){gl.uniform1f(time,opt.calm?9:s);gl.uniform1f(bright,opt.bright());gl.drawArrays(gl.TRIANGLES,0,3);},
     resize(w,h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);gl.uniform2f(at('px'),w,h);const a=w/h/(iw/ih),x=Math.min(1,a),y=Math.min(1,1/a);gl.uniform4f(at('fit'),(1-x)/2,(1-y)/2,x,y);},

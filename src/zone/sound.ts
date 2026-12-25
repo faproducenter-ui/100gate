@@ -1,5 +1,6 @@
 import type {Settings} from './settings';
 import {loadBank,shot,type Shot} from './bank';
+import {Vcr,type VcrKey} from '../loop/vcr';
 
 /** The sounds of the player's own hands and of the house, all of them recordings (bank.ts), the room tone under them, and the sound of the opening film. */
 export class IsoSound {
@@ -18,13 +19,15 @@ export class IsoSound {
       for(const [f,v] of [[50,.5],[100,1],[200,.22],[300,.10]] as const){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g).connect(this.hum);o.start();}
       this.texture=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
       const n=this.texture.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1;
-      void loadBank(ctx);
+      void loadBank(ctx);this.deck=new Vcr(ctx,this.master);
       // inside the institute: a recorded track, very low, only where there is a roof
       void fetch('assets/zone/audio/halls.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{const s=ctx.createBufferSource(),g=this.halls=ctx.createGain();g.gain.value=0;s.buffer=b;s.loop=true;s.connect(g).connect(this.room!);s.start();}).catch(()=>{});
     }
     if(this.context.state==='suspended')await this.context.resume();
   }
-  private halls?:GainNode;
+  private halls?:GainNode;private deck?:Vcr;
+  /** a key of the recorder: the menu */
+  vcr(key:VcrKey,s:Settings){this.deck?.press(key,s.ui);}
   /** Silence while the tab is hidden or the platform shows its own screen; comes back where it was. */
   hush(on:boolean){const c=this.context;if(!c)return;if(on){if(c.state==='running')void c.suspend().catch(()=>{});}else if(c.state==='suspended')void c.resume().catch(()=>{});}
   mix(s:Settings,{paused,power,menu,inside}:{paused:boolean;power:boolean;menu:boolean;inside:boolean}){

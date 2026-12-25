@@ -1,21 +1,21 @@
 /** The player's settings (kept on the device) and what the page's buttons can ask for. */
 export type Settings={
   quality:'low'|'medium'|'high';scale:number;shadows:boolean;ambient:boolean;motion:boolean;reducedFlicker:boolean;
-  volume:number;ambience:number;effects:number;ui:number;textScale:number;hints:boolean;sensitivity:number;invert:boolean;lang:'auto'|'ru'|'en';
+  volume:number;ambience:number;effects:number;ui:number;textScale:number;/** 0.7..1.4 */bright:number;hints:boolean;sensitivity:number;invert:boolean;lang:'auto'|'ru'|'en';
   keys:{up:string;down:string;left:string;right:string;interact:string;sprint:string;crouch:string;jump:string;light:string};
 };
 export const DEFAULTS:Settings={
   quality:'medium',scale:1,shadows:true,ambient:true,motion:true,reducedFlicker:false,
-  volume:.8,ambience:.55,effects:.65,ui:.6,textScale:1,hints:true,sensitivity:1,invert:false,lang:'auto',
+  volume:.8,ambience:.55,effects:.65,ui:.6,textScale:1,bright:1,hints:true,sensitivity:1,invert:false,lang:'auto',
   keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',interact:'KeyE',sprint:'ShiftLeft',crouch:'KeyC',jump:'Space',light:'KeyF'},
 };
-export type Panel='pause'|'inventory'|'settings'|'controls'|'credits'|'new-confirm';
-/** the parts of the one menu the player can step between while the game waits */
-export const HUB:readonly Panel[]=['pause','inventory','settings','controls'];
+export type Panel='pause'|'inventory'|'task'|'settings'|'controls'|'credits'|'new-confirm';
+/** where the menu goes back to; nothing: into the game or to the title */
+export const above=(p:Panel,playing:boolean):Panel|null=>!playing?null:p==='credits'?'settings':p==='task'||p==='settings'||p==='controls'?'pause':null;
 export type UIAction=
   |{type:'torch'}|{type:'throw'}|{type:'battery'}|{type:'skip-intro'}
   |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean;jump?:boolean}
-  |{type:'start'|'continue'|'resume'|'title'|'fullscreen'|'close'|'interact'}
+  |{type:'start'|'continue'|'resume'|'title'|'fullscreen'|'close'|'interact'|/** the next word of the menu, heard */'step'}
   |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>};
 
 export const SETTINGS_KEY='100gate.isometric.settings.v1';
@@ -26,7 +26,7 @@ export function write(key:string,value:unknown){try{localStorage.setItem(key,JSO
 export function sanitizeSettings(value:unknown):Settings{
   const p=value as Partial<Settings>|null;
   if(!p||typeof p!=='object')return {...DEFAULTS};
-  const n=(key:'scale'|'volume'|'ambience'|'effects'|'ui'|'textScale'|'sensitivity',min:number,max:number)=>
+  const n=(key:'scale'|'volume'|'ambience'|'effects'|'ui'|'textScale'|'bright'|'sensitivity',min:number,max:number)=>
     typeof p[key]==='number'&&Number.isFinite(p[key])?Math.min(max,Math.max(min,p[key]!)):DEFAULTS[key];
   const flag=(key:'shadows'|'ambient'|'motion'|'reducedFlicker'|'hints'|'invert')=>typeof p[key]==='boolean'?p[key]!:DEFAULTS[key];
   const codes=Object.keys(DEFAULTS.keys) as (keyof Settings['keys'])[],keys={...DEFAULTS.keys};
@@ -36,7 +36,7 @@ export function sanitizeSettings(value:unknown):Settings{
   }
   return {quality:p.quality==='low'||p.quality==='medium'||p.quality==='high'?p.quality:DEFAULTS.quality,scale:n('scale',.55,1.25),shadows:flag('shadows'),
     ambient:flag('ambient'),motion:flag('motion'),reducedFlicker:flag('reducedFlicker'),hints:flag('hints'),sensitivity:n('sensitivity',.3,2.5),invert:flag('invert'),lang:p.lang==='ru'||p.lang==='en'?p.lang:'auto',
-    volume:n('volume',0,1),ambience:n('ambience',0,1),effects:n('effects',0,1),ui:n('ui',0,1),textScale:n('textScale',.8,1.5),
+    volume:n('volume',0,1),ambience:n('ambience',0,1),effects:n('effects',0,1),ui:n('ui',0,1),textScale:n('textScale',.8,1.5),bright:n('bright',.7,1.4),
     keys:new Set(Object.values(keys)).size===codes.length?keys:DEFAULTS.keys};
 }
 export const readSettings=()=>sanitizeSettings(read(SETTINGS_KEY));

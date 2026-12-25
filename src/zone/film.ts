@@ -40,7 +40,7 @@ export class Film{
     if(!intro||!this.warm){this.pass.render(r,()=>{},time,1,0,0);return;}
     this.pass.resize(w,h,Math.min(coarse?540:900,pictureLines(settings,h,perf)));
     const {fade,flash}=intro.update(t,w/Math.max(1,h));this.pass.setExposure(1.7);this.pass.setBlack(.002);
-    this.pass.render(r,()=>r.render(intro.scene,intro.camera),time,1,fade,flash);
+    this.pass.render(r,()=>r.render(intro.scene,intro.camera),time,1,fade*settings.bright,flash);
   }
   private size(w:number,h:number){const s=this.r.getSize(new T.Vector2());if(Math.abs(s.x-w)>1||Math.abs(s.y-h)>1)this.r.setSize(w,h,false);}
   /** While the driver still compiles, three.js keeps asking every material whether it is ready: they may only go when it has finished. */
