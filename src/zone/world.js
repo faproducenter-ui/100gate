@@ -50,7 +50,7 @@ export class ZoneWorld{
   ctl.start('engine');makeNoise();const M=this.M=buildMats();ctl.progress('engine',.2);await breathe();genTerrain(r);ctl.progress('engine',.4);this.sky=await loadSky(r,scene);ctl.progress('engine',.7);const P=this.P=await initPhysics();ctl.done('engine');
   ctl.start('models');const kit=await loadAll(M,k=>ctl.progress('models',k));ctl.done('models');
   ctl.start('build');await breathe();
-  M.steel??=M.metal;M.wood2??=M.wood;M.copper=patch(new THREE.MeshStandardMaterial({color:0x8a4f2c,roughness:.45,metalness:.8}),{wetK:0});
+  M.steel??=M.metal;M.copper=patch(new THREE.MeshStandardMaterial({color:0x8a4f2c,roughness:.45,metalness:.8}),{wetK:0});
   const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
   const house=this.house=buildInstitute(M,scene);
   for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
@@ -60,7 +60,7 @@ export class ZoneWorld{
   this.gateParts=buildGate(M,scene);
   // the four screens are painted by the page (os.ts); here they are only surfaces
   this.screens={};const tex={};for(const [id,w,h] of[['main',1120*Q.desk,700*Q.desk],['log',...SIDE.log],['state',...SIDE.state],['term',...SIDE.term]]){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=id=='main';t.minFilter=id=='main'?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.anisotropy=8;t.premultiplyAlpha=false;tex[id]=t;this.screens[id]={canvas:c,tex:t}}
-  const con=this.con=buildConsole(M,scene,P,kit.models,tex);for(const m of con.screens)this.screens[m.id].mat=m.mat;
+  const con=this.con=buildConsole(M,scene,P,kit.loop,tex);for(const m of con.screens)this.screens[m.id].mat=m.mat;
   const inn=this.inn=furnish(scene,M,kit,P,house,A);this.items=buildItems(scene,M,this,kit);this.buildStreet(scene,A);
   this.menu=new TitleMenu(scene,V(DESK.x-.70,DESK.top,DESK.z+.33),V(SCREEN.x,SCREEN.y,SCREEN.z));ctl.progress('build',.6);await breathe();
   // [x,z,rx,rz,isRect]: nothing grows here

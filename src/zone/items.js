@@ -19,7 +19,7 @@ export function buildItems(scene,M,w,kit){
   const at=(px,py,pz)=>V(px,py,pz).applyAxisAngle(V(0,1,0),ry).add(V(x,y,z));return{g,part,label,at}};
  const blue=dusty(0x3f6470,.55,.7,.35),cream=dusty(0x9c9478,.6,.8,.35),dark=dusty(0x23261f,.5,2,.3);
  const booth=stand(19.4,-1.3,.25);
- {const {part,label}=booth;part(1.6,.06,1.3,0,.0,0,dark);part(1.6,2.1,.05,0,1.05,-.62,blue);for(const k of[-1,1])part(.05,2.1,1.28,k*.78,1.05,0,blue);part(1.52,.98,.05,0,.50,.60,cream);part(1.56,.045,.42,0,1.01,.52,M.wood2);part(1.8,.07,1.62,0,2.14,.06,dark);part(1.56,.36,.05,0,1.92,.62,blue);label(1.2,.26,0,1.92,.652,'КАССА','#c9c0a0','#6b2018')}
+ {const {part,label}=booth;part(1.6,.06,1.3,0,.0,0,dark);part(1.6,2.1,.05,0,1.05,-.62,blue);for(const k of[-1,1])part(.05,2.1,1.28,k*.78,1.05,0,blue);part(1.52,.98,.05,0,.50,.60,cream);{const t=kit.loop.tops.getObjectByName('booth').clone(),q=booth.at(0,1.01,.52);t.position.set(0,1.01,.52);booth.g.add(t);solid(q,[.78,.0225,.21],.25,'wood')}part(1.8,.07,1.62,0,2.14,.06,dark);part(1.56,.36,.05,0,1.92,.62,blue);label(1.2,.26,0,1.92,.652,'КАССА','#c9c0a0','#6b2018')}
  const pult=stand(-3.9,-27.2,.12);
  {const {part,label}=pult;part(.62,.05,.46,0,.02,0,dark);part(.50,.92,.34,0,.48,0,cream);part(.60,.05,.46,0,.985,0,blue,{rx:.38});label(.34,.10,0,.74,.172,'ПУСК КОЛЕСА','#6b2018','#d8cfae');
   for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.018,.020,.024,14),dusty([0x7a1410,0x274a2c,0x1c1c1a][i%3],.4,6,.1));b.position.set(-.18+i%3*.18,1.03-(i/3|0)*.055,-.06+(i/3|0)*.14);b.rotation.x=.38;pult.g.add(b)}

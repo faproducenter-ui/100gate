@@ -55,9 +55,9 @@ function keyboard(M,shell){const g=new THREE.Group;const base=mesh(new RoundedBo
 function mouse(M,shell){const g=new THREE.SphereGeometry(1,24,16),p=g.attributes.position;for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);y=Math.max(y,-.15);const s=.031*(1-.12*z*z);p.setXYZ(i,x*s,(y+.15)*.030*(1-.25*Math.max(0,-z)),z*.054)}g.computeVertexNormals();const o=new THREE.Group;o.add(mesh(g,shell));const b=mesh(new RoundedBoxGeometry(.0015,.004,.040,1,.0006),M.black,{cast:false});b.position.set(0,.0265,-.030);b.rotation.x=.38;o.add(b);return o}
 const cable=(pts,r,m)=>mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>V(...p))),40,r,7),m);
 
-export function buildConsole(M,scene,P,models,tex){
+export function buildConsole(M,scene,P,loop,tex){
  const out={screens:[],lamps:[],glow:[]};const root=new THREE.Group;scene.add(root);
- M.black=dusty(0x14150f+0x000204,.55,3,.25);M.key=dusty(0x202225,.62,5,.10);M.frame=dusty(0x101214,.42,5,.10);M.silver=dusty(0x9aa1a6,.38,4,.12);M.navy=dusty(0x18243f,.42,4,.12);M.top=dusty(0x3b4042,.55,.8,.10);M.beige=dusty(0x9f9a84,.5,1.3,.35);M.desk=dusty(0x5d665c,.55,.9,.3);M.wood2=dusty(0x4b3626,.42,.8,.13);M.chrome=dusty(0x8b8d8a,.32,2,.2);M.leather=dusty(0x1f1d1a,.5,2,.12);
+ M.black=dusty(0x14150f+0x000204,.55,3,.25);M.key=dusty(0x202225,.62,5,.10);M.frame=dusty(0x101214,.42,5,.10);M.silver=dusty(0x9aa1a6,.38,4,.12);M.navy=dusty(0x18243f,.42,4,.12);M.top=dusty(0x3b4042,.55,.8,.10);M.beige=dusty(0x9f9a84,.5,1.3,.35);M.desk=dusty(0x5d665c,.55,.9,.3);M.chrome=dusty(0x8b8d8a,.32,2,.2);M.leather=dusty(0x1f1d1a,.5,2,.12);
  const add=(g,m,x,y,z,ry=0,rx=0)=>{const o=g.isObject3D?g:mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,0,'YXZ');root.add(o);return o};
  const solid=(x,y,z,hx,hy,hz,ry=0,s)=>boxes.push({p:[x,y,z],h:[hx,hy,hz],q:new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry),s});
  const {x:cx,z:cz,top}=DESK,fy=FLOOR;
@@ -92,7 +92,7 @@ export function buildConsole(M,scene,P,models,tex){
   for(const s of[-1,1]){a(new RoundedBoxGeometry(.05,.028,.27,3,.012),M.black,s*.27,.68,.02);a(new THREE.BoxGeometry(.03,.22,.03),M.black,s*.27,.57,.10)}
   g.position.set(cx+.92,fy+.01,cz+1.12);g.rotation.y=-.7;scene.add(g);P.add(g,11,{ld:2.2,ad:3,fr:.5});out.chair=g}
  // --- side desks without monitors, standing at an angle
- for(const s of[-1,1]){const x=cx+s*3.35,z=cz+.75,ry=-s*.52;const g=new THREE.Group;const a=(q,m,px,py,pz)=>{const o=mesh(q,m);o.position.set(px,py,pz);g.add(o)};a(box(2.1,.045,.8,.012),M.wood2,0,.74,0);a(box(2.06,.70,.05),M.desk,0,.36,-.33);for(const k of[-1,1])a(box(.05,.70,.70),M.desk,k*1.0,.36,0);a(box(2.0,.36,.26),M.desk,0,.9435,-.26);g.position.set(x,fy,z);g.rotation.y=ry;root.add(g);solid(x,fy+.38,z,1.05,.385,.4,ry);
+ for(const s of[-1,1]){const x=cx+s*3.35,z=cz+.75,ry=-s*.52;const g=new THREE.Group;const a=(q,m,px,py,pz)=>{const o=mesh(q,m);o.position.set(px,py,pz);g.add(o)};{const t=loop.tops.getObjectByName('side').clone();t.position.set(0,.74,0);g.add(t)}a(box(2.06,.7075,.05),M.desk,0,.36375,-.33);for(const k of[-1,1])a(box(.05,.7075,.70),M.desk,k*1.0,.36375,0);a(box(2.0,.36,.26),M.desk,0,.9435,-.26);g.position.set(x,fy,z);g.rotation.y=ry;root.add(g);solid(x,fy+.38125,z,1.05,.38125,.4,ry);
   {const q=V(0,.9435,-.26).applyAxisAngle(V(0,1,0),ry);solid(x+q.x,fy+.9435,z+q.z,1.0,.18,.13,ry)}
   const p=canvasTex(1024,192,(c,w,h)=>{const r=rng(20+s);c.fillStyle='#6d7268';c.fillRect(0,0,w,h);for(let i=0;i<10;i++){c.fillStyle='#191a18';c.fillRect(16+i*101,14,84,84);c.fillStyle='#cfc9b0';c.beginPath();c.arc(58+i*101,56,36,0,7);c.fill();c.strokeStyle='#8a1712';c.lineWidth=3;c.beginPath();c.moveTo(58+i*101,62);const q=-2.4+r()*1.6;c.lineTo(58+i*101+Math.cos(q)*30,62+Math.sin(q)*30);c.stroke()}for(let i=0;i<20;i++){c.fillStyle=['#26261f','#7a1812','#b7ae8c'][r()*3|0];c.beginPath();c.arc(38+i*50,140,11,0,7);c.fill()}});
   const f=mesh(new THREE.PlaneGeometry(1.96,.33),patch(std({map:p,roughness:.5}),{wetK:0}),{cast:false});f.position.set(0,.9435,-.128);g.add(f)}

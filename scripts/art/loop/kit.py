@@ -87,6 +87,14 @@ def metal(name,hexc,rough=.38,dirt=.8,tarnish=0x2a2118,seed=0,scale=1.,brushed=(
     k=N(name);c=lin(hexc);a=k.noise(26/scale,6,.65,brushed,seed);b=k.noise(170/scale,4,.6,seed=seed+1);cav=k.cavity(.006*scale);e=k.edge(.002*scale)
     d=k.math('ADD',k.math('MULTIPLY',k.step(cav,.05,.6),dirt),k.math('MULTIPLY',k.step(a,.48,.74),.6*dirt),clamp=True);d=k.math('SUBTRACT',d,k.math('MULTIPLY',e,.5),clamp=True)
     col=k.mix(d,k.mix(k.step(b,.3,.7),tuple(x*.86 for x in c),c),lin(tarnish));return k.done(col,k.math('ADD',k.math('ADD',rough-.08,k.math('MULTIPLY',a,.18)),k.math('MULTIPLY',d,.42),clamp=True),k.math('SUBTRACT',1,k.math('MULTIPLY',d,.55)),b,.0001*scale)
+def copper(name,seed=0,scale=1.):
+    """contacts that have lain about for years: brown with tarnish, green in the corners, scratched bright where they rubbed"""
+    k=N(name);a=k.noise(34/scale,6,.65,seed=seed);b=k.noise(150/scale,4,.6,seed=seed+1);t=k.noise(420/scale,3,.6,seed=seed+2);cav=k.cavity(.006*scale);e=k.edge(.0016*scale)
+    col=k.mix(k.step(a,.34,.66),lin(0x241812),lin(0x523426));col=k.mix(k.math('MULTIPLY',k.step(b,.50,.70),.55),col,lin(0x1b120d))
+    g=k.step(k.math('ADD',k.math('MULTIPLY',cav,.55),k.math('ADD',k.math('MULTIPLY',a,.34),k.math('MULTIPLY',b,.30))),.405,.52);col=k.mix(k.math('MULTIPLY',g,.70),col,k.mix(k.step(t,.35,.65),lin(0x3c5f52),lin(0x7d9b86)))
+    s=k.math('MAXIMUM',k.step(k.noise(190/scale,2,.5,(.05,1,1),seed+4),.655,.70),k.step(k.noise(240/scale,2,.5,(1,.06,.7),seed+5),.685,.72));s=k.math('MAXIMUM',k.math('MULTIPLY',s,.8),k.math('MULTIPLY',k.step(k.math('ADD',k.math('MULTIPLY',e,.5),k.math('MULTIPLY',b,.6)),.52,.66),.75));s=k.math('MULTIPLY',s,k.math('SUBTRACT',1,k.math('MULTIPLY',g,.7)))
+    col=k.mix(s,col,lin(0x9c6a4c));r=k.math('ADD',.40,k.math('ADD',k.math('MULTIPLY',b,.25),k.math('SUBTRACT',k.math('MULTIPLY',g,.30),k.math('MULTIPLY',s,.16))),clamp=True)
+    return k.done(col,r,k.math('SUBTRACT',.92,k.math('MULTIPLY',g,.85),clamp=True),k.math('SUBTRACT',k.math('ADD',k.math('MULTIPLY',t,.3),k.math('MULTIPLY',g,.5)),k.math('MULTIPLY',s,.5)),.00010*scale)
 def plastic(name,hexc,rough=.42,seed=0,scale=1.,dust=0x6a6252,wear=.5):
     k=N(name);c=lin(hexc);a=k.noise(30/scale,6,.6,seed=seed);b=k.noise(260/scale,3,.6,seed=seed+1);e=k.edge(.0014*scale);cav=k.cavity(.006*scale)
     col=k.mix(k.math('MULTIPLY',k.step(a,.42,.74),.18),c,lin(dust));col=k.mix(k.math('MULTIPLY',e,wear*.5),col,tuple(min(1,x*1.7+.03) for x in c));col=k.mix(k.math('MULTIPLY',k.step(cav,.08,.6),.7),col,lin(0x0d0b08))
@@ -165,6 +173,11 @@ def solid(node,make,mat,at=(0,0,0),rot=(0,0,0),r=.003,hi=(),seg=3,dent=0,lo_r=No
         d=h.modifiers.new('d','DISPLACE');d.texture=t;d.strength=dent;d.mid_level=.5;d.texture_coords='LOCAL'
     return Part(node,lo,[h,*hi])
 def extra(bm,mat,at=(0,0,0),rot=(0,0,0),smooth=True):return place(mesh('x',bm,mat,smooth),at,rot)
+def cut(b,cutters):
+    """bmesh b with holes of the shape of the other meshes"""
+    m=bpy.data.materials.new('t');o=mesh('b',b,m);c=mesh('c',join(cutters),m);d=o.modifiers.new('b','BOOLEAN');d.object=c;d.operation='DIFFERENCE';d.solver='EXACT';d.use_self=True;bpy.context.view_layer.update()
+    me=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()));r=bmesh.new();r.from_mesh(me);bpy.data.objects.remove(o);bpy.data.objects.remove(c);bpy.data.materials.remove(m);return r
+def moved(b,at=(0,0,0),rot=(0,0,0)):bmesh.ops.transform(b,matrix=Matrix.Translation(at)@Matrix.Rotation(rot[2],4,'Z')@Matrix.Rotation(rot[1],4,'Y')@Matrix.Rotation(rot[0],4,'X'),verts=b.verts);return b
 def screw(mat,at,r=.006,rot=(math.pi/2,0,0),slot=0.):
     """a domed slotted screw head with a washer, looking at -Y"""
     b=lathe_bm([(0,r*.55),(r*.55,r*.48),(r*.92,r*.18),(r,0),(r*1.45,0),(r*1.5,-r*.18),(r*1.5,-r*.5)],20);h=mesh('screw',b,mat);c=mesh('cut',box_bm(r*2.4,r*.26,r*.5),mat);c.data.transform(Matrix.Translation((0,0,r*.55)))
@@ -178,7 +191,7 @@ def active(o,also=()):
     o.select_set(True);bpy.context.view_layer.objects.active=o
 def img(name,size,data):
     i=bpy.data.images.new(name,size,size,alpha=False);i.colorspace_settings.name='Non-Color' if data else 'sRGB';i.generated_color=(.5,.5,1,1) if name.endswith('_n') else (0,0,0,1);return i
-def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None):
+def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None,shadows=()):
     """bakes the parts into one atlas and writes public/assets/loop/props/<name>.glb with a node per part name"""
     # BAKE_SIZE, BAKE_OUT: a small quick trial that touches nothing of the game
     size=int(os.environ.get('BAKE_SIZE',size));trial=os.environ.get('BAKE_OUT')
@@ -268,10 +281,26 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
         for c in list(h.users_collection):c.objects.unlink(h)
         col.objects.link(h)
     col.hide_render=True;bpy.context.view_layer.layer_collection.children[col.name].hide_viewport=True
+    final+=[contact(final,name,*q) for q in shadows]
     active(final[0],final);f=os.path.join(out,name+'.glb');bpy.ops.export_scene.gltf(filepath=f,use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_image_format='WEBP',export_image_quality=86,export_tangents=False)
     blend=os.path.join(trial or os.path.join(ROOT,'art/loop'),name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
     tris=sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in final);print(f'BUILT {name}: {tris} triangles, {len(final)} nodes, {os.path.getsize(f)//1024} KB');return final
 
+def contact(final,name,node,of,center,size,wall,reach,px=160):
+    """the soft shade that the nodes `of` leave on what they touch: a thin sheet lying under them (wall: standing behind them, looking at -Y), black, alpha = the shade"""
+    import numpy as np
+    s=bpy.context.scene;w,d=size;b=bmesh.new();v=[b.verts.new(p) for p in((-w/2,-d/2,0),(w/2,-d/2,0),(w/2,d/2,0),(-w/2,d/2,0))];f=b.faces.new(v);u=b.loops.layers.uv.new('UVMap')
+    for l,c in zip(f.loops,((0,0),(1,0),(1,1),(0,1))):l[u].uv=c
+    m=bpy.data.materials.new('shadow_'+node);m.use_nodes=True;nt=m.node_tree;t=nt.nodes.new('ShaderNodeTexImage');i=bpy.data.images.new(f'{name}_{node}',px,px,alpha=True);t.image=i;nt.nodes.active=t
+    o=mesh(node,b,m);place(o,center,(PI2 if wall else 0,0,0));hid=[x for x in final if x.name not in of]
+    for x in hid:x.hide_render=True
+    bpy.context.view_layer.update();s.world.light_settings.distance=reach;s.cycles.samples=160;s.render.bake.use_clear=True;s.render.bake.margin=0;active(o);bpy.ops.object.bake(type='AO');s.render.bake.use_clear=False
+    for x in hid:x.hide_render=False
+    a=np.empty(px*px*4,np.float32);i.pixels.foreach_get(a);a=a.reshape(px,px,4);k=1-a[:,:,0]
+    for _ in range(2):k=(k+np.roll(k,1,0)+np.roll(k,-1,0)+np.roll(k,1,1)+np.roll(k,-1,1))/5
+    g=np.minimum(np.arange(px),np.arange(px)[::-1])/px;g=np.clip(np.minimum(g[:,None],g[None,:])/.14,0,1);a[:,:,:3]=0;a[:,:,3]=np.clip(k*g*g*(3-2*g),0,1);i.pixels.foreach_set(a.ravel());i.update();i.pack()
+    P=nt.nodes['Principled BSDF'];nt.links.new(t.outputs[0],P.inputs['Base Color']);nt.links.new(t.outputs[1],P.inputs['Alpha']);print(f'shade {node}: {a[:,:,3].max():.2f}');return o
+PI2=math.pi/2
 def picture(final,file,size=(900,700),view=(1,-2.4,.9),lens=60,zoom=1.):
     """one honest look at the light version under a soft sky and a lamp"""
     s=bpy.context.scene;bg=s.world.node_tree.nodes.get('Background') or s.world.node_tree.nodes.new('ShaderNodeBackground');out=s.world.node_tree.nodes.get('World Output') or s.world.node_tree.nodes.new('ShaderNodeOutputWorld')
