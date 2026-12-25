@@ -46,9 +46,19 @@ export function buildItems(scene,M,w,kit){
   const g=new THREE.Group;for(const n of['key','shadow']){const o=node('key',n);o.position.set(0,.008,-.042);g.add(o)}put('switchKey',g,pult.at(.17,.632,.212),.12)}
  /** Lays every small thing on the drawn surface under it: flat where it is flat, leaning where it leans. Called while the furniture is still apart. */
  out.rest=()=>{scene.updateMatrixWorld(true);const all=[],own=new Set;for(const o of out.movable)o.traverse(q=>own.add(q));scene.traverse(o=>{if(o.isMesh&&!own.has(o)&&!o.material.transparent&&!o.isSkinnedMesh&&!o.geometry.isInstancedBufferGeometry)all.push(o)});
-  const ray=new THREE.Raycaster,down=V(0,-1,0),bb=new THREE.Box3;ray.far=3;
-  for(const t of lying){const {g,ry}=t,c=g.position,near=all.filter(o=>{if(o.isInstancedMesh)return true;bb.copy(o.geometry.boundingBox??(o.geometry.computeBoundingBox(),o.geometry.boundingBox)).applyMatrix4(o.matrixWorld).expandByScalar(.02);return bb.min.x<c.x+.2&&bb.max.x>c.x-.2&&bb.min.z<c.z+.2&&bb.max.z>c.z-.2&&bb.min.y<c.y}),pts=[];
-   for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++){const p=V(t.x*i/3*.995,.03,t.z*k/3*.995).applyAxisAngle(V(0,1,0),ry).add(c);ray.set(p,down);const h=ray.intersectObjects(near,false)[0];if(h)pts.push(h.point.clone().sub(c))}
+  const ray=new THREE.Raycaster,down=V(0,-1,0),bb=new THREE.Box3,ball=new THREE.Sphere,im=new THREE.Matrix4;ray.far=3;
+  /** the few triangles under a thing, out of the whole scene: forty-nine rays through everything took six seconds */
+  const under=(near,c,R)=>{const out=[],P=new Float64Array(9);
+   for(const o of near){const G=o.geometry,a=G.attributes.position,ix=G.index,n=ix?ix.count:a.count,side=o.material.side??0;if(!G.boundingSphere)G.computeBoundingSphere();
+    for(let k=0,m=o.isInstancedMesh?o.count:1;k<m;k++){let M=o.matrixWorld;if(o.isInstancedMesh){o.getMatrixAt(k,im);M=im.premultiply(o.matrixWorld)}
+     ball.copy(G.boundingSphere).applyMatrix4(M);if(Math.hypot(ball.center.x-c.x,ball.center.z-c.z)>ball.radius+R||ball.center.y-ball.radius>c.y+.03)continue;
+     const e=M.elements,flip=M.determinant()<0?-1:1;
+     for(let i=0;i<n;i+=3){for(let j=0;j<3;j++){const v=ix?ix.getX(i+j):i+j,x=a.getX(v),y=a.getY(v),z=a.getZ(v);P[j*3]=e[0]*x+e[4]*y+e[8]*z+e[12];P[j*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];P[j*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}
+      if(Math.min(P[0],P[3],P[6])>c.x+R||Math.max(P[0],P[3],P[6])<c.x-R||Math.min(P[2],P[5],P[8])>c.z+R||Math.max(P[2],P[5],P[8])<c.z-R||Math.min(P[1],P[4],P[7])>c.y+.03||Math.max(P[1],P[4],P[7])<c.y-3)continue;
+      const up=((P[5]-P[2])*(P[6]-P[0])-(P[3]-P[0])*(P[8]-P[2]))*flip;if(side===THREE.FrontSide&&up<=0||side===THREE.BackSide&&up>=0)continue;out.push(...P)}}}
+   return new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(out,3)),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}))};
+  for(const t of lying){const {g,ry}=t,c=g.position,near=all.filter(o=>{if(o.isInstancedMesh)return true;bb.copy(o.geometry.boundingBox??(o.geometry.computeBoundingBox(),o.geometry.boundingBox)).applyMatrix4(o.matrixWorld).expandByScalar(.02);return bb.min.x<c.x+.2&&bb.max.x>c.x-.2&&bb.min.z<c.z+.2&&bb.max.z>c.z-.2&&bb.min.y<c.y}),pts=[],few=under(near,c,Math.hypot(t.x,t.z)+.01);
+   for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++){const p=V(t.x*i/3*.995,.03,t.z*k/3*.995).applyAxisAngle(V(0,1,0),ry).add(c);ray.set(p,down);const h=ray.intersectObject(few,false)[0];if(h)pts.push(h.point.clone().sub(c))}
    if(!pts.length)continue;const top=Math.max(...pts.map(p=>p.y)),l=pts.filter(p=>p.y>top-.02);
    // where it is uneven, a hard thing stands on three points: of all planes over the surface the one that is lowest under its middle
    let a=0,b=0,best=top;if(l.some(p=>p.y<top-.0004)){const n=l.length;for(let i=0;i<n;i++)for(let k=i+1;k<n;k++)for(let q=k+1;q<n;q++){const A=l[i],B=l[k],C=l[q],x1=B.x-A.x,z1=B.z-A.z,y1=B.y-A.y,x2=C.x-A.x,z2=C.z-A.z,y2=C.y-A.y,D=x1*z2-x2*z1;if(Math.abs(D)<1e-7)continue;const u=(y1*z2-y2*z1)/D,v=(x1*y2-x2*y1)/D,h=A.y-u*A.x-v*A.z;if(h>=best-1e-7||Math.hypot(u,v)>.4||l.some(p=>p.y>u*p.x+v*p.z+h+1e-5))continue;best=h;a=u;b=v}}

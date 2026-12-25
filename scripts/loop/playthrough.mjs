@@ -7,7 +7,9 @@ const b=await launch('strong'),{page,errors}=await open(b,{query,width:960,heigh
 await page.getByTestId('iso-start').click();await page.waitForFunction(()=>window.zone.state.mode==='film',null,{timeout:20000});await page.waitForTimeout(1200);await page.keyboard.press('Space');
 await page.waitForFunction(()=>window.zone.state.mode==='play'&&window.zone.state.locked,null,{timeout:20000}).catch(async()=>{await page.mouse.click(480,270);await page.waitForFunction(()=>window.zone.state.locked,null,{timeout:5000})});
 await page.evaluate(()=>{
-  const z=window.zone,w=z.w,pl=w.pl,P=w.P,R=P.R,real=w.render.bind(w),C=.25;window.requestAnimationFrame=()=>0;w.render=()=>{w.cam.updateMatrixWorld()};
+  const z=window.zone,w=z.w,pl=w.pl,P=w.P,R=P.R,real=w.render.bind(w),C=.25;window.requestAnimationFrame=()=>0;
+  // nothing is drawn, but the game still learns from the picture's side whether he is in the house and near its screens
+  const blind=()=>{w.cam.updateMatrixWorld();w.inside=w.indoors(w.cam.position);const l=w._l;w.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0};w.render=blind;
   const Q={x:0,y:0,z:0,w:1},cap=new R.Capsule(.52,.29),skip=c=>c!==pl.c&&!(P.doors.has(c.handle)&&P.doors.get(c.handle).m.a<.9);
   const under=(x,y,q)=>{const h=P.w.castRay(new R.Ray({x,y:y+.42,z:q},{x:0,y:-1,z:0}),1.1,true,undefined,undefined,undefined,undefined,skip);return h?y+.42-h.timeOfImpact:null};
   // the sole is wider than a crack: where the middle finds nothing near, the edges are asked
@@ -18,7 +20,7 @@ await page.evaluate(()=>{
   const face=(X,Y,Z,f=.35)=>{const e=w.cam.position,d=wrap(pl.yaw-Math.atan2(e.x-X,e.z-Z)),p=pl.pitch-Math.atan2(Y-e.y,Math.hypot(X-e.x,Z-e.z));mouse(d*f/K,p*f/K);return Math.hypot(d,p)};
   const T=window.T={
     steps:0,run:n=>{for(let i=0;i<n;i++){z.step(1/60);T.steps++}},
-    shot:()=>{w.render=real;for(let i=0;i<24;i++)z.step(1/60);const s=w.canvas.toDataURL('image/jpeg',.88);w.render=()=>{w.cam.updateMatrixWorld()};return s},
+    shot:()=>{w.render=real;for(let i=0;i<24;i++)z.step(1/60);const s=w.canvas.toDataURL('image/jpeg',.88);w.render=blind;return s},
     /** a way over the floor to where `ok(x,y,z)` holds; the cells already tried are not taken again */
     way:(goal,ok,bad)=>{const at=(x,q)=>x+','+q,sx=Math.round(pl.pos.x/C),sz=Math.round(pl.pos.z/C),y=pl.feet,open=[],seen=new Map,push=n=>{let i=open.length;open.push(n);while(i){const p=i-1>>1;if(open[p].f<=n.f)break;open[i]=open[p];i=p}open[i]=n},pop=()=>{const r=open[0],l=open.pop();if(open.length){let i=0;for(;;){let c=2*i+1;if(c>=open.length)break;if(c+1<open.length&&open[c+1].f<open[c].f)c++;if(open[c].f>=l.f)break;open[i]=open[c];i=c}open[i]=l}return r};
       const h=(x,yy,q)=>Math.max(0,Math.hypot(x*C-goal.x,q*C-goal.z)-1)+Math.abs(yy-goal.y>1.9?yy-goal.y:goal.y-yy>2.6?goal.y-yy:0)*2;push({x:sx,z:sz,y,g:0,f:h(sx,y,sz),p:null});let n=0;
