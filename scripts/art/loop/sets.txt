@@ -1,6 +1,6 @@
 # file  prop : one line, one machine. A finished prop is put behind a #, take it away to bake it again
 #electrics linebox
-handheld fuse
+#handheld fuse
 #handheld key
 #handheld battery
 #handheld tape
