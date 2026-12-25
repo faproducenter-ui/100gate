@@ -1,0 +1,75 @@
+/* The menu of the pause. Four colours and no others: bone, dull, rust, almost black. Sizes are for 1920 x 1080 (--u = 1 px there). */
+@font-face{font-family:"Gate Type";src:url(/assets/loop/menu/ptmono.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Gate Hand";src:url(/assets/loop/menu/marck.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Gate Pen";src:url(/assets/loop/menu/neucha.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Gate Stencil";src:url(/assets/loop/menu/stencil.woff2) format("woff2");font-display:block}
+.pm{--bone:#d8d0b8;--dull:#8d8673;--rust:#7a2117;--ink:#0b0f0c;--u:max(calc(100vh/1080),.62px);--row:calc(56*var(--u));--face:"Gate Type",monospace;
+ position:absolute;inset:0;overflow:hidden;background:var(--ink);color:var(--bone);font:400 calc(22*var(--u)*var(--ts,1))/1.3 var(--face);-webkit-user-select:none;user-select:none;pointer-events:auto}
+.pm *{box-sizing:border-box}.pm button,.pm input{font:inherit;color:inherit;margin:0;padding:0;border:0;border-radius:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}.pm p,.pm h3{margin:0}
+.pm-still{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pm-logo{position:absolute;left:7%;top:9%;height:calc(150*var(--u));margin-left:calc(-9*var(--u));pointer-events:none}
+.pm-list{position:absolute;left:7%;top:50%;transform:translateY(-46%);display:flex;flex-direction:column;align-items:flex-start}
+.pm-list button{position:relative;height:var(--row);min-height:48px;display:flex;align-items:center;font-size:calc(30*var(--u)*var(--ts,1));letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;color:var(--bone);opacity:.74;outline:none;transition:opacity .12s}
+.pm-list button span{position:relative;-webkit-mask:url(/assets/loop/menu/wear.webp) 0 0/calc(300*var(--u));mask:url(/assets/loop/menu/wear.webp) 0 0/calc(300*var(--u));padding:.2em .1em .2em 0;transition:transform .12s ease-out}
+.pm-list button:nth-child(2) span{-webkit-mask-position:40% 70%;mask-position:40% 70%}.pm-list button:nth-child(3) span{-webkit-mask-position:80% 20%;mask-position:80% 20%}.pm-list button:nth-child(4) span{-webkit-mask-position:15% 45%;mask-position:15% 45%}
+.pm-list button::before{content:"";position:absolute;left:calc(-26*var(--u));right:calc(-74*var(--u));top:6%;bottom:6%;background:var(--s) 0 50%/100% 100% no-repeat;clip-path:inset(0 100% 0 0)}
+.pm-list button[data-on=true]{opacity:1}.pm-list button[data-on=true]::before{clip-path:inset(0 0 0 0);transition:clip-path .12s linear}.pm-list button[data-on=true] span{transform:translateX(6px)}
+.pm-goal{position:absolute;left:7%;bottom:8%;max-width:46%;font:400 calc(34*var(--u)*var(--ts,1))/1.2 "Gate Hand",cursive;color:var(--bone);opacity:.86}
+.pm-osd{position:absolute;right:7%;top:9%;font-size:calc(34*var(--u));letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;text-shadow:calc(2*var(--u)) calc(2*var(--u)) 0 var(--ink)}.pm-osd b{width:.24em;height:.8em;background:currentColor;margin-right:.2em;box-shadow:calc(2*var(--u)) calc(2*var(--u)) 0 var(--ink)}.pm-osd b+b{margin-right:.55em}
+
+/* what opens on the right */
+.pm-panel{position:absolute;right:7%;top:50%;transform:translateY(-50%);width:min(calc(800*var(--u)),56%);max-height:88%;display:flex;flex-direction:column;border:1px solid var(--dull);background:rgba(11,15,12,.55);animation:pm-in .12s linear both}
+@keyframes pm-in{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+.pm-scroll{overflow:auto;min-height:0;padding:calc(20*var(--u)) calc(34*var(--u)) calc(10*var(--u));scrollbar-width:thin;scrollbar-color:var(--dull) transparent}
+.pm-panel h3{margin:calc(14*var(--u)) 0 calc(4*var(--u));font:inherit;font-size:.86em;letter-spacing:.08em;text-transform:uppercase;color:var(--dull)}.pm-panel h3:first-child{margin-top:0}
+.pm-row{position:relative;width:100%;min-height:calc(41*var(--u));display:flex;align-items:center;gap:calc(18*var(--u));text-align:left}
+.pm-row>span:first-child{flex:1;min-width:0}
+.pm-row:hover::before,.pm-row:focus::before,.pm-row:focus-within::before{content:"";position:absolute;left:calc(-18*var(--u));top:26%;bottom:26%;width:calc(5*var(--u));background:var(--rust)}.pm-row:focus,.pm-row :focus{outline:none}
+.pm-pick{display:flex;align-items:center;width:calc(300*var(--u)*var(--ts,1));justify-content:space-between}.pm-pick b{font-weight:400}.pm-pick button{width:1.8em;height:1.6em;color:var(--dull);font-size:1.15em}.pm-pick button:first-child{margin-left:-.6em;text-align:left;padding-left:.6em}.pm-pick button:last-child{margin-right:-.6em;text-align:right;padding-right:.6em}.pm-pick button:hover{color:var(--bone)}
+.pm input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:calc(22*var(--u));height:calc(22*var(--u));border:1px solid var(--dull);margin-right:calc(278*var(--u)*var(--ts,1))}
+.pm input[type=checkbox]:checked::after{content:"";position:absolute;left:-12%;top:-52%;width:155%;height:155%;background:url(/assets/loop/menu/tick.webp) 50%/contain no-repeat}
+.pm input[type=range]{appearance:none;-webkit-appearance:none;width:calc(238*var(--u)*var(--ts,1));height:calc(30*var(--u));background:linear-gradient(var(--dull),var(--dull)) 0 50%/100% 1px no-repeat,repeating-linear-gradient(90deg,var(--dull) 0 1px,transparent 1px calc((100% - 1px)/10)) 0 50%/100% calc(9*var(--u)) no-repeat}
+.pm input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(5*var(--u));height:calc(26*var(--u));border-radius:0;background:var(--bone);border:0}.pm input[type=range]::-moz-range-thumb{width:calc(5*var(--u));height:calc(26*var(--u));border-radius:0;background:var(--bone);border:0}
+.pm-row output{width:calc(44*var(--u)*var(--ts,1));text-align:right;color:var(--dull)}
+/* a figure in a dark doorway, for setting the brightness: it has to be only just seen */
+.pm-shade{position:relative;width:calc(58*var(--u));height:calc(34*var(--u));background:#000;filter:brightness(var(--b));overflow:hidden;flex:none}.pm-shade::before{content:"";position:absolute;inset:0;background:#141a16}.pm-shade::after{content:"";position:absolute;left:36%;bottom:-6%;width:28%;height:92%;background:#0b0f0c;clip-path:polygon(38% 0,62% 0,68% 14%,60% 24%,96% 36%,100% 100%,0 100%,4% 36%,40% 24%,32% 14%)}
+.pm-quiet{color:var(--dull)!important;margin-top:calc(8*var(--u))!important}.pm-quiet:hover,.pm-quiet:focus{color:var(--bone)!important}
+.pm-panel footer{display:flex;justify-content:space-between;padding:calc(16*var(--u)) calc(34*var(--u)) calc(20*var(--u));border-top:1px solid rgba(141,134,115,.45)}.pm-panel footer button{letter-spacing:.08em;text-transform:uppercase;outline:none;opacity:.8}.pm-panel footer button:hover,.pm-panel footer button:focus{opacity:1;background:linear-gradient(var(--rust),var(--rust)) 0 100%/100% calc(4*var(--u)) no-repeat}
+
+/* 2. the lettering of the gate: everything painted through tin */
+.pm[data-look=stencil]{--row:calc(74*var(--u))}
+[data-look=stencil] .pm-logo{height:calc(300*var(--u));top:6%;left:7%}
+[data-look=stencil] .pm-list{top:auto;bottom:15%;transform:none}
+[data-look=stencil] .pm-list button{font-family:"Gate Stencil",sans-serif;font-size:calc(50*var(--u)*var(--ts,1));letter-spacing:.05em;line-height:1}
+[data-look=stencil] .pm-list button span{-webkit-mask-size:calc(430*var(--u));mask-size:calc(430*var(--u))}
+[data-look=stencil] .pm-goal{bottom:6%;font:400 calc(23*var(--u)*var(--ts,1))/1.3 "Gate Type",monospace}
+[data-look=stencil] .pm-panel h3{font:400 calc(28*var(--u)*var(--ts,1))/1 "Gate Stencil",sans-serif;color:var(--bone);opacity:.8;margin-top:calc(20*var(--u));margin-bottom:calc(6*var(--u))}[data-look=stencil] .pm-panel h3:first-child{margin-top:calc(4*var(--u))}
+[data-look=stencil] .pm-panel footer button{font:400 calc(30*var(--u)*var(--ts,1))/1.2 "Gate Stencil",sans-serif}
+[data-look=stencil] .pm-row{min-height:calc(39*var(--u))}
+
+/* 3. the operator's own hand; what opens is a leaf of the pad */
+.pm[data-look=hand]{--row:calc(64*var(--u));--face:"Gate Pen",cursive;font-size:calc(27*var(--u)*var(--ts,1))}
+[data-look=hand] .pm-logo{height:calc(104*var(--u));opacity:.9}
+[data-look=hand] .pm-list{gap:0;transform:translateY(-46%) rotate(-1.2deg);transform-origin:0 50%}
+[data-look=hand] .pm-list button{font-size:calc(42*var(--u)*var(--ts,1));letter-spacing:.05em}
+[data-look=hand] .pm-list button span{-webkit-mask-size:calc(210*var(--u));mask-size:calc(210*var(--u))}
+[data-look=hand] .pm-list button::before{left:calc(-8*var(--u));right:calc(-30*var(--u));top:auto;bottom:0;height:calc(22*var(--u));background-image:url(/assets/loop/menu/under.webp)}
+[data-look=hand] .pm-goal{font-size:calc(38*var(--u)*var(--ts,1))}
+[data-look=hand] .pm-panel{width:calc(790*var(--u));max-width:58%;height:95%;max-height:none;border:0;background:url(/assets/loop/menu/paper.webp) 0 0/100% 100%;color:#0b0f0c;filter:brightness(.86);transform:translateY(-49%) rotate(.8deg);--bone:#0b0f0c;padding-top:calc(52*var(--u))}
+[data-look=hand] .pm-scroll{flex:1;padding:calc(8*var(--u)) calc(56*var(--u)) 0;scrollbar-color:rgba(11,15,12,.5) transparent}
+[data-look=hand] .pm-panel h3{font:400 calc(38*var(--u)*var(--ts,1))/1 "Gate Hand",cursive;color:var(--rust);text-transform:none;letter-spacing:0;margin-top:calc(14*var(--u))}
+[data-look=hand] .pm-row{min-height:calc(39*var(--u))}[data-look=hand] .pm-pick button,[data-look=hand] .pm-row output,[data-look=hand] .pm-quiet{color:rgba(11,15,12,.72)!important}
+[data-look=hand] .pm input[type=checkbox]{border-color:#0b0f0c}
+[data-look=hand] input[type=checkbox]{border-color:rgba(11,15,12,.75)!important;transform:rotate(-2deg)}[data-look=hand] input[type=checkbox]:checked::after{background:var(--rust);-webkit-mask:url(/assets/loop/menu/tick.webp) 50%/contain no-repeat;mask:url(/assets/loop/menu/tick.webp) 50%/contain no-repeat}
+[data-look=hand] .pm-panel input[type=range]{--dull:rgba(11,15,12,.62)}[data-look=hand] input[type=range]::-webkit-slider-thumb{background:var(--rust)}
+[data-look=hand] .pm-panel footer{border:0;padding:calc(8*var(--u)) calc(56*var(--u)) calc(34*var(--u))}[data-look=hand] .pm-panel footer button{text-transform:none;letter-spacing:0;font:400 calc(38*var(--u)*var(--ts,1))/1.1 "Gate Hand",cursive}
+
+/* a phone lying on its side: rows for a finger, a small logo above them, the goal gives way to what is open */
+@media (max-height:560px){
+ .pm .pm-logo{height:52px;top:16px;left:max(7%,env(safe-area-inset-left))}.pm[data-look=stencil] .pm-logo{height:74px;top:10px}.pm[data-look=hand] .pm-logo{height:44px}
+ .pm .pm-list{top:auto;bottom:44px;transform:none;--row:48px;left:max(7%,env(safe-area-inset-left))}.pm[data-look=hand] .pm-list{transform:rotate(-1.2deg)}
+ .pm .pm-list button{height:clamp(44px,calc((100vh - 130px)/5),48px);min-height:0;font-size:calc(20px*var(--ts,1))}.pm[data-look=stencil] .pm-list button{font-size:calc(29px*var(--ts,1))}.pm[data-look=hand] .pm-list button{font-size:calc(26px*var(--ts,1))}
+ .pm .pm-goal{bottom:12px;max-width:60%;font-size:calc(19px*var(--ts,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pm[data-look=stencil] .pm-goal{font-size:calc(14px*var(--ts,1))}.pm[data-open]:not([data-open=""]) .pm-goal{display:none}
+ .pm .pm-panel{width:58%;max-width:none;max-height:94%;right:max(4%,env(safe-area-inset-right))}.pm .pm-row{min-height:48px}.pm .pm-panel footer button{min-height:44px}.pm[data-look=hand] .pm-panel{height:96%;padding-top:24px}.pm .pm-scroll{touch-action:pan-y}
+ .pm .pm-row input[type=range]{height:44px;touch-action:pan-x}.pm .pm-pick button{min-width:44px;height:44px}.pm .pm-osd{top:16px;font-size:20px}
+}

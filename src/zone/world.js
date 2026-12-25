@@ -42,7 +42,7 @@ export function guessQuality(gl,coarse){const d=gl.getExtension('WEBGL_debug_ren
 
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),ease=k=>k*k*(3-2*k);
 export class ZoneWorld{
- constructor(canvas){this.canvas=canvas;const r=this.r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});r.setPixelRatio(1);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;
+ constructor(canvas){this.canvas=canvas;this.stop=1;const r=this.r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});r.setPixelRatio(1);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;
   this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;this.dir=V();this.tmp=V();this.on={}}
  /** Builds everything. ctl: the loading screen's controller. */
  async load(quality,ctl){
@@ -142,7 +142,8 @@ export class ZoneWorld{
  render(dt,view){const {r,scene,cam,pl}=this,first=this.first;this.first=false;this.t+=dt;const t=this.t;U.uTime.value=t;this.auto-=dt;if(this.auto<0){this.auto=80+Math.random()*80;const o=NEXT[this.wi];this.wi=o[Math.random()*o.length|0]}this.weather(first?0:dt);
   if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
   const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
-  this.electric(dt);this.fl.intensity=38*(view.torch??0);
+  this.electric(dt);if(view.torch){const h=this.look(2.4),d=h?h.h.timeOfImpact:2.4,g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
+  this.fl.intensity=38*(view.torch??0)*this.stop;
   this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
