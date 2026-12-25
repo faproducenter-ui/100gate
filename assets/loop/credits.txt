@@ -1,0 +1,2 @@
+Fonts (assets/loop/menu), SIL Open Font License 1.1, subset: PT Mono, Copyright (c) 2011 ParaType Ltd., Reserved Font Name "PT Mono";
+Marck Script, Copyright (c) 2011 Denis Masharov, Marck Fogel, Reserved Font Name "Marck Script"; Neucha, Copyright (c) 2008-2010 Jovanny Lemonad.
