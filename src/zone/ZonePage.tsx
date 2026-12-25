@@ -111,11 +111,12 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     /** a door is heard from where it hangs, whoever moves it */
     const doorSound=(d:Door,s:DoorSound)=>{
       const p=d.place(V()),m=d.metal;if(!snd)return;const say=(n:string,v:number,o={})=>snd!.at(p,n,v*settings.effects,o);
-      if(s==='handle')say('latch',.55,{rate:m?.72:1.25,lp:m?3000:6000});
-      else if(s==='latch')say('open',m?.8:.6,{rate:m?.8:1});
-      else if(s==='move'){if(m)snd.creak(p,.7*settings.effects,120,1.2);else say('creak',.5,{rate:.8});}
-      else if(s==='shut'){say('shut',m?.9:.8,{rate:m?.72:1});if(m)say('slam',.35,{rate:.9,lp:2600});}
-      else say(m?'mhit':'whit',s==='bump'?.55:.22,{rate:.7,lp:1800});
+      // measured a metre away (scripts/loop/verify-door-sound.mjs): each at least 8 dB over the hum of the place
+      if(s==='handle')say('latch',m?.85:1.15,{rate:m?.72:1.25,lp:m?3000:6000,loose:.6});
+      else if(s==='latch')say('open',m?1.1:1.1,{rate:m?.8:1,loose:.6});
+      else if(s==='move'){if(m)snd.creak(p,1.9*settings.effects,120,1.2);else for(const [at,v] of [[0,1],[.26,.8],[.55,.55]] as const)say('creak',2.4*v,{rate:.8,at,loose:.5});}
+      else if(s==='shut'){say('shut',m?2:2.1,{rate:m?.72:1,loose:.5});if(m)say('slam',1,{rate:.9,lp:2600,loose:.5});}
+      else say(m?'mhit':'whit',s==='bump'?.9:.4,{rate:.7,lp:1800});
     };
     const deskEvent=(e:OsEvent)=>{
       if(e==='click')ui.mouse(settings);

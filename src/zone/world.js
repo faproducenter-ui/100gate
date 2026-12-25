@@ -77,7 +77,7 @@ export class ZoneWorld{
   ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
   ctl.start('shaders');await breathe();
   const sun=this.sun=new THREE.DirectionalLight(0xfff1dc,.3);sun.castShadow=this.shadows!==false;sun.shadow.mapSize.set(Q.sh,Q.sh);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:130});sun.shadow.bias=-.0006;sun.shadow.normalBias=.05;sun.shadow.radius=5;scene.add(sun,sun.target);
-  const fl=this.fl=new THREE.SpotLight(0xffe6c0,0,28,.50,.72,1.6);cam.add(fl);fl.position.set(.10,-.16,.02);fl.target.position.set(0,-.02,-6);cam.add(fl.target);scene.add(cam);
+  const fl=this.fl=new THREE.SpotLight(0xfff0d8,0,28,.70,1,1.6);cam.add(fl);fl.position.set(.10,-.16,.02);fl.target.position.set(0,-.02,-6);cam.add(fl.target);scene.add(cam);
   // a fixed handful of lamps that move to the nearest burning tubes: the number of lights, and so the shaders, never change
   this.lamps=Array.from({length:Q.lamps},()=>{const l=new THREE.PointLight(0xdfeadf,0,9.5,1.5);l.userData={at:null,k:0};scene.add(l);return l});
   this.glow=new THREE.PointLight(0xbfe0d2,0,4.2,1.7);this.glow.position.set(SCREEN.x,SCREEN.y+.12,SCREEN.z+.55);scene.add(this.glow);
@@ -143,7 +143,7 @@ export class ZoneWorld{
   if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
   const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
   this.electric(dt);if(view.torch){const h=this.look(2.4),d=h?h.h.timeOfImpact:2.4,g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
-  this.fl.intensity=38*(view.torch??0)*this.stop;
+  this.fl.intensity=30*(view.torch??0)*this.stop;
   this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;

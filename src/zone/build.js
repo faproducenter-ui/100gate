@@ -23,7 +23,7 @@ export const inHouse=(x,y,z)=>V(x,y,z).applyMatrix4(HOUSE);
 export const CZ0=-2.9,CZ1=-.7;
 const T=.08,DW=1.0,DH=2.12;
 /** stairs: [x0,x1,z0,z1] of the well */
-const WELL=[-4.6,1.3,-8.9,-3.2];
+const WELL=[-4.6,1.3,-8.9,-3.35];
 
 export function buildInstitute(M,scene){
  const R=rng(11),pl=new Geo,inn=new Geo,fl=new Geo,cl=new Geo,con=new Geo,fr=new Geo,gl=new Geo,out={rooms:[],doors:[],rad:[],tubes:[]};

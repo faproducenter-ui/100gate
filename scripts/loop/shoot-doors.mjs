@@ -1,0 +1,14 @@
+// The doors by day light alone and under the lamp, whole and near: node scripts/loop/shoot-doors.mjs <out.jpg> [GREY=1: all paint one grey, to see the light alone]
+import {launch,open} from './lib.mjs';import {writeFileSync,mkdtempSync,rmSync} from 'node:fs';import {spawnSync} from 'node:child_process';import {tmpdir} from 'node:os';import {join} from 'node:path';
+const out=process.argv[2],b=await launch('strong');
+const save={v:1,x:55.8,y:3.62,z:-2,yaw:0,pitch:0,items:['camera','switchKey'],taken:['switchKey','fuse'],read:[],doors:{switch:false,control:false},fuse:true,power:!process.env.DARK,login:false,feeders:[false,false,false],line:false,gate:false,cut:false,arms:null,charge:100,light:false,ended:false};
+const {page,errors}=await open(b,{save,width:960,height:640,quality:'high'});await page.getByTestId('iso-continue').click();await page.waitForFunction(()=>window.zone.state.mode==='play');
+const shots=await page.evaluate(async grey=>{const z=window.zone,w=z.w,out=[];window.requestAnimationFrame=()=>0;
+  if(grey){const seen=new Set;w.scene.traverse(o=>{for(const m of [o.material].flat())if(m?.isMeshStandardMaterial&&!seen.has(m)){seen.add(m);const was=m.onBeforeCompile,k=m.customProgramCacheKey();m.onBeforeCompile=(s,r)=>{was.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>','diffuseColor.rgb=vec3(.3);\n#include <roughnessmap_fragment>')};m.customProgramCacheKey=()=>k+'grey';m.needsUpdate=true}})}
+  const L=w.inn.leaves,kind=d=>{let k='';d.o.traverse(o=>{k+=o.geometry?.attributes.color?.getW(0)??''});return k},wood=L.filter(d=>!d.metal),ids=[wood[0],wood.find(d=>kind(d)!==kind(wood[0])),L.find(d=>d.id==='switch')].filter(Boolean);
+  const pics=[];for(const d of ids){pics.push([d,.46,-1.75,.46,1.02,0],[d,.46,-1.75,.46,1.02,1],[d,.66,-.62,.80,.98,1],[d,.35,-.75,.25,.25,1])}
+  for(const [d,x,q,lx,h,on] of pics){const c=d.spec.yaw,o=d.o.position,at=(x,q)=>[o.x+x*Math.cos(c)+q*Math.sin(c),o.z-x*Math.sin(c)+q*Math.cos(c)],[X,Z]=at(x,q),[U,V]=at(lx,0);d.set(0);w.pl.place(X,o.y+.01,Z,Math.atan2(X-U,Z-V));z.save={...z.save,light:!!on,charge:100};
+    for(let i=0;i<10;i++)z.step(1/60);const e=w.cam.position;w.pl.pitch=Math.atan2(o.y+h-e.y,Math.hypot(e.x-U,e.z-V));for(let i=0;i<70;i++)z.step(1/60);out.push(w.canvas.toDataURL('image/jpeg',.93))}
+  return out},!!process.env.GREY);
+const d=mkdtempSync(join(tmpdir(),'doors-'));shots.forEach((s,i)=>writeFileSync(join(d,String(i).padStart(2,'0')+'.jpg'),Buffer.from(s.split(',')[1],'base64')));
+const r=spawnSync('ffmpeg',['-v','error','-y','-i',join(d,'%02d.jpg'),'-vf','scale=640:-1,tile=4x3','-frames:v','1','-q:v','3',out],{stdio:'inherit'});if(process.env.KEEP)console.log(d);else rmSync(d,{recursive:true});await b.close();console.log(errors.length?errors.slice(0,2):'no errors');process.exit(r.status);
