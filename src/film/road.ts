@@ -160,7 +160,7 @@ export function buildRoad(t:Surfaces,lite=false):Road{
 function makeSign(){
   const c=document.createElement('canvas');c.width=1024;c.height=640;const g=c.getContext('2d')!,r=random(4);
   g.fillStyle='#0d4a2f';g.fillRect(0,0,1024,640);g.strokeStyle='#e9efe8';g.lineWidth=14;g.strokeRect(22,22,980,596);g.fillStyle='#e9efe8';g.textAlign='center';
-  g.font='800 158px Arial';g.fillText('РАЙОН № 0',512,220);g.fillRect(70,276,884,8);g.font='700 62px Arial';g.fillText('ПРОЕЗД ТОЛЬКО',512,372);g.fillText('ДО ПОСТА ДЕЖУРНОГО',512,446);
+  g.font='800 158px Arial';g.fillText('ЗАРНИЦА',512,220);g.fillRect(70,276,884,8);g.font='700 62px Arial';g.fillText('ПРОЕЗД ТОЛЬКО',512,372);g.fillText('ДО ПОСТА ДЕЖУРНОГО',512,446);
   g.font='600 46px Arial';g.fillText('ПОСЛЕ 22:16 НЕ ОСТАНАВЛИВАТЬСЯ',512,552);
   // rust from the bolts and dirt thrown up by the cars
   for(const [x,y] of [[70,60],[954,60],[70,580],[954,580]] as const){const q=g.createLinearGradient(x,y,x,y+150);q.addColorStop(0,'rgba(96,48,20,.75)');q.addColorStop(1,'rgba(96,48,20,0)');g.fillStyle=q;g.fillRect(x-7,y,14,150);}

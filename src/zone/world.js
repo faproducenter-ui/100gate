@@ -54,7 +54,7 @@ export class ZoneWorld{
   const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
   const house=this.house=buildInstitute(M,scene);
   for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
-  {const l=letters('ПОЛІССЯ',3.4,'#c9c8bd');l.position.set(-24,27.9,-86.3);scene.add(l)}
+  {const l=letters('ЗАРЯ',3.4,'#c9c8bd');l.position.set(-24,27.9,-86.3);scene.add(l)}
   ctl.progress('build',.2);await breathe();
   const A=this.A=populate(scene,M,kit,P,Q);ctl.progress('build',.4);await breathe();
   this.gateParts=buildGate(M,scene);

@@ -62,7 +62,7 @@ await goTo('socket',1.2);await tap('KeyE');await need('put the fuse in',s=>s.fus
 await goTo('lever',1.2);await tap('KeyE',90);await run(30);await need('raised the switch',s=>s.power);
 await goTo('board',2.4);await tap('KeyE');await need('read the code on the blackboard',s=>s.read.includes('board'));await doc();
 await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open');
-for(const d of '2604'){await page.keyboard.press('Digit'+d);await run(4);}await run(30);await need('typed the code',s=>s.login);await shot('computer');await tap('KeyE');await run(120);await page.waitForTimeout(100);
+for(const d of '0312'){await page.keyboard.press('Digit'+d);await run(4);}await run(30);await need('typed the code',s=>s.login);await shot('computer');await tap('KeyE');await run(120);await page.waitForTimeout(100);
 for(const n of [1,2,3]){await goTo('feeder'+n);await tap('KeyE',100);await run(20);await need('closed line box '+n,s=>s.feeders[n-1]);}
 await shot('tram');
 await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open again');

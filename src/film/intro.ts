@@ -88,7 +88,7 @@ export class Intro{
 
   /** a caption of the film, bottom left: what the player is told before anything happens */
   caption(t:number):string{
-    if(t>.9&&t<3.3)return 'Район № 0. 4 декабря, 03:12';
+    if(t>.9&&t<3.3)return 'Город Зарница. 3 декабря, 03:12';
     if(t>4.2&&t<6.3)return 'Последний рейс перед закрытием дороги';
     if(t>6.9&&t<9.4)return 'Навигатор молчит уже сорок минут';
     return '';
