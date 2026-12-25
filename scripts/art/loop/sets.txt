@@ -1,4 +1,5 @@
 # file  prop : one line, one machine. A finished prop is put behind a #, take it away to bake it again
+# doors.py and tops.py bake nothing: run them here, then node scripts/loop/pack.mjs public/assets/loop/props/<file>.glb
 #electrics linebox
 #handheld fuse
 #handheld key

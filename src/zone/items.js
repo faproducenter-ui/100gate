@@ -17,12 +17,12 @@ export function buildItems(scene,M,w,kit){
   const part=(w,h,d,px,py,pz,m,o={})=>{const b=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,2,Math.min(.008,d/3,h/3,w/3)),m);b.position.set(px,py,pz);b.rotation.set(o.rx??0,0,0);b.castShadow=b.receiveShadow=true;g.add(b);if(o.solid!==false){const q=V(px,py,pz).applyAxisAngle(V(0,1,0),ry);solid(V(x+q.x,y+q.y,z+q.z),[w/2,h/2,d/2],ry,'metal')}return b};
   const label=(w,h,px,py,pz,text,bg,fg,rx=0)=>{const t=canvasTex(512,Math.round(512*h/w),(c,W,H)=>{c.fillStyle=bg;c.fillRect(0,0,W,H);c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';c.font=`700 ${H*.62|0}px "Arial Narrow",Arial`;c.fillText(text,W/2,H*.54,W*.92);for(let i=0;i<260;i++){c.fillStyle=`rgba(70,48,30,${Math.random()*.22})`;c.fillRect(Math.random()*W,Math.random()*H,Math.random()*26,1+Math.random()*4)}});const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),std({map:t,roughness:.7},.3));m.position.set(px,py,pz);m.rotation.x=rx;g.add(m)};
   const at=(px,py,pz)=>V(px,py,pz).applyAxisAngle(V(0,1,0),ry).add(V(x,y,z));return{g,part,label,at}};
- const blue=dusty(0x3f6470,.55,.7,.35),cream=dusty(0x9c9478,.6,.8,.35),dark=dusty(0x23261f,.5,2,.3);
+ const blue=dusty(0x3f6470,.55,.35),cream=dusty(0x9c9478,.6,.35),dark=dusty(0x23261f,.5,.3);
  const booth=stand(19.4,-1.3,.25);
  {const {part,label}=booth;part(1.6,.06,1.3,0,.0,0,dark);part(1.6,2.1,.05,0,1.05,-.62,blue);for(const k of[-1,1])part(.05,2.1,1.28,k*.78,1.05,0,blue);part(1.52,.98,.05,0,.50,.60,cream);{const t=kit.loop.tops.getObjectByName('booth').clone(),q=booth.at(0,1.01,.52);t.position.set(0,1.01,.52);booth.g.add(t);solid(q,[.78,.0225,.21],.25,'wood')}part(1.8,.07,1.62,0,2.14,.06,dark);part(1.56,.36,.05,0,1.92,.62,blue);label(1.2,.26,0,1.92,.652,'КАССА','#c9c0a0','#6b2018')}
  const pult=stand(-3.9,-27.2,.12);
  {const {part,label}=pult;part(.62,.05,.46,0,.02,0,dark);part(.50,.92,.34,0,.48,0,cream);part(.60,.05,.46,0,.985,0,blue,{rx:.38});label(.34,.10,0,.74,.172,'ПУСК КОЛЕСА','#6b2018','#d8cfae');
-  for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.018,.020,.024,14),dusty([0x7a1410,0x274a2c,0x1c1c1a][i%3],.4,6,.1));b.position.set(-.18+i%3*.18,1.03-(i/3|0)*.055,-.06+(i/3|0)*.14);b.rotation.x=.38;pult.g.add(b)}
+  for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.018,.020,.024,14),dusty([0x7a1410,0x274a2c,0x1c1c1a][i%3],.4,.1,'plastic'));b.position.set(-.18+i%3*.18,1.03-(i/3|0)*.055,-.06+(i/3|0)*.14);b.rotation.x=.38;pult.g.add(b)}
   }
  // three line boxes on the square (linebox.glb): a steel cabinet on a stand, a handle that comes up, two signal lamps
  out.feeders=[];for(const [n,x,z,ry] of[[1,-1.4,-26.6,.12],[2,16.6,21.6,-1.4],[3,-39.2,-2.6,.3]]){
@@ -40,7 +40,7 @@ export function buildItems(scene,M,w,kit){
  lay('fuse','fuse',booth.at(.22,1.066,.50),.6);
  for(const [id,p,ry] of[['battery1',inHouse(-21.2,Y0+.775,1.25),.6],['battery2',inHouse(8.3,Y0+FH+.777,1.35),-.8],['battery3',inHouse(-9.9,Y0+.777,-8.1),2]])lay(id,'battery',p,ry);
  // the cassettes of the one who filmed here before
- for(const [n,p,ry] of[[1,V(1.15,.9,17.98),.5],[2,V(-19.2,1.4,12.6),-.7],[3,V(-1.75,.9,-21.4),1.1],[4,inHouse(-15.0,Y0+1.2,3.85),.4],[5,inHouse(10.8,Y0+FH+1.2,4.7),-.3],[6,V(52.5,FLOOR+1.25,-6.8),.9]])lay('tape'+n,'tape',p,ry,['tape','n'+n,'shadow'],1.175);
+ for(const [n,p,ry] of[[1,V(1.20,.9,18.0),1.57],[2,V(-19.2,1.4,12.6),-.7],[3,V(-1.75,.9,-21.43),.52],[4,inHouse(-15.0,Y0+1.2,3.85),.4],[5,inHouse(10.8,Y0+FH+1.2,4.7),-.3],[6,V(52.5,FLOOR+1.25,-6.8),.9]])lay('tape'+n,'tape',p,ry,['tape','n'+n,'shadow'],1.175);
  // the key of the switchroom: a hook that stays on the pillar, and the ring with the key and the tag that is taken from it
  {const at=pult.at(.17,.64,.17);for(const n of['hook','hookshadow']){const o=node('key',n);o.position.copy(at);o.rotation.y=.12;scene.add(o)}
   const g=new THREE.Group;for(const n of['key','shadow']){const o=node('key',n);o.position.set(0,.008,-.042);g.add(o)}put('switchKey',g,pult.at(.17,.632,.212),.12)}

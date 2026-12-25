@@ -1,11 +1,11 @@
 import type * as T from 'three';
 import type {LoadingController} from '../boot/loading';
 import type {TitleMenu} from './titleMenu';
+import type {Door,DoorSound} from '../loop/door';
 
 /** What the page uses of the world (world.js and what it builds). */
-export type Thing={o:T.Object3D;mass:number;hinge?:boolean;metal?:number;last:number};
-export type Look={e?:Thing;h:{timeOfImpact:number}};
-export type SwingDoor={o:T.Object3D;w:number;h:number;readonly open:boolean;toggle(from:{x:number;z:number}):boolean;set(open:boolean,dir?:number):void};
+export type Thing={o:T.Object3D;mass:number;metal?:number;last:number};
+export type Look={e?:Thing;/** a leaf within reach of the hand */door?:Door;h:{timeOfImpact:number}};
 export type Screen={canvas:HTMLCanvasElement;tex:T.CanvasTexture;mat:T.ShaderMaterial};
 export type Callbacks={step:(run:boolean,crouch?:boolean)=>void;land:(v:number)=>void;jump:()=>void;hit:(a:Thing,f:number)=>void};
 export type Picture={torch?:number;shot?:(cam:T.PerspectiveCamera,t:number)=>void;pose?:(cam:T.PerspectiveCamera,t:number)=>void;fov?:number;feed?:{id:string;man:boolean};fade?:number;vhs?:number;cut?:boolean};
@@ -13,9 +13,9 @@ export class ZoneWorld{
   constructor(canvas:HTMLCanvasElement);
   readonly r:T.WebGLRenderer;readonly scene:T.Scene;readonly cam:T.PerspectiveCamera;readonly t:number;
   readonly quality:'low'|'medium'|'high';/** sun shadows, read once by load() */shadows?:boolean;/** no flicker when the current comes */calm?:boolean;
-  readonly pl:{pos:T.Vector3;v:T.Vector3;yaw:number;pitch:number;readonly feet:number;input:{f:number;s:number;run:boolean;crouch:boolean;jump:boolean};place(x:number,y:number,z:number,yaw?:number):void;view(a:number,dt:number,t:number):void};
+  readonly pl:{pos:T.Vector3;v:T.Vector3;yaw:number;pitch:number;readonly feet:number;input:{f:number;s:number;run:boolean;crouch:boolean;jump:boolean};place(x:number,y:number,z:number,yaw?:number):void;/** leans back: he pulls a door */tug():void;view(a:number,dt:number,t:number):void};
   readonly items:{take:Record<string,T.Object3D>;spots:Record<string,T.Vector3>};
-  readonly inn:{fuse:T.Object3D;lever:T.Object3D;doors:Record<'switch'|'control',SwingDoor>};
+  readonly inn:{fuse:T.Object3D;lever:T.Object3D;doors:Record<'switch'|'control',Door>;/** every door of the house, those two as well */leaves:Door[];onDoor?:(d:Door,s:DoorSound)=>void};
   readonly A:{mgr:{o:T.Object3D;push(k:number):void}};
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};

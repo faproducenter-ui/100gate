@@ -38,11 +38,9 @@ export class IsoSound {
   private one(name:string,level:number,o:Shot={}){if(this.context&&this.master)shot(this.context,this.master,name,{...o,v:(o.v??1)*level});}
   /** keys taken, thrown or put into a lock */
   jingle(s:Settings){this.one('keys',s.effects,{v:.5});}
-  cue(kind:'switch'|'door'|'shut'|'ui'|'take'|'paper'|'bag'|'put'|'cassette'|'locked'|'key',s:Settings){
+  cue(kind:'switch'|'ui'|'take'|'paper'|'bag'|'put'|'cassette'|'locked'|'key',s:Settings){
     const e=s.effects;
     if(kind==='switch')this.one('button',e,{v:.5});
-    else if(kind==='door'){this.one('latch',e,{v:.45});this.one('creak',e,{v:.16,rate:.62,at:.12,lp:2600});}
-    else if(kind==='shut'){this.one('creak',e,{v:.10,rate:.7,lp:2600});this.one('shut',e,{v:.55,at:.3});}
     else if(kind==='ui')this.one('button',s.ui,{v:.16,rate:1.35,loose:.3});
     else if(kind==='take')this.one('pick',e,{v:.22,rate:.92});
     else if(kind==='paper')this.one('paper',e,{v:.5});

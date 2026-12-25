@@ -5,7 +5,7 @@ export {SHIFT_CODE} from './code';
 
 export type DoorId='switch'|'control';
 export type ZoneSave={v:1;x:number;y:number;z:number;yaw:number;pitch:number;
-  items:string[];/** picked up, so no longer lying in the world */taken:string[];read:string[];doors:Record<DoorId,boolean>;
+  items:string[];/** picked up, so no longer lying in the world */taken:string[];read:string[];doors:Record<DoorId,boolean>;/** how far the wooden doors stand open, radians, by their place; none yet: as the house was left */leaves?:Record<string,number>;
   /** the fuse is in its clip; the current is on; the operator has signed in; the line to the gate is joined; the gate is open */
   fuse:boolean;power:boolean;login:boolean;/** the three line boxes on the square: wheel, kiosk, tram */feeders:boolean[];line:boolean;gate:boolean;/** the current was switched off again before leaving */cut:boolean;
   /** how the pieces of the line diagram lie */arms:number[]|null;
@@ -61,8 +61,8 @@ export const SPOTS:Record<string,SpotDef>={
   chiefNote:{label:'Докладная',verb:'читать',reach:1.8,when:()=>true},
   orders:{label:'Доска объявлений',verb:'читать',reach:2.2,when:()=>true},
   board:{label:'Доска',verb:'читать',reach:3.4,when:()=>true},
-  'door:switch':{label:'Щитовая',verb:'дверь',reach:1.9,when:()=>true},
-  'door:control':{label:'Центральный пульт',verb:'дверь',reach:1.9,when:()=>true},
+  'door:switch':{label:'Щитовая',verb:'открыть',reach:1.9,when:()=>true},
+  'door:control':{label:'Центральный пульт',verb:'открыть',reach:1.9,when:()=>true},
   socket:{label:'Держатель предохранителя',verb:'вставить',reach:1.7,when:s=>!s.fuse},
   lever:{label:'Рубильник',verb:'переключить',reach:1.7,hold:1.1,when:s=>!s.power||s.gate&&!s.cut},
   feeder1:{label:'Линейный ящик «Колесо»',verb:'замкнуть',reach:1.9,hold:1.2,when:s=>!s.feeders[0]},
@@ -87,8 +87,10 @@ export function readZone(raw:string|null):ZoneSave|undefined{
     const taken=str(s.taken);if(fuse&&!taken.includes('fuse'))taken.push('fuse');if(!fuse&&taken.includes('fuse')&&!items.includes('fuse'))items.push('fuse');
     const feeders=[0,1,2].map(i=>line||power&&Array.isArray(s.feeders)&&s.feeders[i]===true);if(taken.some(t=>/^tape\d$/.test(t))&&!items.includes('tape'))items.push('tape');
     if(taken.includes('switchKey')&&!items.includes('switchKey'))items.push('switchKey');if(!items.includes('camera'))items.unshift('camera');
+    const swung=s.leaves&&typeof s.leaves==='object'?Object.entries(s.leaves).filter((e):e is [string,number]=>/^(\d:-?[\d.]+|switch|control)$/.test(e[0])&&num(e[1])).map(([k,a])=>[k,Math.max(0,Math.min(2,a))]):[],leaves=swung.length?Object.fromEntries(swung) as Record<string,number>:undefined;
     return {v:1,x:s.x,y:s.y,z:s.z,yaw:num(s.yaw)?s.yaw:0,pitch:num(s.pitch)?Math.max(-1.4,Math.min(1.4,s.pitch)):0,items:fuse?items.filter(i=>i!=='fuse'):items,taken,read:str(s.read),
       doors:{switch:s.doors?.switch===true,control:power&&s.doors?.control===true},fuse,power,login,feeders,line,gate,cut:gate&&s.cut===true,
+      ...(leaves?{leaves}:{}),
       arms:Array.isArray(s.arms)&&s.arms.every(a=>Number.isInteger(a)&&a>=0&&a<16)?s.arms:null,charge:num(s.charge)?Math.max(0,Math.min(100,s.charge)):100,light:s.light===true,ended:s.ended===true};
   }catch{return undefined;}
 }

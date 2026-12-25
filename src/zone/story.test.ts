@@ -24,6 +24,11 @@ describe('the story of the zone',()=>{
     for(const raw of [null,'','{','[]','{"v":9}','{"v":1,"x":"a"}'])expect(readZone(raw)).toBeUndefined();
     const s=run(newZoneSave(at),'guardNote','fuse');expect(readZone(JSON.stringify(s))).toEqual(s);
   });
+  it('remembers how the doors stand, and reads a save made before it did',()=>{
+    const s=newZoneSave(at);expect(readZone(JSON.stringify(s))).toEqual(s);expect(readZone(JSON.stringify(s))!.leaves).toBeUndefined();
+    const t={...s,leaves:{'0:-19.4':1.8,'1:6.1':0}};expect(readZone(JSON.stringify(t))).toEqual(t);
+    expect(readZone(JSON.stringify({...s,leaves:{'0:6.1':99,evil:1,'1:6.1':'x'}}))!.leaves).toEqual({'0:6.1':2});
+  });
   it('asks for the three boxes on the square before the line, and they need current',()=>{
     const dead=newZoneSave(at);expect(useSpot(dead,'feeder2').save.feeders).toEqual([false,false,false]);
     let s:ZoneSave={...dead,fuse:true,power:true,login:true,taken:['fuse']};expect(objective(s)).toMatch(/ящики/);

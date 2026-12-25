@@ -3,6 +3,7 @@ import {Geo,rng,canvasTex} from './engine/util.js';
 import {patch,set} from './engine/mats.js';
 import {boxes,HOUSE,inHouse,FH,Y0,CZ0,CZ1} from './build.js';
 import {inst} from './props.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {dusty} from './console.js';
 
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -10,18 +11,7 @@ const m4=(x,y,z,ry=0,s=1,rx=0,rz=0)=>HOUSE.clone().multiply(new THREE.Matrix4().
 const Q=ry=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry-Math.PI/2);
 /** the code the operator's computer asks for is on the board of the lecture hall */
 import {SHIFT_CODE} from './code.js';
-
-/** Doors that are opened by hand and never swing by themselves: the leaf is a solid that moves, and it stops against a person instead of passing through. */
-export class SwingDoor{constructor(P,scene,mesh,hinge,yaw,w,h){this.P=P;this.o=mesh;mesh.position.copy(hinge);mesh.rotation.y=yaw;scene.add(mesh);this.yaw=yaw;this.a=0;this.to=0;this.w=w;this.h=h;const R=P.R;this.b=P.w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(hinge.x,hinge.y,hinge.z).setRotation(new THREE.Quaternion().setFromAxisAngle(V(0,1,0),yaw)));this.c=P.w.createCollider(R.ColliderDesc.cuboid(w/2,h/2,.03).setTranslation(w/2,h/2,0).setFriction(.8),this.b);P.surf.set(this.c.handle,'metal');this.q=new THREE.Quaternion;this.n=V()}
- get open(){return Math.abs(this.to)>.1}
- /** away from the person who pushes it */
- toggle(from){if(this.open){this.to=0;return false}this.n.set(0,0,1).applyAxisAngle(V(0,1,0),this.yaw);const s=this.n.dot(V(from.x-this.o.position.x,0,from.z-this.o.position.z));this.to=(s>0?1:-1)*1.75;return true}
- set(open,dir=1){this.to=this.a=open?1.75*dir:0;this.pose()}
- pose(){this.o.rotation.y=this.yaw+this.a;this.q.setFromAxisAngle(V(0,1,0),this.yaw+this.a);this.b.setNextKinematicRotation(this.q)}
- fixed(dt,feet){if(Math.abs(this.to-this.a)<.002)return;const v=Math.sign(this.to-this.a)*Math.min(Math.abs(this.to-this.a),dt*1.9),na=this.a+v;
-  // would the leaf sweep over the person? then it waits
-  const x=feet.x-this.o.position.x,z=feet.z-this.o.position.z,r=Math.hypot(x,z);if(r<this.w+.3){const ang=Math.atan2(-z,x);let d=ang-(this.yaw+this.a);d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.sign(d)===Math.sign(v)&&Math.abs(d)<.42+.25/Math.max(.3,r))return}
-  this.a=na;this.pose()}}
+import {Door} from '../loop/door';
 
 export function furnish(scene,M,{props:p,models:m,loop},P,house,A){
  const R=rng(23),out={doors:{},tubes:[],swings:[]};
@@ -31,18 +21,24 @@ export function furnish(scene,M,{props:p,models:m,loop},P,house,A){
  const add=(g,mat,x,y,z,ry=0,rx=0,rz=0)=>{const o=g.isObject3D?g:new THREE.Mesh(g,mat);o.castShadow=o.receiveShadow=true;m4(x,y,z,ry,1,rx,rz).decompose(o.position,o.quaternion,o.scale);scene.add(o);return o};
  const block=(x,y,z,hx,hy,hz,ry=0,s='inside')=>boxes.push({p:inHouse(x,y,z).toArray(),h:[hx,hy,hz],q:Q(ry),s});
  const Y=[Y0,Y0+FH];
- // ---- wooden doors on real hinges: they give way to a shoulder
- for(const d of house.doors){if(d.r>.86)continue;const o=put(p.door,d.x,d.y+.012,d.z,-(d.r*1.6+.25)*d.side);P.hinge(o,17,-Math.PI/2-1.35*d.side,1.33)}
- // ---- steel doors of the story
- const steel=(w,h,label)=>{const g=new THREE.Group,b=new Geo;b.box(.01,w-.01,.01,h,-.022,.022,0,false);b.box(.06,w-.06,.08,h*.42,-.03,.03,0,false);b.box(.06,w-.06,h*.5,h-.08,-.03,.03,0,false);const a=new THREE.Mesh(b.build(),M.steel);g.add(a);const k=new Geo;for(const s of[-1,1]){k.box(w-.16,w-.13,1.0,1.03,s*.03,s*.075+(s<0?0:0),0,false);k.box(w-.16,w-.04,.995,1.035,Math.min(s*.06,s*.08),Math.max(s*.06,s*.08),0,false)}k.box(w-.16,w-.13,1.0,1.03,-.08,.08,0,false);g.add(new THREE.Mesh(k.build(),M.chrome));
-  if(label){const t=canvasTex(512,128,(c,W,H)=>{c.fillStyle='#b9b196';c.fillRect(0,0,W,H);c.strokeStyle='#26251f';c.lineWidth=8;c.strokeRect(8,8,W-16,H-16);c.fillStyle='#26251f';c.font='700 62px "Arial Narrow",Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(label,W/2,H/2+4,W-40)}),mt=patch(new THREE.MeshStandardMaterial({map:t,roughness:.6}),{wetK:0});for(const s of[-1,1]){const q=new THREE.Mesh(new THREE.PlaneGeometry(.5,.125),mt);q.position.set(w/2,1.62,s*.0315);if(s<0)q.rotation.y=Math.PI;g.add(q)}}
-  g.traverse(o=>{o.castShadow=o.receiveShadow=true});return g};
- const story=(id,x,y,z,ry,w,h,label)=>{const d=new SwingDoor(P,scene,steel(w,h,label),inHouse(x,y,z),ry-Math.PI/2,w,h);out.doors[id]=d;return d};
- story('switch',-20.2,Y[0]+.005,CZ0,0,1.1,2.1,'ЩИТОВАЯ');
- story('control',-5,Y[1]+.005,-1.2,Math.PI/2,1.2,2.18,'ЦЕНТРАЛЬНЫЙ ПУЛЬТ');
+ // ---- the doors: a leaf on its hinge, the frame in the opening. x, z: the hinge in the house; yaw: +x along the closed leaf, +z into the room it opens to
+ out.leaves=[];
+ const plateOf=label=>{const t=canvasTex(512,128,(c,W,H)=>{c.fillStyle='#b9b196';c.fillRect(0,0,W,H);c.strokeStyle='#26251f';c.lineWidth=8;c.strokeRect(8,8,W-16,H-16);c.fillStyle='#26251f';c.font='700 62px "Arial Narrow",Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(label,W/2,H/2+4,W-40)});return patch(new THREE.MeshStandardMaterial({map:t,roughness:.6}),{wetK:0})};
+ const hang=(id,kind,x,y,z,yaw,w,h,op={})=>{const u=rng(Math.round(x*91+z*17+y*7)),su=u(),sv=u(),part=n=>{const c=loop.doors.getObjectByName(n).clone(),g=c.geometry=c.geometry.clone(),a=g.attributes.uv;/* no two doors are worn alike */for(let i=0;i<a.count;i++)a.setXY(i,a.getX(i)+su,a.getY(i)+sv);return c},J=.04,T=.08,steel=kind[0]==='S';
+  const at=(lx,lz)=>[x+lx*Math.cos(yaw)+lz*Math.sin(yaw),z-lx*Math.sin(yaw)+lz*Math.cos(yaw)];
+  add(part('frame'+kind),null,x,y,z,yaw);for(const lx of[-J/2,w+.006+J/2]){const [bx,bz]=at(lx,-T);block(bx,y+h/2,bz,J/2,h/2,T,yaw,steel?'metal':'inside')}
+  if(op.start===undefined&&!steel)return;
+  const g=new THREE.Group,name=(steel?'steel'+kind[1]:'door'+kind);for(const n of[name,'handle_'+name]){const c=part(n);c.traverse(o=>{o.castShadow=o.receiveShadow=true});g.add(c)}
+  if(op.label){const mt=plateOf(op.label);for(const s of[-1,1]){const q=new THREE.Mesh(new THREE.PlaneGeometry(.44,.11),mt);q.position.set(w/2,1.62,s>0?-.0055:-.0465);if(s<0)q.rotation.y=Math.PI;q.receiveShadow=true;g.add(q)}}
+  scene.add(g);const d=new Door(P,{id,at:inHouse(x,y,z),yaw:yaw-Math.PI/2,w,h,leaf:g,metal:steel,start:op.start,say:(d,s)=>out.onDoor?.(d,s)});out.leaves.push(d);return d};
+ for(const d of house.doors){const [a,b]=[d.x,d.x+1],s=d.side,f=d.y>1?1:0;
+  // some stand shut, some ajar; one leaf has been taken off its hinges
+  hang(f+':'+d.x,d.r<.45?'A':'B',s>0?a+.04:b-.04,d.y,d.z+s*.08,s>0?0:Math.PI,.914,2.069,{start:d.r>.86?undefined:d.r<.42?0:(d.r-.30)*1.9})}
+ out.doors.switch=hang('switch','SA',-20.2+1.1-.04,Y[0],CZ0-.08,Math.PI,1.014,2.069,{start:0,label:'ЩИТОВАЯ'});
+ out.doors.control=hang('control','SB',-5-.08,Y[1],-2.4+.04,-Math.PI/2,1.114,2.149,{start:0,label:'ЦЕНТРАЛЬНЫЙ ПУЛЬТ'});
  // ---- lamps: fluorescent tubes in tin housings; some are dead for good
- {const tin=new Geo;tin.box(-.62,.62,-.07,0,-.075,.075,0,false);const tube=new THREE.CylinderGeometry(.017,.017,1.16,10).rotateZ(Math.PI/2);const L=house.tubes.map(([x,y,z,k],i)=>({x,y,z,k,dead:!k&&i%4==3}));const tm=new THREE.Mesh(tin.build(),dusty(0x9a9c94,.6,1,.2));tm.castShadow=tm.receiveShadow=false;
-  inst(scene,tm,L.map(l=>m4(l.x,l.y-.06,l.z,l.k?Math.PI/2:0)),{noShadow:1});out.tubeMat=new THREE.MeshBasicMaterial({color:0x0c0d0d});out.deadMat=dusty(0x55575a,.35,1,.1);
+ {const tin=new Geo;tin.box(-.62,.62,-.07,0,-.075,.075,0,false);const tube=new THREE.CylinderGeometry(.017,.017,1.16,10).rotateZ(Math.PI/2);const L=house.tubes.map(([x,y,z,k],i)=>({x,y,z,k,dead:!k&&i%4==3}));const tm=new THREE.Mesh(tin.build(),dusty(0x9a9c94,.6,.2));tm.castShadow=tm.receiveShadow=false;
+  inst(scene,tm,L.map(l=>m4(l.x,l.y-.06,l.z,l.k?Math.PI/2:0)),{noShadow:1});out.tubeMat=new THREE.MeshBasicMaterial({color:0x0c0d0d});out.deadMat=dusty(0x55575a,.35,.1,'plastic');
   for(const live of[true,false]){const l=L.filter(q=>q.dead!==live);const t=new THREE.Mesh(tube,live?out.tubeMat:out.deadMat);t.castShadow=false;inst(scene,t,l.flatMap(q=>[-.035,.035].map(o=>m4(q.x+(q.k?o:0),q.y-.145,q.z+(q.k?0:o),q.k?Math.PI/2:0))),{noShadow:1,ud:{noVis:true}})}
   out.lights=L.filter(l=>!l.dead).map(l=>({at:inHouse(l.x,l.y-.30,l.z),k:l.k}))}
  // ---- the hall: notice board, the guard's window, a bench
@@ -55,7 +51,7 @@ export function furnish(scene,M,{props:p,models:m,loop},P,house,A){
  const desk=(x,y,z,ry,w=1.5)=>{const g=new THREE.Group,a=(q,mt,px,py,pz)=>{const o=new THREE.Mesh(q,mt);o.position.set(px,py,pz);g.add(o)};const wd=loop.tops.getObjectByName('desk'+Math.round(w*10)).clone();wd.position.set(0,0,0);g.add(wd);for(let i=0;i<3;i++){a(new THREE.BoxGeometry(.38,.19,.012),M.beige,w/2-.25,.16+i*.21,.316);a(new THREE.BoxGeometry(.09,.012,.016),M.chrome,w/2-.25,.19+i*.21,.327)}add(g,null,x,y,z,ry);g.traverse(o=>{o.castShadow=o.receiveShadow=true});block(x,y+.38125,z,w/2,.38125,.36,ry)};
  {const y=Y[0];desk(-7.2,y,2.9,Math.PI/2+Math.PI,1.4);din(m.SchoolChair_01,-8.3,y+.02,2.7,4.5,{metal:1,ry:1.3});din(m.Television_01,-7.1,y+.7627,3.32,12,{ry:-1.9});fix(m.metal_trash_can,-11.1,y,4.2,.4);out.guardNote=paper(.21,.297,sheet('Семёнову',['Щит в щитовой мёртвый:','ввод сняли. Предохрани-','тель ПН-2 я унёс на','автодром, в кассу.','','Ключ от щитовой висит','на пульте колеса,','забыл отдать.','','         Ткач']),-7.1,y+.7668,2.62,-Math.PI/2+.12,-Math.PI/2);
   cot(-11.2,y,1.4)}
- function cot(x,y,z){const g=new THREE.Group,a=(q,mt,px,py,pz)=>{const o=new THREE.Mesh(q,mt);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;g.add(o)};for(const s of[-1,1]){for(const k of[-1,1])a(new THREE.CylinderGeometry(.02,.02,s<0?.95:.75,10),M.steel,k*.40,(s<0?.95:.75)/2,s*.95);a(new THREE.BoxGeometry(.8,.03,.03),M.steel,0,s<0?.93:.73,s*.95);a(new THREE.BoxGeometry(.8,.03,.03),M.steel,0,.36,s*.95);a(new THREE.BoxGeometry(.03,.04,1.9),M.steel,s*.40,.36,0)}const q=new THREE.BoxGeometry(.78,.13,1.86,10,2,20),b=q.attributes.position;for(let i=0;i<b.count;i++)if(b.getY(i)>0)b.setY(i,b.getY(i)+.02*Math.sin(b.getX(i)*9+b.getZ(i)*5)-.03*Math.exp(-(b.getZ(i)**2)*2));q.computeVertexNormals();a(q,dusty(0x5a5646,.95,1.4,.5),0,.44,0);add(g,null,x,y,z);block(x,y+.26,z,.42,.27,.97)}
+ function cot(x,y,z){const g=new THREE.Group,a=(q,mt,px,py,pz)=>{const o=new THREE.Mesh(q,mt);o.position.set(px,py,pz);o.castShadow=o.receiveShadow=true;g.add(o)};for(const s of[-1,1]){for(const k of[-1,1])a(new THREE.CylinderGeometry(.02,.02,s<0?.95:.75,10),M.steel,k*.40,(s<0?.95:.75)/2,s*.95);a(new THREE.BoxGeometry(.8,.03,.03),M.steel,0,s<0?.93:.73,s*.95);a(new THREE.BoxGeometry(.8,.03,.03),M.steel,0,.36,s*.95);a(new THREE.BoxGeometry(.03,.04,1.9),M.steel,s*.40,.36,0)}const q=new THREE.BoxGeometry(.78,.13,1.86,10,2,20),b=q.attributes.position;for(let i=0;i<b.count;i++)if(b.getY(i)>0)b.setY(i,b.getY(i)+.02*Math.sin(b.getX(i)*9+b.getZ(i)*5)-.03*Math.exp(-(b.getZ(i)**2)*2));q.computeVertexNormals();a(q,dusty(0x5a5646,.95,.3,'tick'),0,.44,0);add(g,null,x,y,z);block(x,y+.26,z,.42,.27,.97)}
  // ---- lecture hall: desks, chairs, the blackboard with the shift code
  const dl=[],cl=[];{const r=house.rooms.find(q=>q.id=='lecture'),y=r.y;for(let a=0;a<3;a++)for(let b=0;b<4;b++){if(a==1&&b==0||R()<.12)continue;const x=r.a+3.1+b*1.6+(R()-.5)*.3,z=r.z0+1.0+a*1.75+(R()-.5)*.25,t=R(),ry=1.57+(R()-.5)*(t<.25?1.2:.2);if(x>r.b-.6)continue;if(t<.1)dl.push(m4(x,y+.36,z,ry,1,1.5));else dl.push(m4(x,y,z,ry));block(x,y+.38,z,.3,.38,.32,ry);if(t>=.1&&R()<.8){const cx=x+.70;if(R()<.4)din(m.SchoolChair_01,cx,y+.02,z,4.5,{metal:1,ry:ry+Math.PI+(R()-.5)});else{cl.push(m4(cx,y,z,ry+Math.PI+(R()-.5)*.6));block(cx,y+.42,z,.2,.42,.2,ry)}}}
   const bt=canvasTex(1024,420,(g,w,h)=>{g.fillStyle='#1c2a25';g.fillRect(0,0,w,h);const q=rng(4);for(let i=0;i<90;i++){g.fillStyle=`rgba(190,200,190,${q()*.05})`;g.beginPath();g.ellipse(q()*w,q()*h,40+q()*190,10+q()*40,q()*3,0,7);g.fill()}g.fillStyle='rgba(226,228,218,.80)';g.font='italic 44px "Segoe Script","Comic Sans MS",cursive';g.fillText('Инструктаж смены.',54,78);g.fillText('Пульт: вход по коду дня.',54,158);g.font='italic 74px "Segoe Script","Comic Sans MS",cursive';g.fillText('26 . 04',96,276);g.strokeStyle='rgba(226,228,218,.7)';g.lineWidth=5;g.beginPath();g.ellipse(205,252,170,58,-.04,0,6.5);g.stroke();g.font='italic 36px "Segoe Script","Comic Sans MS",cursive';g.fillText('без точки!  не стирать!',420,276);g.fillText('Дежурный: Ковальчук',54,378)});
@@ -76,13 +72,15 @@ export function furnish(scene,M,{props:p,models:m,loop},P,house,A){
  {const y=Y[1];out.sideNote=null;fix(m.metal_trash_can,-6.35,y,4.1,1)}
  // ---- the switchroom: panels with knife switches, the fuse holder
  {const y=Y[0],g=new THREE.Group,a=(q,mt,x,yy,z,rx=0)=>{const o=new THREE.Mesh(q,mt);o.position.set(x,yy,z);o.rotation.x=rx;o.castShadow=o.receiveShadow=true;g.add(o);return o};
-  for(let i=0;i<4;i++){a(new THREE.BoxGeometry(1.08,2.15,.5),M.desk,(i-1.5)*1.1,1.075,0);a(new THREE.BoxGeometry(1.0,1.5,.02),M.black,(i-1.5)*1.1,1.25,.252)}
+  // porcelain: a foot, a glazed body with two skirts, its face where the clips are screwed on (z .305)
+  const glaze=dusty(0xb9b298,.24,.25,'plastic'),IN=[[.066,.108,.018,0,.271,.004],[.050,.092,.043,0,.2835,.006],[.062,.013,.034,.026,.283,.006],[.062,.013,.034,-.026,.283,.006]].map(([w,h,d,y,z,r])=>[new RoundedBoxGeometry(w,h,d,2,r),y,z]),insulator=(x,yy)=>{for(const [q,dy,z] of IN)a(q,glaze,x,yy+dy,z)};
+  for(let i=0;i<4;i++){a(new RoundedBoxGeometry(1.08,2.15,.5,2,.006),M.desk,(i-1.5)*1.1,1.075,0);a(new RoundedBoxGeometry(1.0,1.5,.02,1,.003),M.black,(i-1.5)*1.1,1.25,.252)}
   const gauge=canvasTex(256,256,(c)=>{c.fillStyle='#17170f';c.fillRect(0,0,256,256);c.fillStyle='#d8d2b8';c.fillRect(16,16,224,170);c.strokeStyle='#1b1a16';c.lineWidth=4;c.beginPath();c.arc(128,214,150,-2.4,-.74);c.stroke();for(let k=0;k<=12;k++){const q=-2.4+k*.138;c.beginPath();c.moveTo(128+Math.cos(q)*150,214+Math.sin(q)*150);c.lineTo(128+Math.cos(q)*132,214+Math.sin(q)*132);c.stroke()}c.fillStyle='#1b1a16';c.font='700 34px Arial';c.textAlign='center';c.fillText('V ~',128,150)}),gm=patch(new THREE.MeshStandardMaterial({map:gauge,roughness:.35}),{wetK:0});out.needles=[];
   for(let i=0;i<4;i++){const X=(i-1.5)*1.1;for(const k of[-1,1]){const q=a(new THREE.PlaneGeometry(.26,.26),gm,X+k*.24,1.78,.264);q.castShadow=false;const n=new THREE.Mesh(new THREE.BoxGeometry(.003,.12,.002).translate(0,.06,0),new THREE.MeshBasicMaterial({color:0x5e100c}));n.position.set(X+k*.24,1.69,.268);n.rotation.z=.85;g.add(n);out.needles.push(n)}
-   for(let k=0;k<3;k++){a(new THREE.BoxGeometry(.06,.10,.05),M.beige,X+(k-1)*.24,1.40,.28);a(new THREE.BoxGeometry(.06,.10,.05),M.beige,X+(k-1)*.24,1.08,.28);if(i!=1){const b=loop.fuse.getObjectByName('blade').clone();b.position.set(X+(k-1)*.24,1.24,.3112);g.add(b)}}}
+   for(let k=0;k<3;k++){for(const yy of[1.40,1.08])insulator(X+(k-1)*.24,yy);if(i!=1){const b=loop.fuse.getObjectByName('blade').clone();b.position.set(X+(k-1)*.24,1.24,.3112);g.add(b)}}}
   // the live panel: an empty clip where the fuse belongs and the big handle
   const X=-.55;out.fuse=new THREE.Group;const part=n=>loop.fuse.getObjectByName(n).clone();{const f=part('fuse'),q=new THREE.Group;f.position.set(0,-.032,0);q.add(f);q.rotation.z=Math.PI/2;out.fuse.add(q)}for(const yy of[1.370,1.110]){const c=part('clip');c.position.set(X,yy,.305);g.add(c)}out.fuse.position.set(X,1.24,.3152);g.add(out.fuse);
-  out.lever=new THREE.Group;const bar=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.34,12).translate(0,.17,0),M.chrome),kn=new THREE.Mesh(new THREE.SphereGeometry(.034,18,12).translate(0,.36,0),dusty(0x7c1912,.35,4,.1));out.lever.add(bar,kn);out.lever.position.set(-1.10,.80,.27);out.lever.rotation.x=2.4;g.add(out.lever);a(new THREE.BoxGeometry(.16,.30,.06),M.black,-1.10,.80,.27);
+  out.lever=new THREE.Group;const bar=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.34,12).translate(0,.17,0),M.chrome),kn=new THREE.Mesh(new THREE.SphereGeometry(.034,18,12).translate(0,.36,0),dusty(0x7c1912,.35,.1,'plastic'));out.lever.add(bar,kn);out.lever.position.set(-1.10,.80,.27);out.lever.rotation.x=2.4;g.add(out.lever);a(new RoundedBoxGeometry(.16,.30,.06,2,.008),M.black,-1.10,.80,.27);
   add(g,null,-20.0,y,-8.55,0);g.traverse(o=>{o.castShadow=o.receiveShadow=true});block(-20.0,y+1.1,-8.6,2.25,1.1,.30);
   paper(.30,.40,sheet('ПОРЯДОК',['1. Вставить ПН-2','2. Рукоять вверх,','   держать до щелчка']),-16.4,y+1.55,-8.88,0);fix(m.utility_box_02,-14.9,y,-8.4,0)}
  // ---- radiators, chairs and desks drawn in one go; plaster crumbs and papers on the floors

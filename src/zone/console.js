@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {canvasTex,rng} from './engine/util.js';
-import {patch} from './engine/mats.js';
+import {LITE,patch} from './engine/mats.js';
+import {tex} from './wood.js';
 import {boxes,inHouse,FH,Y0} from './build.js';
 
 /** The control room's furniture: the operator's desk with four live flat panels, the board on the wall, side desks and cabinets. World coordinates. */
@@ -12,8 +13,26 @@ export const DESK={x:55.8,z:-7.7,top:FLOOR+.76};
 export const SCREEN={x:DESK.x,y:DESK.top+.315,z:DESK.z-.14,w:.608,h:.38};
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const std=p=>new THREE.MeshStandardMaterial({roughness:.7,metalness:0,...p});
-/** painted or moulded surfaces that gather dust: a little darker in places, paler on top */
-export const dusty=(color,rough=.6,scale=1,dust=.35)=>patch(std({color,roughness:rough}),{uniforms:{uDu:{value:new THREE.Vector3(rough,scale,dust)}},head:'uniform vec3 uDu;',color:`vec3 aN=abs(WN); vec2 P2=((aN.y>.6?vOp.xz:aN.x>aN.z?vOp.zy:vOp.xy)+vWp.x*.05)*uDu.y; vec4 nA=texture(uNoise,P2*.7),nB=texture(uNoise,P2*3.1+.4); diffuseColor.rgb*=mix(.80,1.05,nA.r)*mix(.90,1.04,nB.g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.28,.24),uDu.z*smoothstep(.35,.7,nA.g+.2*nB.r)*smoothstep(.3,.9,WN.y)); gRough=clamp(uDu.x+.35*(nB.r-.4)+.25*smoothstep(.4,.9,WN.y),.12,1.);`,wetK:0});
+/** Painted, moulded and sewn surfaces of the furniture. Everything on them is as sharp as a scratch: aQ (sharpen) is the place on the thing in metres and its rubbed edge, so nothing is stretched or repeats
+ * from one thing to the next. kind: 'paint' over steel, chipped to it; 'plastic', polished on the edges; 'leather', cracked; 'tick', the striped cloth of a mattress. dust: how much lies on top. */
+const SKIN={
+ paint:`float k=nA.r*.40+nB.g*.36+nC.b*.24+aE*.12; float chip=smoothstep(.645,.655,k),halo=smoothstep(.595,.645,k); vec3 fe=mix(vec3(.17,.16,.15)*(.7+.6*nC.r),vec3(.11,.048,.022)*(.5+nB.r),smoothstep(.42,.60,nB.b*.6+nC.r*.4));
+  c*=mix(.86,1.06,nA.g)*mix(.93,1.05,nB.r); c=mix(c,c*vec3(.66,.52,.42),halo*.6); c=mix(c,c*1.5+.03,sc*.55); c=mix(c,fe,chip); r=mix(r+.18*(nB.b-.5)-.08*sc,.82,chip); h=(1.-chip)*.9+nF.g*.10;`,
+ plastic:`c*=mix(.84,1.08,nB.r)*mix(.95,1.05,nF.r); c=mix(c,c*1.8+.018,clamp(sc*.65+aE*.40*(.4+nC.g),0.,1.)); r=clamp(r+.22*(nB.g-.5)+.10*(nF.r-.5)-.18*aE+.10*sc,.12,1.); float gr=smoothstep(.50,.62,nB.b*.45+nA.b*.35+nC.b*.20); c+=vec3(.017,.015,.011)*gr; c*=1.-.18*gr; h=nF.g*.35;`,
+ leather:`float cr=min(abs(nC.r-.5),abs(nC.g-.5)*1.2); float cx=smoothstep(.030,.004,cr)*smoothstep(.40,.58,nB.r); c*=mix(.80,1.15,nB.g); c=mix(c,vec3(.075,.060,.045),clamp(cx*.55+aE*.35*nC.b+sc*.25,0.,1.)); r=clamp(r+.25*(nB.r-.5)+cx*.35,.2,1.); h=(1.-cx)*.8+nF.r*.45;`,
+ tick:`float w=max(fwidth(P2.x),1e-5),s1=abs(fract(P2.x/.055)-.5)*.055,s2=abs(fract(P2.x/.055+.5)-.5)*.055; float st=smoothstep(.0085+w,.0085,s1)*.85+smoothstep(.0016+w,.0016,s2)*.7; c=mix(vec3(.36,.335,.27),vec3(.10,.115,.16),clamp(st,0.,1.)); float th=(sin(P2.x*5200.)+sin(P2.y*5200.))*.25*smoothstep(.0008,.0002,w); c*=1.+th*.5; float so=smoothstep(.50,.53,nA.r*.55+nB.r*.35+nC.r*.10),rim=so*(1.-smoothstep(.53,.60,nA.r*.55+nB.r*.35+nC.r*.10)); c=mix(c,c*vec3(.52,.40,.26),so*.6+rim*.4); c*=mix(.75,1.05,nB.g); r=.95; h=th+nC.g*.8;`};
+export const dusty=(color,rough=.6,dust=.35,kind='paint')=>{const m=patch(std({color,roughness:rough}),{uniforms:{uDu:{value:new THREE.Vector2(rough,dust)},tS:{value:tex('veneer_arm'+(LITE?'_1k':''))}},vhead:'attribute vec3 aQ; varying vec3 vQ;',vert:'vQ=aQ;',head:'uniform vec2 uDu; uniform sampler2D tS; varying vec3 vQ;',color:`
+  vec2 P2=vQ.xy; float aE=vQ.z,r=uDu.x,h=0.; vec4 nA=texture(uNoise,P2*.62),nB=texture(uNoise,P2*3.1+.4),nC=texture(uNoise,P2*7.3+.2),nF=texture(uNoise,P2*31.); float sc=texture(tS,P2.yx*1.3).r; vec3 c=diffuseColor.rgb;
+  ${SKIN[kind]}
+  float du=smoothstep(.38,.62,nA.g*.4+nB.r*.35+nC.g*.25)*smoothstep(.55,.95,WN.y)*uDu.y; c=mix(c,vec3(.27,.25,.21)*(.8+.4*nF.b),du*.75); gRough=mix(r,.95,du); diffuseColor.rgb=c;`,
+  normal:`{ float hh=h*${kind==='paint'?'.00022':kind==='plastic'?'.00006':'.00030'}; vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 g=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2); normal=normalize(abs(dt)*normal-g*smoothstep(3.,.8,length(vViewPosition))); }`,wetK:0});m.userData.skin=1;return m};
+/** gives every thing with such a surface its aQ, before things are merged: each side is laid flat by itself, no two things alike */
+export function sharpen(scene){let seed=0;const done=new Set;scene.traverse(o=>{if(!o.isMesh||!o.material?.userData?.skin||done.has(o.geometry)&&o.geometry.attributes.aQ)return;
+ let g=o.geometry;if(g.attributes.aQ)return;const p=g.attributes.position,n=g.attributes.normal,ix=g.index,q=new Float32Array(p.count*3),round=/RoundedBox/.test(g.type)||g.type==='BoxGeometry'&&g.parameters?.radius,ox=(++seed*.618)%1,oy=(seed*.377)%1;
+ const lay=(i,x,y,z)=>{const X=p.getX(i),Y=p.getY(i),Z=p.getZ(i);const [u,v]=y>=x&&y>=z?[X,Z]:x>=z?[Z,Y]:[X,Y];q[i*3]=u+ox;q[i*3+1]=v+oy;q[i*3+2]=round?Math.min(1,Math.max(0,(1-Math.max(Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))))/.2)):0};
+ if(ix)for(let i=0;i<p.count;i++)lay(i,Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i)));
+ else for(let i=0;i<p.count;i+=3){const s=f=>Math.abs(f.call(n,i)+f.call(n,i+1)+f.call(n,i+2)),x=s(n.getX),y=s(n.getY),z=s(n.getZ);for(let k=0;k<3;k++)lay(i+k,x,y,z)}
+ g.setAttribute('aQ',new THREE.BufferAttribute(q,3));done.add(g)})}
 
 const rr=(w,h,r,Sh=THREE.Shape)=>{const s=new Sh,x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s};
 const mesh=(g,m,o={})=>{const q=new THREE.Mesh(g,m);q.castShadow=o.cast!==false;q.receiveShadow=true;return q};
@@ -57,7 +76,7 @@ const cable=(pts,r,m)=>mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pt
 
 export function buildConsole(M,scene,P,loop,tex){
  const out={screens:[],lamps:[],glow:[]};const root=new THREE.Group;scene.add(root);
- M.black=dusty(0x14150f+0x000204,.55,3,.25);M.key=dusty(0x202225,.62,5,.10);M.frame=dusty(0x101214,.42,5,.10);M.silver=dusty(0x9aa1a6,.38,4,.12);M.navy=dusty(0x18243f,.42,4,.12);M.top=dusty(0x3b4042,.55,.8,.10);M.beige=dusty(0x9f9a84,.5,1.3,.35);M.desk=dusty(0x5d665c,.55,.9,.3);M.chrome=dusty(0x8b8d8a,.32,2,.2);M.leather=dusty(0x1f1d1a,.5,2,.12);
+ M.black=dusty(0x141513,.55,.25,'plastic');M.key=dusty(0x202225,.62,.10,'plastic');M.frame=dusty(0x101214,.42,.10,'plastic');M.silver=dusty(0x9aa1a6,.38,.12,'plastic');M.navy=dusty(0x18243f,.42,.12,'plastic');M.top=dusty(0x3b4042,.50,.12);M.beige=dusty(0x9f9a84,.5,.35);M.desk=dusty(0x5d665c,.50,.3);M.chrome=dusty(0x8b8d8a,.32,.2,'plastic');M.leather=dusty(0x1f1d1a,.5,.12,'leather');
  const add=(g,m,x,y,z,ry=0,rx=0)=>{const o=g.isObject3D?g:mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,0,'YXZ');root.add(o);return o};
  const solid=(x,y,z,hx,hy,hz,ry=0,s)=>boxes.push({p:[x,y,z],h:[hx,hy,hz],q:new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry),s});
  const {x:cx,z:cz,top}=DESK,fy=FLOOR;
@@ -84,7 +103,7 @@ export function buildConsole(M,scene,P,loop,tex){
   const c=new THREE.LatheGeometry([[.018,.06],[.024,.055],[.03,.03],[.075,-.035],[.077,-.04],[.073,-.036],[.028,.026]].map(p=>new THREE.Vector2(...p)),28);const sh=add(c,M.black,bx-.12,top+.44,bz+.17,0,.5);sh.material=sh.material.clone?M.black:M.black;out.bulb=new THREE.Mesh(new THREE.SphereGeometry(.024,14,10),new THREE.MeshBasicMaterial({color:0x100d08}));out.bulb.position.set(bx-.12,top+.425,bz+.18);root.add(out.bulb);out.lampAt=V(bx-.12,top+.36,bz+.22)}
  const papers=canvasTex(1024,512,(g,w,h)=>{const r=rng(3);for(let k=0;k<4;k++){const X=k*256;g.fillStyle=['#c9bf9f','#d2cab0','#bdb291','#cbc3a8'][k];g.fillRect(X,0,256,h);g.fillStyle='rgba(38,36,34,.72)';g.font='700 15px "Courier New"';g.fillText(['СМЕННЫЙ ЖУРНАЛ','РАСПОРЯЖЕНИЕ','СХЕМА ПИТАНИЯ','ВЕДОМОСТЬ'][k],X+34,40);g.font='11px "Courier New"';for(let y=70;y<470;y+=16){let s='';while(s.length<26)s+=(r()<.2?String(r()*900|0):'абвгдежиклмнопрстуф'.slice(r()*9|0,9+r()*9|0))+' ';if(r()<.9)g.fillText(s.slice(0,28),X+22,y)}for(let i=0;i<14;i++){g.fillStyle=`rgba(96,66,30,${r()*.16})`;g.beginPath();g.ellipse(X+r()*256,r()*h,r()*60,r()*50,0,0,7);g.fill()}}});
  {const pm=patch(std({map:papers,side:2,roughness:.92}),{wetK:0});[[-1.42,.20,.2,0],[-1.50,.12,-.35,1],[.98,.24,.12,2],[-1.12,.28,.08,3],[1.50,.22,-.3,0]].forEach(([dx,dz,ry,k],i)=>{const g=new THREE.PlaneGeometry(.21,.297,4,4).rotateX(-Math.PI/2),u=g.attributes.uv,p=g.attributes.position;for(let q=0;q<u.count;q++){u.setX(q,(u.getX(q)+k)/4);p.setY(q,.004*Math.sin(p.getX(q)*22+i)*Math.cos(p.getZ(q)*17))}g.computeVertexNormals();add(g,pm,cx+dx,top+.004+i*.0012,cz+dz,ry).castShadow=false})}
- const mug=(x,y,z,c)=>{const g=new THREE.LatheGeometry([[0,0],[.036,0],[.039,.004],[.040,.09],[.041,.094],[.038,.094],[.036,.008],[0,.007]].map(p=>new THREE.Vector2(...p)),28),h=new THREE.TorusGeometry(.024,.0052,8,18,Math.PI*1.1).rotateZ(-Math.PI/2-.15).translate(.040,.048,0);const o=new THREE.Group;const m=dusty(c,.28,4,.2);m.side=2;o.add(mesh(g,m),mesh(h,m));o.position.set(x,y,z);o.rotation.y=x*7;scene.add(o);P.add(o,.32,{re:.18,fr:.6,ccd:true});return o};
+ const mug=(x,y,z,c)=>{const g=new THREE.LatheGeometry([[0,0],[.036,0],[.039,.004],[.040,.09],[.041,.094],[.038,.094],[.036,.008],[0,.007]].map(p=>new THREE.Vector2(...p)),28),h=new THREE.TorusGeometry(.024,.0052,8,18,Math.PI*1.1).rotateZ(-Math.PI/2-.15).translate(.040,.048,0);const o=new THREE.Group;const m=dusty(c,.28,.2,'plastic');m.side=2;o.add(mesh(g,m),mesh(h,m));o.position.set(x,y,z);o.rotation.y=x*7;scene.add(o);P.add(o,.32,{re:.18,fr:.6,ccd:true});return o};
  mug(cx+.70,top+.002,cz+.30,0x2f3a3d);mug(cx+1.36,top+.002,cz-.02,0x5d2018);
  // --- the operator's chair, pushed back; it rolls when it is bumped
  {const g=new THREE.Group;const a=(q,m,x,y,z,rx=0,ry=0)=>{const o=mesh(q,m);o.position.set(x,y,z);o.rotation.set(rx,ry,0);g.add(o)};a(new RoundedBoxGeometry(.48,.09,.46,4,.035),M.leather,0,.47,0);a(new RoundedBoxGeometry(.44,.46,.08,4,.034),M.leather,0,.86,.22,.16);a(new THREE.BoxGeometry(.05,.34,.015),M.black,0,.62,.245,.10);a(new THREE.CylinderGeometry(.026,.03,.34,14),M.chrome,0,.27,0);

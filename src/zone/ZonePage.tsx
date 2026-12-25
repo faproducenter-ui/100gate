@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import type {Door,DoorSound} from '../loop/door';
 import * as T from 'three';
 import {Archive,Menu} from 'lucide-react';
 import {GATE,guessQuality,SCREEN,START,ZoneWorld} from './world.js';
@@ -9,7 +10,7 @@ import {LoadingController,type TaskSpec} from '../boot/loading';
 import {LoadingScreen} from '../boot/screen';
 import {breakAd,gameplay as tellPlatform,onPlatformPause,platformLang,platformPaused,toggleFullscreen,YANDEX} from '../platform';
 import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
-import {drain,ending,ENDINGS_KEY,ITEMS,newZoneSave,objective,readEndings,tapesFound,type EndingId,pickSpot,readZone,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type Outcome,type ZoneSave} from './story';
+import {drain,ending,ENDINGS_KEY,ITEMS,newZoneSave,objective,readEndings,tapesFound,type EndingId,pickSpot,readZone,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type ZoneSave} from './story';
 import {HUB,qualityChosen,readSettings,sanitizeSettings,SETTINGS_KEY,write,type Panel,type Settings,type UIAction} from './settings';
 import {FrameQueue,Governor} from './quality';
 import {IsoSound} from './sound';
@@ -62,6 +63,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const persist=()=>{
       if(!world||mode!=='play')return;
       const p=world.pl.pos;if(arrive<0)save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
+      save={...save,leaves:Object.fromEntries(world.inn.leaves.map(d=>[d.id,Math.round(d.angle*1000)/1000]))};
       kept=save;if(!write(ZONE_SAVE,save)&&!saveWarned){saveWarned=true;inform('Сохранение на устройстве недоступно.');}
     };
     const emit=()=>{const film_=mode==='film';setView({mode,panel,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
@@ -86,7 +88,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       w.inn.fuse.visible=save.fuse;
       if(now){
         w.setPower(save.power&&!save.cut,true);w.setFeeders(save.feeders,true);w.setGate(save.gate,true);w.inn.lever.rotation.x=save.power&&!save.cut?LEVER_ON:LEVER_OFF;
-        for(const id of ['switch','control'] as const)w.inn.doors[id].set(save.doors[id],1);
+        for(const id of ['switch','control'] as const)w.inn.doors[id].start=save.doors[id]?9:0;
+        for(const d of w.inn.leaves)d.set(save.leaves?.[d.id]??d.start);
       }
       desk.s={login:save.login,arms:save.arms,feeders:save.feeders,line:save.line,gate:save.gate};desk.dirty=true;
     };
@@ -97,13 +100,22 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       else if(o.sound==='off'){ui.lever(settings,true);snd?.creak(w.inn.lever.getWorldPosition(V()),1,90,2);}
       else if(o.sound==='feeder'){ui.lever(settings,true);w.setFeeders(save.feeders);w.feederEvent(o.feeder!);if(o.feeder===0)snd?.creak(w.feederPlace(0),1,95,4);else if(o.feeder===2)snd?.at(w.feederPlace(2),'clack',.8,{at:.5,rate:.8});}
       else if(o.sound==='phone')ui.cue('switch',settings);
-      if(o.door){const d=w.inn.doors[o.door];if(save.doors[o.door]!==d.open)d.toggle(w.pl.pos);ui.cue(save.doors[o.door]?'door':'shut',settings);}
+      if(o.door){const d=w.inn.doors[o.door];if(save.doors[o.door]){if(d.pulls(w.pl.pos))w.pl.tug();d.open('player');}else d.shut('player');}
       if(save.power&&!was.power)w.setPower(true);if(save.cut&&!was.cut)w.setPower(false);
       if(o.notice)inform(o.notice);
       if(o.doc){doc=o.doc;keys.clear();unlock();ui.cue(o.doc.paper?'paper':'ui',settings);}
       if(o.pc)startPc();
       if(save!==was){sync(false);persist();}
       emit();
+    };
+    /** a door is heard from where it hangs, whoever moves it */
+    const doorSound=(d:Door,s:DoorSound)=>{
+      const p=d.place(V()),m=d.metal;if(!snd)return;const say=(n:string,v:number,o={})=>snd!.at(p,n,v*settings.effects,o);
+      if(s==='handle')say('latch',.55,{rate:m?.72:1.25,lp:m?3000:6000});
+      else if(s==='latch')say('open',m?.8:.6,{rate:m?.8:1});
+      else if(s==='move'){if(m)snd.creak(p,.7*settings.effects,120,1.2);else say('creak',.5,{rate:.8});}
+      else if(s==='shut'){say('shut',m?.9:.8,{rate:m?.72:1});if(m)say('slam',.35,{rate:.9,lp:2600});}
+      else say(m?'mhit':'whit',s==='bump'?.55:.22,{rate:.7,lp:1800});
     };
     const deskEvent=(e:OsEvent)=>{
       if(e==='click')ui.mouse(settings);
@@ -145,9 +157,11 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       const s=w.swing();
       if(s?.sw){const k=Math.cos(w.pl.yaw-s.sw.o.rotation.y);s.sw.v+=(k>0?1:-1)*1.9;snd?.creak(s.sw.o.position,.6,430,1.1);return;}
       if(s?.mg){w.A.mgr.push(1.3);snd?.creak(w.A.mgr.o.position,.8,300,1.8);return;}
-      const l=w.look();if(!l?.e)return;
-      if(l.e.mass<30&&!l.e.hinge){w.grab(l.e);ui.cue('take',settings);}
-      else{w.push(l,l.e.hinge?1.6:1.1);snd?.creak(l.e.o.position,.5,300,1.1);}
+      const l=w.look();
+      if(l?.door){if(l.door.toggle()&&l.door.pulls(w.pl.pos))w.pl.tug();emit();return;}
+      if(!l?.e)return;
+      if(l.e.mass<30){w.grab(l.e);ui.cue('take',settings);}
+      else{w.push(l,1.1);snd?.creak(l.e.o.position,.5,300,1.1);}
       emit();
     };
     const lamp=()=>{
@@ -274,23 +288,26 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const dir=V(),upv=V(),pt=V(),eyeQ=new T.Quaternion(),eyeP=V();
     const aim=()=>{
       const w=world!;w.cam.getWorldDirection(dir);
-      for(const id of ['switch','control'] as const){const d=w.inn.doors[id];pt.set(d.w*.72,1.05,0).applyAxisAngle(V(0,1,0),d.o.rotation.y).add(d.o.position);w.items.spots['door:'+id].copy(pt);}
-      const was=aimed+'|'+(thing?.label??'');
+      for(const id of ['switch','control'] as const)w.inn.doors[id].place(w.items.spots['door:'+id]);
+      const was=aimed+'|'+(thing?.label??'')+(thing?.verb??'');
       aimed=w.held||pcWant?'':pickSpot(save,w.items.spots,w.cam.position,dir,(id,p)=>!!SPOTS[id]!.far||w.clear(pt.set(p.x,p.y,p.z)))??'';
+      const seen=w.held||pcWant?null:w.look(),leaf=seen?.door;
+      // the whole leaf answers, not the handle alone
+      if(leaf?.metal&&!aimed)aimed='door:'+leaf.id;
       thing=undefined;
       if(w.held)thing={label:'Положить',verb:''};
       else if(!aimed&&!pcWant){
-        const s=w.swing(),l=s?null:w.look();
-        if(s)thing={label:s.mg?'Карусель':'Качели',verb:'толкнуть'};else if(l?.e)thing=l.e.hinge?{label:'Дверь',verb:'толкнуть'}:l.e.mass<30?{label:'',verb:'взять'}:{label:'',verb:'толкнуть'};
+        const s=w.swing(),l=s?null:seen;
+        if(s)thing={label:s.mg?'Карусель':'Качели',verb:'толкнуть'};else if(leaf)thing={label:'Дверь',verb:leaf.isOpen?'закрыть':'открыть'};else if(l?.e)thing=l.e.mass<30?{label:'',verb:'взять'}:{label:'',verb:'толкнуть'};
       }
-      if(was!==aimed+'|'+(thing?.label??'')||frames%30===0)emit();
+      if(was!==aimed+'|'+(thing?.label??'')+(thing?.verb??'')||frames%30===0)emit();
     };
     const markers=()=>{
       const w=world!,list:Mark[]=[],c=w.cam;
       if(!pcWant&&!coarse)for(const [id,def] of Object.entries(SPOTS)){
         const p=w.items.spots[id];if(!p||!def.when(save))continue;const d=p.distanceTo(c.position);if(d>def.reach+1.3)continue;
         pt.copy(p).project(c);if(pt.z>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1)continue;const x=(pt.x+1)/2,y=(1-pt.y)/2;
-        if(id!==aimed&&!def.far&&!w.clear(pt.copy(p)))continue;list.push({id,label:def.label,verb:def.verb,x,y,aimed:id===aimed,hold:!!def.hold});
+        if(id!==aimed&&!def.far&&!w.clear(pt.copy(p)))continue;list.push({id,label:def.label,verb:id.startsWith('door:')&&w.inn.doors[id.slice(5) as DoorId].isOpen?'закрыть':def.verb,x,y,aimed:id===aimed,hold:!!def.hold});
       }
       if(list.length||marks.length){marks=list;emit();}
     };
@@ -387,7 +404,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         next=new ZoneWorld(surface);if(!picked)settings={...settings,quality:guessQuality(next.r.getContext(),coarse)};
         next.shadows=settings.shadows;await next.load(settings.quality,ctl);
         if(disposed||id!==attempt){next.dispose();return;}
-        world=next;options();ctl.start('frame');first=true;
+        world=next;next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';}else toTitle();emit();
         if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,arrive,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass}});
       }catch(error){

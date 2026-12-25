@@ -9,7 +9,7 @@ import {mergeStatic,freeze,Culler} from './engine/opt.js';
 import {loadAll,populate} from './props.js';
 import {boxes,buildInstitute,buildBlock,buildGate,letters,GATE,HOUSE_INV,inHouse,FH,Y0} from './build.js';
 import {SIDE} from './os';
-import {buildConsole,DESK,FLOOR,SCREEN} from './console.js';
+import {buildConsole,DESK,FLOOR,SCREEN,sharpen} from './console.js';
 import {furnish} from './interior.js';
 import {buildItems} from './items.js';
 import {Feed} from './feed.js';
@@ -70,9 +70,9 @@ export class ZoneWorld{
   for(const b of boxes)P.box(b,b.s||(b.inv?null:'inside'));P.ground(ground.geometry);for(const [o,s] of A.colliders)P.mesh(o,s);for(const [x,z,rr,h] of veg.trunks)P.cyl(x,height(x,z)-.2,z,rr*1.05+.03,Math.min(h,6));
   this.gateBodies=this.gateParts.leaves.map(g=>{const b=P.w.createRigidBody(P.R.RigidBodyDesc.kinematicPositionBased().setTranslation(g.position.x,g.position.y,g.position.z)),c=P.w.createCollider(P.R.ColliderDesc.cuboid(GATE.half/2,GATE.h/2,.14).setTranslation(0,GATE.h/2,0),b);P.surf.set(c.handle,'metal');return b});
   P.w.step(P.ev);
-  this.items.rest();
-  const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...Object.values(inn.doors).map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,this.menu.root,ground]);
-  mergeStatic(scene,mov);ctl.done('build');
+  this.items.rest();for(const d of inn.leaves)d.measure();
+  const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...inn.leaves.map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,this.menu.root,ground]);
+  sharpen(scene);mergeStatic(scene,mov);ctl.done('build');
   await ctl.track('textures',Promise.all(pend));
   ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
   ctl.start('shaders');await breathe();
@@ -116,7 +116,7 @@ export class ZoneWorld{
  setGate(on,now=false){this.gateTo=on?1:0;if(now){this.gate=this.gateTo;this.poseGate()}}
  poseGate(){const a=ease(this.gate)*1.72;this.gateParts.leaves.forEach((g,i)=>{const k=i?1:-1,hx=GATE.x+k*GATE.half,ang=-k*a*-1;const dx=-k*GATE.half/2*Math.cos(a),dz=-GATE.half/2*Math.sin(a);g.position.set(hx+dx,.04,GATE.z+dz);g.rotation.y=-k*a;const q=this._q??=new THREE.Quaternion;q.setFromAxisAngle(V(0,1,0),g.rotation.y);this.gateBodies[i].setNextKinematicTranslation(g.position);this.gateBodies[i].setNextKinematicRotation(q)})}
  /** the thing right in front of the eyes */
- look(max=2.2){this.cam.getWorldDirection(this.dir);const h=this.P.ray(this.cam.position,this.dir,max,this.pl.c);if(!h)return null;return{e:this.P.byH.get(h.collider.handle),h}}
+ look(max=2.2){this.cam.getWorldDirection(this.dir);const h=this.P.ray(this.cam.position,this.dir,max,this.pl.c);if(!h)return null;const door=this.P.doors.get(h.collider.handle);return{e:this.P.byH.get(h.collider.handle),door:h.timeOfImpact<=1.9?door:undefined,h}}
  /** nothing solid between the eyes and the point (the thing itself may be solid) */
  clear(p,slack=.32){const d=this.tmp.copy(p).sub(this.cam.position),l=d.length();if(l<.4)return true;const h=this.P.ray(this.cam.position,d.divideScalar(l),l,this.pl.c);return !h||h.timeOfImpact>l-slack||!!this.P.byH.get(h.collider.handle)}
  swing(){const {cam,A}=this;cam.getWorldDirection(this.dir);const t=V();for(const s of A.swings){t.copy(s.o.position);t.y-=1.6;t.sub(cam.position);if(t.length()<2.6&&t.normalize().dot(this.dir)>.8)return{sw:s}}t.copy(A.mgr.o.position);t.y+=.7;t.sub(cam.position);if(t.length()<2.6&&t.normalize().dot(this.dir)>.6)return{mg:true};return null}
@@ -127,7 +127,7 @@ export class ZoneWorld{
  surface(){const p=this.pl.pos,h=this.P.ray({x:p.x,y:p.y,z:p.z},{x:0,y:-1,z:0},1.7,this.pl.c),s=h&&this.P.surf.get(h.collider.handle);if(s=='ground'||!s){if(height(p.x,p.z)<U.uLevel.value-.004)return'puddle';return smp(p.x,p.z,1)<.45||smp(p.x,p.z,2)>.6?'soft':'hard'}return s}
  /** Physics at a steady 60 steps a second, whatever the picture does. */
  physics(dt,cb){const {P,pl}=this;this.acc+=dt;let n=0;while(this.acc>=1/60&&n++<5){this.acc-=1/60;const h=this.held;if(h){this.cam.getWorldDirection(this.dir);const p=h.b.translation(),t=this.tmp.copy(this.cam.position).addScaledVector(this.dir,1.15).sub(p);t.y-=.16;if(t.length()>1.9)this.release();else{t.multiplyScalar(11);const m=t.length();if(m>7)t.multiplyScalar(7/m);h.b.setLinvel(t,true)}}
-   pl.fixed(1/60,cb);const feet={x:pl.pos.x,z:pl.pos.z};for(const d of Object.values(this.inn.doors))d.fixed(1/60,feet);
+   pl.fixed(1/60,cb);for(const d of this.inn.leaves)d.fixed(1/60,pl);
    if(this.gate!==this.gateTo){this.gate=clamp(this.gate+Math.sign(this.gateTo-this.gate)/60/7.5);this.poseGate()}
    P.step(cb.hit);for(const a of this.A.anim)a(1/60,this.t,U.uWind.value,pl.pos)}if(n>5)this.acc=0;const a=this.acc*60;P.sync(a);return a}
  electric(dt){this.powerT=(this.powerT??99)+dt;const t=this.powerT,on=this.powerOn,L=this.inn;let k=on?1:0;if(on&&t<3.2){const s=this.calm?1:Math.sin(t*61)*Math.sin(t*23.7);k=t<.25?0:t<2.2?(s>.15?.75:.06):lerp(.6,1,(t-2.2))}this.power+=(k-this.power)*Math.min(1,dt*(on&&t<3?30:6));const p=this.power;
