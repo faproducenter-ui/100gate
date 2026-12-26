@@ -10,11 +10,14 @@ def rounded(w,h,r,n):
     """a rectangle with round corners, points in the XZ plane"""
     return [(sx*(w/2-r)+r*math.cos(q),sz*(h/2-r)+r*math.sin(q)) for sx,sz,q0 in((1,1,0),(-1,1,PI/2),(-1,-1,PI),(1,-1,PI*1.5)) for q in(q0+PI/2*i/n for i in range(n+1))]
 
+def oldwood(name,along,seed):
+    """a slat split off with a knife years ago: the grain stands out, brown and shiny where hands have held it, dirt in the cuts"""
+    k=N(name);g=k.noise(230,6,.68,along,seed);f=k.noise(900,3,.6,along,seed+1);big=k.noise(16,5,.6,seed=seed+2);e=k.edge(.0016);cav=k.cavity(.006)
+    col=k.mix(k.step(g,.34,.66),lin(0x2a1b10),lin(0x6b4c30));col=k.mix(k.math('MULTIPLY',k.step(f,.50,.70),.55),col,lin(0x170e08));col=k.mix(k.math('MULTIPLY',k.step(big,.44,.68),.55),col,lin(0x2c1c11))
+    col=k.mix(k.math('MULTIPLY',e,.45),col,lin(0x8a6a48));col=k.mix(k.math('MULTIPLY',k.step(cav,.10,.7),.8,clamp=True),col,lin(0x0d0805));return k.done(col,k.math('ADD',.40,k.math('MULTIPLY',g,.28)),0,k.math('ADD',k.math('MULTIPLY',g,.8),k.math('MULTIPLY',f,.3)),.00035)
 def cross():
     """two slats hacked out with a knife, let into one another and tied with twine; 22 cm, darkened by hands"""
-    wd=wood('wd',None,1.,(1,1,.06),4);wx=wood('wx',None,1.,(.06,1,1),9);tw=cloth('tw',0x8a744c,3,.12);P=[];r=random.Random(5)
-    for m in(wd,wx):
-        n=m.node_tree.nodes;p=next(x for x in n if x.type=='BSDF_PRINCIPLED')
+    wd=oldwood('wd',(1,1,.05),4);wx=oldwood('wx',(.05,1,1),9);tw=cloth('tw',0x8a744c,3,.12);P=[];r=random.Random(5)
     def slat(L,w,d,seed,seg,lie=False):
         """cut flats, never quite the same width twice"""
         def f():
@@ -52,11 +55,11 @@ def scanner():
     add('scanner',slab(W,H,D,.0095,8),body,(0,.0004,0),r=.0016,lo_r=.0012,lo_make=slab(W,H,D,.0095,3),hi=[extra(slab(W+.0004,H+.0004,.0030,.0097,10)(),rim,(0,.0004,0)),extra(box_bm(.0010,.0030,.0180),rim,(W/2+.0003,.0004,.030)),extra(box_bm(.0010,.0030,.0090),rim,(W/2+.0003,.0004,.008))])
     r=random.Random(3);cr=[]
     for q in(-2.9,-2.55,-2.2,-1.85,-1.62):
-        x,z=.0315,.0690;p=[(x,z)];L=r.uniform(.016,.042)
+        x,z=.0318,.0655;p=[(x,z)];L=r.uniform(.016,.042)
         for i in range(5):q+=r.uniform(-.28,.28);x+=math.cos(q)*L/5;z+=math.sin(q)*L/5;p.append((x,z))
-        cr+=[extra(box_bm(math.dist(u,v),.0002,.00022),white,((u[0]+v[0])/2,-.0046,(u[1]+v[1])/2),(0,-math.atan2(v[1]-u[1],v[0]-u[0]),0)) for u,v in zip(p,p[1:])]
-    add('scanner',slab(W-.0030,H-.0030,.0010,.0082,6),gl,(0,-.0041,0),r=.0002,lo_r=0,lo_make=slab(W-.0030,H-.0030,.0010,.0082,3),hi=cr)
-    add('glass',lambda:box_bm(.0660,.0003,.1370),gl,(0,-.0049,-.0010),r=0)
+        cr+=[extra(box_bm(math.dist(u,v),.0002,.00022),white,((u[0]+v[0])/2,-.0051,(u[1]+v[1])/2),(0,-math.atan2(v[1]-u[1],v[0]-u[0]),0)) for u,v in zip(p,p[1:])]
+    add('scanner',slab(W-.0030,H-.0030,.0010,.0082,6),gl,(0,-.0041,0),r=.0002,lo_r=0,lo_make=slab(W-.0030,H-.0030,.0010,.0082,3))
+    add('glass',lambda:box_bm(.0660,.0003,.1370),gl,(0,-.0049,-.0010),r=0,hi=cr)
     add('scanner',slab(.0230,.0230,.0016,.0050,5),body,(-.0205,.0052,.0560),r=.0005,lo_r=0,lo_make=slab(.0230,.0230,.0016,.0050,2),hi=[extra(cyl_bm(.0042,.0010,24),gl,(-.0205+x,.0062,.0560+z),FR) for x,z in((-.005,.005),(.005,-.005))])
     # the clamp: a strip over the back and two claws on the sides
     add('scanner',lambda:box_bm(W+.0050,.0014,.0130),st,(0,.0062,.0600-.034),r=.0004,lo_r=0)
@@ -77,7 +80,7 @@ def scanner():
         return o+[p[-1]]
     add('scanner',lambda:tube_bm(smooth(k,6),.0016,12),blk,r=0,lo_make=lambda:tube_bm(smooth(k,2),.0016,5));add('scanner',lambda:box_bm(.0110,.0062,.0140),blk,(0,.0004,-.0835),r=.0010,lo_r=.0008)
     add('scanner',lambda:cyl_bm(.0042,.0060,20),st,(.0345,.0040,bz-.004),(0,PI/2,0),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0042,.0060,10))
-    f=build('scanner',P,1024,cage=.0010,ray=.003,weights={'glass':.4});return f,f,(.75,-2,.55)
+    f=build('scanner',P,1024,cage=.0010,ray=.003,weights={'glass':.8});return f,f,(.75,-2,.55)
 
 def cam():
     """a home video camera of the time: a grey body with a carrying hand strap, the lens in front, an eyepiece behind, a door for the small cassette on the side"""
