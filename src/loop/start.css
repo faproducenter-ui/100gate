@@ -1,0 +1,39 @@
+/* What stands before the menu: the warning and the story in slides. Colours and letters are the menu's (menu.css). Sizes are for 1920 x 1080. */
+#start{--bone:#d8d0b8;--dull:#8d8673;--rust:#7a2117;--u:max(calc(100vh/1080),.62px);--t:calc(var(--u)*var(--ts,1));--side:max(7%,env(safe-area-inset-left));
+ position:fixed;inset:0;z-index:2147482000;overflow:hidden;background:#050706;color:var(--bone);font:400 calc(31*var(--t))/1.45 "Gate Type",monospace;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent;transition:opacity .9s linear}
+#start.st-out{opacity:0;pointer-events:none}#start *{box-sizing:border-box}
+#start button{font:inherit;color:inherit;margin:0;padding:0;border:0;border-radius:0;background:none;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+#start h1,#start h2,#start p{margin:0;font-weight:400}
+.st-grain{position:absolute;inset:-50%;opacity:.07;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:st-grain 1s steps(6) infinite}
+#start[data-calm=true] .st-grain{animation:none}
+@keyframes st-grain{0%{transform:translate(0,0)}20%{transform:translate(-7%,4%)}40%{transform:translate(5%,-6%)}60%{transform:translate(-3%,8%)}80%{transform:translate(8%,2%)}100%{transform:translate(-5%,-3%)}}
+
+/* the warning */
+.st-warn{position:absolute;inset:0;display:grid;place-items:center;padding:max(3vh,env(safe-area-inset-top)) max(6%,env(safe-area-inset-right)) max(3vh,env(safe-area-inset-bottom)) max(6%,env(safe-area-inset-left));opacity:0;transition:opacity .8s linear}
+.st-warn.st-on{opacity:1}.st-warn.st-off{opacity:0;transition-duration:.9s}
+.st-warn>div{display:grid;grid-template-columns:auto 1fr;column-gap:calc(76*var(--u));align-items:start;width:min(calc(1340*var(--t)),100%)}
+.st-age{position:relative;width:calc(238*var(--u));height:calc(238*var(--u));display:grid;place-items:center;font:400 calc(92*var(--u))/1 "Gate Stencil",sans-serif;color:var(--bone)}
+.st-age svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.st-age span{position:relative}
+.st-warn h1{font:400 calc(86*var(--t))/1 "Gate Stencil",sans-serif;letter-spacing:.05em;margin-bottom:calc(30*var(--u))!important}
+#start .st-warn p+p{margin-top:calc(26*var(--u))}
+.st-calm{display:flex;flex-wrap:wrap;align-items:center;min-height:max(44px,calc(56*var(--u)));margin-top:calc(34*var(--u))!important;text-align:left}.st-calm i{font-style:normal;color:var(--dull);padding:0 .5em}.st-calm b{font-weight:400;min-width:10ch;text-align:center}.st-calm:hover i,.st-calm:focus-visible i{color:var(--bone)}
+.st-press{color:var(--dull);margin-top:calc(26*var(--u))!important}
+
+/* the story */
+.st-story{position:absolute;inset:0;cursor:none}.st-story[hidden]{display:none}
+.st-slide{position:absolute;left:50%;top:50%;width:max(100vw,177.78vh);height:max(100vh,56.25vw);transform:translate(-50%,-50%);opacity:0;transition:opacity .25s linear}.st-slide.st-lit{opacity:1;transition-duration:.5s}
+.st-slide img{position:absolute;display:block;-webkit-user-drag:none}.st-slide img:first-child{inset:0;width:100%;height:100%}
+/* the dark is one sheet with a soft hole, and only the sheet moves */
+.st-dark{position:absolute;left:-150vmax;top:-150vmax;width:300vmax;height:300vmax;will-change:transform;pointer-events:none;background:radial-gradient(circle closest-side,rgba(5,7,6,0) 0,rgba(5,7,6,.10) 6%,rgba(5,7,6,.52) 10.5%,rgba(5,7,6,.84) 15.5%,rgba(5,7,6,.945) 22%,rgba(5,7,6,.955) 100%)}
+.st-foot{position:absolute;left:0;right:0;bottom:0;height:46%;pointer-events:none;background:linear-gradient(to top,rgba(5,7,6,.86),rgba(5,7,6,0))}
+.st-top{position:absolute;left:var(--side);right:max(7%,env(safe-area-inset-right));top:max(5.5%,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;color:var(--dull);z-index:2}
+.st-skip{min-height:max(48px,calc(56*var(--u)));display:flex;align-items:center;gap:.7em}.st-skip kbd{font:inherit;border:1px solid currentColor;padding:.05em .45em}.st-skip:hover,.st-skip:focus-visible{color:var(--bone)}
+.st-text{position:absolute;left:50%;bottom:max(7.5%,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(1180*var(--t)),64%);text-align:center;transition:opacity .25s linear;pointer-events:none}.st-text h2{font:400 calc(74*var(--t))/1.05 "Gate Stencil",sans-serif;letter-spacing:.05em;margin-bottom:calc(20*var(--u))!important}.st-text p{text-wrap:balance}
+.st-go{position:absolute;bottom:max(7%,env(safe-area-inset-bottom));min-width:max(64px,calc(120*var(--u)));min-height:max(64px,calc(120*var(--u)));display:grid;place-items:center;z-index:2;opacity:.8;transition:opacity .12s}.st-go:hover,.st-go:focus-visible{opacity:1}.st-go[hidden]{display:none}
+.st-go svg{width:calc(104*var(--u));min-width:52px;overflow:visible}.st-go path{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.st-prev{left:max(calc(var(--side) - 1.2%),env(safe-area-inset-left))}.st-next{right:max(5.8%,env(safe-area-inset-right))}
+.st-begin{font:400 calc(54*var(--t))/1 "Gate Stencil",sans-serif!important;letter-spacing:.05em;opacity:1}.st-begin span{position:relative}.st-begin::before{content:"";position:absolute;left:calc(-22*var(--u));right:calc(-30*var(--u));top:24%;bottom:24%;background:url(/assets/loop/menu/stroke2.webp) 0 50%/100% 100% no-repeat}
+.st-gone .st-text,.st-gone .st-go,.st-gone .st-top{opacity:0;transition:opacity .25s linear}
+@media (max-aspect-ratio:3/2){.st-text{width:min(calc(1180*var(--t)),54%)}}
+@media (max-height:520px){.st-warn>div{column-gap:36px}#start{--u:.60px;--t:calc(var(--u)*min(var(--ts,1),1.16))}.st-calm{min-height:44px;margin-top:6px!important}.st-press{margin-top:6px!important}.st-text{width:60%}.st-foot{height:58%}}
+@media (pointer:coarse){.st-skip kbd{display:none}.st-story{cursor:auto}}

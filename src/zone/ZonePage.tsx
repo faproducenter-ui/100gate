@@ -7,6 +7,7 @@ import {U} from './engine/mats.js';
 import {travel} from '../film/gesture';
 import {LoadingController,type TaskSpec} from '../boot/loading';
 import {LoadingScreen} from '../boot/screen';
+import {nextStart,runStart,type StartPlan} from '../loop/start';
 import {breakAd,gameplay as tellPlatform,onPlatformPause,platformLang,platformPaused,toggleFullscreen,YANDEX} from '../platform';
 import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
 import {drain,ending,ENDINGS_KEY,ITEMS,newZoneSave,objective,readEndings,tapesFound,type EndingId,pickSpot,readZone,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type ZoneSave} from './story';
@@ -38,6 +39,8 @@ export default function ZonePage(){
 
 const speak=(s:Settings)=>setLang(s.lang==='auto'?pickLang(platformLang()):s.lang);
 
+/** the warning and the story are shown once for a page, not again after a change of quality */
+let greeted=false;
 function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{});
@@ -55,6 +58,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     // the computer: want = the player goes to it or sits at it; pcK = how far he has come, 0..1
     let pcWant=false,pcOn=false,pcAuto=false,pcK=0;const from={p:V(),q:new T.Quaternion(),fov:70};
     let filmT=0,filmGo=false,arrive=-1,shown='',titleOut=0,outK=0,torch=0,fadeIn=1;
+    // what stands before the menu covers the page: the world waits, only its sound goes on
+    let covered=false,uncover:(()=>void)|undefined;
     const ui=new IsoSound(),keys=new Set<string>(),governor=new Governor(coarse?1:0),queue=new FrameQueue();
     const touch={x:0,z:0,run:false,crouch:false};
     const desk=new Desktop({login:save.login,arms:save.arms,feeders:save.feeders,line:save.line,gate:save.gate},e=>deskEvent(e));
@@ -199,12 +204,14 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const toTitle=()=>{persist();unlock();mode='title';panel=null;doc=undefined;ended=false;outK=0;pcWant=pcOn=false;pcK=0;notice=goal='';aimed='';thing=undefined;marks=[];holding=false;world!.held&&world!.release(false);
       desk.s={login:true,arms:null,feeders:[true,false,true],line:false,gate:false};desk.dirty=true;world!.setPower(true,true);emit();};
 
+    const greet=(plan:StartPlan)=>{covered=true;uncover=runStart(plan,{wake,audio:()=>ui.output,patch:p=>dispatch.current({type:'settings',patch:p}),done:()=>{covered=false;uncover=undefined;fadeIn=0;prev=performance.now();}});};
     dispatch.current=a=>{
       if(mode==='loading'||mode==='error')return;
       wake();
       switch(a.type){
         case 'step':ui.vcr('step',settings);return;
         case 'start':if(mode==='title'){if(kept&&panel!=='new-confirm'){panel='new-confirm';ui.vcr('stop',settings);}else{ui.vcr('play',settings);begin();}}break;
+        case 'story':if(mode==='title'&&!panel){ui.vcr('play',settings);greet({warn:null,story:true});}return;
         case 'continue':if(mode==='title'&&kept){ui.vcr('play',settings);enter(kept);lock();}break;
         case 'title':{const go=()=>{if(disposed)return;if(heavy()){persist();rebuild(false);return;}toTitle();};ui.vcr('pick',settings);persist();if(YANDEX)void breakAd().then(go);else go();break;}
         case 'resume':ui.vcr('play',settings);if(heavy()){persist();rebuild(true);return;}setPanel(null);break;
@@ -328,7 +335,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(goal&&clock>goalTill){goal='';emit();}
       const play=!paused();tellPlatform(play);
       // the menu lies on one kept frame: the world is neither moved nor drawn under it
-      if(panel&&still){hear(dt,play);return;}
+      if(panel&&still||covered){hear(dt,play);return;}
       titleMenu.away=mode==='title'&&!!panel;
       const W=surface.clientWidth,H=surface.clientHeight;
       if(mode==='film'){
@@ -387,7 +394,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           cam.quaternion.slerpQuaternions(q0,seat.q,travel(Math.min(1,pcK*1.18)));
         }
       };
-      const fade=mode==='title'?1-titleOut*.9:arrive>=0?Math.min(1,arrive/.8):outK?1-outK:fadeIn;
+      const fade=mode==='title'?(1-titleOut*.9)*fadeIn:arrive>=0?Math.min(1,arrive/.8):outK?1-outK:fadeIn;
       const v=desk.view;
       w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:arrive>=0?58:fov,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright,cut:arrive>=0&&arrive<=dt*1.5});
       if(panel&&frames>=stillAt){
@@ -396,7 +403,9 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         still={image:c,bright:settings.bright};emit();
       }
       hear(dt,play);
-      if(first){first=false;requestAnimationFrame(()=>{if(disposed)return;boot.done('frame');bootScreen?.finish();});}
+      if(first){first=false;requestAnimationFrame(()=>{if(disposed)return;boot.done('frame');bootScreen?.finish(()=>{
+        // the dark after the last lamp goes on under the warning
+        if(disposed||greeted||resume||mode!=='title')return false;greeted=true;const plan=nextStart(!!kept);if(!plan.warn&&!plan.story)return false;greet(plan);return true;});});}
     };
 
     const loop=(now:number)=>{
@@ -437,7 +446,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const lost=(e:Event)=>{e.preventDefault();if(!disposed&&mode!=='loading'){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
     void load();raf=requestAnimationFrame(loop);
     return ()=>{
-      persist();disposed=true;cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
+      persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
       for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
       window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
       document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);

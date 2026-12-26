@@ -15,7 +15,7 @@ export const above=(p:Panel,playing:boolean):Panel|null=>!playing?null:p==='cred
 export type UIAction=
   |{type:'torch'}|{type:'throw'}|{type:'battery'}|{type:'skip-intro'}
   |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean;jump?:boolean}
-  |{type:'start'|'continue'|'resume'|'title'|'fullscreen'|'close'|'interact'|/** the next word of the menu, heard */'step'}
+  |{type:'start'|'continue'|'story'|'resume'|'title'|'fullscreen'|'close'|'interact'|/** the next word of the menu, heard */'step'}
   |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>};
 
 export const SETTINGS_KEY='100gate.isometric.settings.v1';

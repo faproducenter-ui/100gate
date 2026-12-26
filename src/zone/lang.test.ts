@@ -9,7 +9,7 @@ describe('the second language',()=>{
     setLang('en');const missing:string[]=[];
     // pieces of longer texts (see PATTERNS), and what is never shown
     const parts=new Set(['Плёнка ','Замкнуть линейные ящики на площади: ','Найти: ',' МБ','Aя1','АбвAbc','Русский']);
-    for(const f of ['story.ts','os.ts','ui.tsx','ZonePage.tsx','titleMenu.ts','feed.js','../film/intro.ts','../boot/screen.ts','../loop/Menu.tsx']){
+    for(const f of ['story.ts','os.ts','ui.tsx','ZonePage.tsx','titleMenu.ts','feed.js','../film/intro.ts','../boot/screen.ts','../loop/Menu.tsx','../loop/start.ts','../loop/slides.ts']){
       const src=readFileSync(new URL(f,import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
       for(const m of src.matchAll(/(?:'|=")((?:[^'"\\\n]|\\.)*)['"]/g)){const t=m[1]!.replaceAll('\\n','\n');if(/[а-яё]/i.test(t)&&!parts.has(t)&&/[а-яё]/i.test(tr(t)))missing.push(f+': '+t);}
     }

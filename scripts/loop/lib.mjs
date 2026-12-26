@@ -5,7 +5,9 @@ export const BASE=process.env.BASE??'http://localhost:5173/';
 export const launch=(gpu='weak')=>chromium.launch({args:['--use-angle=d3d11','--ignore-gpu-blocklist','--enable-gpu',gpu==='strong'?'--force_high_performance_gpu':'--force_low_power_gpu','--autoplay-policy=no-user-gesture-required']});
 /** the same "random" numbers in every run */
 const seeded=()=>{let s=12345;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};};
-export async function open(browser,{query='',width=1280,height=720,quality='low',seed=true,save,mobile=false,storage={}}={}){
+export async function open(browser,{query='',width=1280,height=720,quality='low',seed=true,save,mobile=false,start=false,storage={}}={}){
+  // the warning and the story stand before the menu: only the checks of the start itself want them
+  if(!start)storage={'100gate-start-seen-v1':{skip:true},...storage};
   const ctx=await browser.newContext({viewport:{width,height},...mobile?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{}}),page=await ctx.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   if(seed)await page.addInitScript(seeded);

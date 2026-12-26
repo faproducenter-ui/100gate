@@ -26,6 +26,8 @@ export class IsoSound {
     if(this.context.state==='suspended')await this.context.resume();
   }
   private halls?:GainNode;private deck?:Vcr;
+  /** what stands before the menu sounds through the same output */
+  get output(){return this.context&&this.master?{ctx:this.context,out:this.master as AudioNode}:undefined;}
   /** a key of the recorder: the menu */
   vcr(key:VcrKey,s:Settings){this.deck?.press(key,s.ui);}
   /** Silence while the tab is hidden or the platform shows its own screen; comes back where it was. */

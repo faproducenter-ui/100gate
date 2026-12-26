@@ -1,5 +1,14 @@
 /** The English twin of every Russian text of the game (lang.ts). lang.test.ts fails when one is missing. */
 export const EN:Record<string,string>={
+  // before the menu
+  'включено':'on','выключено':'off','История':'The story','Внимание':'Warning','В игре есть пугающие сцены, резкие звуки и мерцающий свет. Если вспышки вызывают у вас приступы, играть не стоит.':'This game has frightening scenes, sudden loud sounds and flickering light. If flashes give you seizures, please do not play.',
+  'Город, институт и люди вымышлены.':'The town, the institute and the people are fictional.','Коснитесь экрана':'Touch the screen','Нажмите любую клавишу':'Press any key','пропустить':'skip','Начать':'Begin',
+  'ЗАРНИЦА':'ZARNITSA','Город закрыли в декабре 1987 года. На картах его нет. Автобусы сюда не ходят.':'The town was closed in December 1987. It is on no map. No bus goes there.',
+  'ВОРОТА':'THE GATES','Институт «Горизонт» научил Ворота записывать человека целиком: шаги, голос, привычки.':'The Horizon Institute taught the Gates to record a whole person: footsteps, voice, habits.',
+  'СМЕНА НЕ ОКОНЧЕНА':'THE SHIFT IS NOT OVER','Девять записей оборвались. Эти люди до сих пор на своих местах.':'Nine recordings broke off. Those people are still at their posts.',
+  'ПОСЫЛКА':'THE PARCEL','Тебе прислали кассеты без имени отправителя. Ты приехал узнать, кто их записал.':'Someone sent you tapes and gave no name. You have come to find out who recorded them.',
+  'СТО ВОРОТ':'A HUNDRED GATES','Сто ворот, десять хозяев. У каждого своё правило. Поймёшь правило, пройдёшь.':'A hundred gates, ten masters. Each has a rule. Learn the rule and you pass.',
+  'ПОМНИ':'REMEMBER','Камера видит то, чего не видишь ты. Телефон чует то, чего не видит камера. Услышишь свои шаги, остановись.':'The camera sees what you do not. The phone senses what the camera does not. If you hear your own footsteps, stop.',
   // things and places
   'Камера с лампой':'Camera with a lamp','Пишет всё, что видишь. Лампа (F) сажает батарею.':'Records all you see. The lamp (F) drains the battery.',
   'Ключ с биркой «ЩИТ.»':'Key tagged “SWITCH.”','Висел на пульте смотрового колеса. От щитовой в институте.':'It hung on the ferris wheel’s control stand. For the switchroom in the institute.',

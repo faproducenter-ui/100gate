@@ -31,7 +31,7 @@ export function Title({saved,act,covered,motion}:{saved:boolean;act:Act;covered:
   useEffect(()=>()=>{window.clearTimeout(timer.current);titleMenu.hover=titleMenu.press=null;},[]);
   // back from the menu: the tape goes back into the stack
   useEffect(()=>{if(!covered&&(titleMenu.press==='settings'||titleMenu.press==='credits'||titleMenu.press==='start')){titleMenu.press=null;setPressed(null);}},[covered]);
-  const run=(id:TapeAction)=>act(id==='settings'||id==='credits'?{type:'panel',panel:id}:{type:id});
+  const run=(id:TapeAction)=>{if(id==='story')window.setTimeout(()=>{titleMenu.press=null;setPressed(null);},400);act(id==='settings'||id==='credits'?{type:'panel',panel:id}:{type:id});};
   const choose=(id:TapeAction)=>{
     if(titleMenu.press)return;
     if(id==='fullscreen'){run(id);return;}   // the browser allows this only right at the click

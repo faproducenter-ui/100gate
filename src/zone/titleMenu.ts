@@ -13,9 +13,9 @@ const throughLens=(x:number,y:number):[number,number]=>[x,y];
  * draws it out of the stack; choosing it brings it to the eye, and starting the game carries the view into the monitor.
  * The page lays invisible buttons over the tapes (Interface.tsx), so mouse, touch, keyboard and screen readers all work.
  */
-export type TapeAction='continue'|'start'|'settings'|'fullscreen'|'credits';
+export type TapeAction='continue'|'start'|'story'|'settings'|'fullscreen'|'credits';
 export const TAPES:readonly {id:TapeAction;label:string;color:string}[]=[
-  {id:'continue',label:'Продолжить',color:'#a9d3da'},{id:'start',label:'Новая игра',color:'#a9d3da'},{id:'settings',label:'Настройки',color:'#a9d3da'},
+  {id:'continue',label:'Продолжить',color:'#a9d3da'},{id:'start',label:'Новая игра',color:'#a9d3da'},{id:'story',label:'История',color:'#a9d3da'},{id:'settings',label:'Настройки',color:'#a9d3da'},
   {id:'fullscreen',label:'На весь экран',color:'#a9d3da'},{id:'credits',label:'Авторы',color:'#d0574a'},
 ];
 /** Set by the page's buttons, read by the scene. */
@@ -68,7 +68,7 @@ export class TitleMenu{
     const key=titleMenu.saved+'|'+canFullscreen();if(key===this.shownFor)return;this.shownFor=key;
     const stack=this.tapes.filter(t=>t.id!=='credits'&&(t.id!=='continue'||titleMenu.saved)&&(t.id!=='fullscreen'||canFullscreen())).reverse();
     for(const t of this.tapes)t.root.visible=stack.includes(t)||t.id==='credits';
-    stack.forEach((t,i)=>{t.home.set([.004,-.007,.006,-.003][i]!,H/2+i*(H+.0008),[0,.004,-.005,.002][i]!);t.tilt=[.02,-.045,.03,-.02][i]!;});
+    stack.forEach((t,i)=>{t.home.set([.004,-.007,.006,-.003,.005][i]!,H/2+i*(H+.0008),[0,.004,-.005,.002,-.003][i]!);t.tilt=[.02,-.045,.03,-.02,.035][i]!;});
     // the last one leans on the pile
     const lean=this.tapes.find(t=>t.id==='credits')!,h=stack.length*(H+.0008),a=Math.asin(Math.min(.97,(h-H*.15)/W));
     lean.home.set(W/2+.004+Math.cos(a)*W/2+Math.sin(a)*H/2,Math.sin(a)*W/2+Math.cos(a)*H/2,.008);lean.tilt=-a;
