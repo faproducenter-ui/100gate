@@ -74,7 +74,8 @@ export const EN:Record<string,string>={
   'Площадь и институт у Ворот 100':'The square and the institute by Gate 100','Поверните телефон горизонтально':'Turn your phone sideways','положить':'put down','бросить':'throw','управлять взглядом':'look around','нажать':'press','отойти':'leave','Цель':'Goal','убрать':'put away','дальше':'go on',
   'Начать новую игру?':'Start a new game?','Прежнее прохождение будет стёрто. Найденные концовки останутся.':'Your present game will be erased. The endings you found are kept.',
   // loading
-  'Подготовка физики':'Preparing physics','Загрузка моделей':'Loading models','Сборка локации':'Building the place','Загрузка текстур':'Loading textures','Расчёт света':'Working out the light','Компиляция шейдеров':'Preparing shaders','Первый кадр':'First picture','Готово':'Ready','Нет соединения с интернетом. Проверьте сеть и попробуйте ещё раз.':'No internet connection. Check it and try again.','Не удалось загрузить игру. Попробуйте ещё раз.':'The game could not be loaded. Please try again.','Повторить':'Try again',
+  'Проверка света в коридоре':'Checking the lights in the corridor','Вещи на своих местах':'Everything is in its place','Двери закрыты. Все, кроме одной':'The doors are shut. All but one','На стенах проступила сырость':'Damp has come through the walls','Лампы гаснут по одной':'The lamps go out one by one','Кто-то идёт с той стороны':'Someone is coming from the other side','Не оборачивайтесь':'Do not look back',
+  'Нет соединения с интернетом. Проверьте сеть и попробуйте ещё раз.':'No internet connection. Check it and try again.','Игра не загрузилась до конца. Попробуйте ещё раз.':'The game could not be loaded. Please try again.','Повторить':'Try again',
 };
 const each=(list:string)=>list.split(/([;,] )/).map(p=>EN[p]??p).join('');
 /** Texts that are put together from pieces. */

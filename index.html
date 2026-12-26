@@ -10,77 +10,85 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <meta name="description" content="100GATE — хоррор-квест. Заброшенный город, институт и ворота, которые открывают не отсюда." />
   <title>100GATE</title>
-  <!-- The loading screen is plain HTML and CSS here so it is on screen before the game's script has downloaded. -->
+  <!-- The loading screen is plain HTML and CSS here so it is on screen before the game's script has downloaded: a corridor with ten lamps, one goes out for every tenth of the load.
+       Only opacity and transform ever move, the browser goes on with them while the shaders keep the page's own thread busy. The numbers of the places come from scripts/loop/corridor.py. -->
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/loop/ui/stencil.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/loop/menu/ptmono.woff2" />
   <style>
-    @font-face{font-family:"Gate Sans";src:url(./assets/zone/fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
-    @font-face{font-family:"Gate Mono";src:url(./assets/zone/fonts/dejavu-sans-mono.woff2) format("woff2");font-display:swap}
-    html,body{margin:0;background:#05080a}
-    #boot{--bg:#05080a;--bg2:#12202a;--mute:#6f7f88;--text:#eef3f5;--text2:#8fa0a9;--accent:#eef3f5;
-      position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:var(--bg);color:var(--text);
-      display:grid;place-items:center;font-family:"Gate Sans",system-ui,sans-serif;
-      opacity:1;transition:opacity .7s ease;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-    #boot.boot-out{opacity:0;pointer-events:none}
-    .boot-fx{position:absolute;inset:-2%;pointer-events:none}
-    /* a dim, slowly breathing pool of light */
-    .boot-glow{background:radial-gradient(ellipse 60% 48% at 50% 46%,var(--bg2) 0%,rgba(18,32,42,.55) 45%,transparent 75%);animation:boot-breathe 7s ease-in-out infinite}
-    /* a patch of the picture that flickers now and then, like a tired lamp */
-    .boot-flicker{background:radial-gradient(circle at 68% 30%,rgba(120,128,120,.07),transparent 38%);opacity:0;animation:boot-flicker 9s steps(1,end) infinite}
-    .boot-grain{inset:-50%;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:boot-grain 1s steps(6) infinite}
-    .boot-vignette{background:radial-gradient(ellipse at 50% 50%,transparent 42%,rgba(0,0,0,.72) 100%)}
-    .boot-center{position:relative;width:min(420px,100vw - 48px - env(safe-area-inset-left) - env(safe-area-inset-right));display:flex;flex-direction:column;align-items:center;
-      padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-    .boot-logo{margin:0 0 clamp(28px,7vh,56px);font-size:clamp(40px,11vw,76px);line-height:1;letter-spacing:-.035em;font-weight:760;white-space:nowrap;
-      text-shadow:0 0 24px rgba(0,0,0,.85),0 2px 3px rgba(0,0,0,.6);animation:boot-logo 1.6s cubic-bezier(.2,.6,.2,1) both}
-    .boot-logo b{font-weight:760;color:var(--text)}
-    .boot-logo span{font-weight:260;letter-spacing:-.01em;margin-left:.05em}
-    .boot-meter{width:100%}
-    .boot-row{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:10px;font-size:14px;color:var(--text2)}
-    .boot-stage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .boot-pct{font-variant-numeric:tabular-nums;color:var(--accent);min-width:3.2em;text-align:right}
-    .boot-track{height:2px;background:rgba(120,128,120,.2);overflow:hidden}
-    .boot-fill{height:100%;background:var(--accent);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
-    .boot-error{margin-top:28px;text-align:center}
-    .boot-error[hidden]{display:none}
-    .boot-msg{margin:0 0 16px;color:var(--text);font-size:15px;line-height:1.45}
-    .boot-retry{font:inherit;font-size:15px;font-weight:600;color:#10171c;background:#f1f5f6;cursor:pointer;
-      border:0;border-radius:10px;padding:11px 26px;min-height:44px;transition:background .2s,border-color .2s}
-    .boot-retry:hover,.boot-retry:focus-visible{background:#fff;outline:2px solid #6cbcc8;outline-offset:2px}
-    .boot-retry:disabled{opacity:.5;cursor:default}
-    #boot[data-state=error] .boot-fill{background:var(--mute)}
-    @keyframes boot-logo{from{opacity:0;filter:blur(6px);transform:translateY(4px)}to{opacity:1;filter:none;transform:none}}
-    @keyframes boot-breathe{0%,100%{opacity:.75}50%{opacity:1}}
-    @keyframes boot-flicker{0%,61%,64%,100%{opacity:0}62%{opacity:1}63%{opacity:.4}86%{opacity:.8}87%{opacity:0}}
-    @keyframes boot-grain{0%{transform:translate(0,0)}20%{transform:translate(-7%,4%)}40%{transform:translate(5%,-6%)}60%{transform:translate(-3%,8%)}80%{transform:translate(8%,2%)}100%{transform:translate(-5%,-3%)}}
-    @media (prefers-reduced-motion:reduce){
-      .boot-glow,.boot-flicker,.boot-grain{animation:none}
-      .boot-logo{animation-duration:.01s}
-      #boot{transition-duration:.15s}
-    }
+    @font-face{font-family:"Gate Type";src:url(./assets/loop/menu/ptmono.woff2) format("woff2");font-display:block}
+    @font-face{font-family:"Gate Stencil";src:url(./assets/loop/ui/stencil.woff2) format("woff2");font-display:block}
+    html,body{margin:0;background:#050706}
+    #boot{--bone:#d8d0b8;--dull:#8d8673;--rust:#7a2117;--u:max(calc(100vh/1080),.62px);position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:#050706;color:var(--bone);
+      font:400 calc(28*var(--u))/1.3 "Gate Type",monospace;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;transition:opacity .7s linear}
+    #boot.b-gone{opacity:0;pointer-events:none}
+    #boot i,#boot b,#boot small{font-style:normal;font-weight:400}
+    .b-pic{position:absolute;left:50%;top:50%;width:max(100vw,177.78vh);height:max(100vh,56.25vw);transform:translate(-50%,-50%);transition:opacity .18s linear;background:url(data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAADwAwCdASogABIAPu1gp02ppaOiMAgBMB2JZwAAUqIr089PiCXzUYj0AP7r/noym4ycffnP2stotifvt3mat/eayBxygtdVj0oHA3bz4fPwADe+GbbXZnlhrkk4q0y45pSBA6DhFAA=) 0 0/100% 100%}
+    .b-set{position:absolute;inset:0;isolation:isolate;opacity:0;transition:opacity .35s linear}.b-ready .b-set{opacity:1}
+    .b-set img{position:absolute;display:block;-webkit-user-drag:none}.b-all{left:0;top:0;width:100%;height:100%}
+    .b-l{mix-blend-mode:screen;will-change:opacity;transition:opacity .16s linear var(--d,0s)}.b-l.b-off{opacity:0}
+    .b-l.b-tired{animation:b-tired 4.6s linear infinite}.b-l.b-die{opacity:0;animation:b-die .42s linear}
+    .b-door{position:absolute;display:none;left:53.438%;top:42.000%;width:5.500%;height:25.778%}.b-door img{inset:0;width:100%;height:100%}.b-door .b-l{mix-blend-mode:normal}#boot[data-who=none] .b-door{display:block}
+    /* he: drawn as he stands 2.2 m away; farther off he is scaled about the point where the corridor runs to. He is never seen moving: the change waits for its lamp and takes no time */
+    .b-he{position:absolute;left:43.2%;top:32.7%;width:27.1%;height:80.3%;transform-origin:26.2% 20.9%;opacity:0;transform:scale(.115);will-change:transform,opacity;transition:transform 0s linear var(--d,0s),opacity 0s linear var(--d,0s)}
+    .b-he::before{content:"";position:absolute;left:-32%;right:-32%;top:-12%;bottom:22%;background:radial-gradient(closest-side,rgba(150,182,170,.17),rgba(150,182,170,.06) 55%,transparent)}
+    .b-he img{inset:0;width:100%;height:100%}
+    .b-grain{position:absolute;inset:-50%;opacity:.075;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:b-grain 1s steps(6) infinite}
+    .b-gate,.b-line{position:absolute;bottom:calc(6% + env(safe-area-inset-bottom));margin:0;transition:opacity .16s linear}
+    .b-gate{left:max(7%,env(safe-area-inset-left));display:flex;align-items:flex-end;gap:calc(22*var(--u));font:400 calc(44*var(--u))/1 "Gate Stencil",sans-serif;letter-spacing:.05em}
+    .b-num{display:flex;gap:calc(5*var(--u));font-size:calc(92*var(--u));letter-spacing:0;margin-bottom:calc(-8*var(--u))}
+    .b-num b{position:relative;display:block;width:.74em;height:1.12em;overflow:hidden;background:#0b0f0c;box-shadow:inset 0 0 0 1px rgba(141,134,115,.4)}.b-num b::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(1px,calc(2*var(--u)));background:#050706}
+    .b-num i{display:block;line-height:1.12em;text-align:center;white-space:pre;will-change:transform;transition:transform .16s cubic-bezier(.3,0,.2,1)}
+    .b-line{right:max(7%,env(safe-area-inset-right));max-width:44vw;text-align:right;text-wrap:balance}
+    .b-error{position:absolute;left:max(7%,env(safe-area-inset-left));bottom:30%;width:min(calc(900*var(--u)),80vw)}.b-error[hidden]{display:none}
+    .b-error h2{margin:0;font:400 calc(64*var(--u))/1.05 "Gate Stencil",sans-serif;letter-spacing:.05em;text-transform:uppercase}.b-error p{margin:calc(16*var(--u)) 0 calc(26*var(--u))}
+    .b-retry{position:relative;font:400 calc(50*var(--u))/1 "Gate Stencil",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:inherit;background:none;border:0;border-radius:0;padding:0;min-height:max(44px,calc(74*var(--u)));cursor:pointer;outline:none}
+    .b-retry::before{content:"";position:absolute;left:calc(-26*var(--u));right:calc(-44*var(--u));top:4%;bottom:4%;background:url(./assets/loop/menu/stroke1.webp) 0 50%/100% 100% no-repeat}.b-retry span{position:relative}
+    #boot[data-state=error] *{animation-play-state:paused}#boot[data-state=error] .b-line{opacity:0}
+    .b-black .b-pic,.b-black .b-gate,.b-black .b-line{opacity:0}
+    @keyframes b-die{0%{opacity:1}22%{opacity:.22}40%{opacity:.86}58%,100%{opacity:0}}
+    @keyframes b-tired{0%,38%,46%,71%,80%,100%{opacity:1}41%{opacity:.80}75%{opacity:.70}}
+    @keyframes b-grain{0%{transform:translate(0,0)}20%{transform:translate(-7%,4%)}40%{transform:translate(5%,-6%)}60%{transform:translate(-3%,8%)}80%{transform:translate(8%,2%)}100%{transform:translate(-5%,-3%)}}
+    /* less flicker: the same lamps go out slowly, nothing blinks */
+    #boot[data-calm=true] .b-l{animation:none;transition-duration:.6s}#boot[data-calm=true] .b-grain{animation:none}#boot[data-calm=true] .b-pic{transition-duration:.5s}
   </style>
 </head>
 <body>
-  <div id="boot" role="progressbar" aria-label="Загрузка 100GATE" aria-valuemin="0" aria-valuemax="100">
-    <div class="boot-fx boot-glow"></div><div class="boot-fx boot-flicker"></div><div class="boot-fx boot-grain"></div><div class="boot-fx boot-vignette"></div>
-    <div class="boot-center">
-      <h1 class="boot-logo" aria-label="100GATE"><b>100</b><span>GATE</span></h1>
-      <div class="boot-meter">
-        <div class="boot-row"><span class="boot-stage" aria-live="polite">Загрузка игры</span><span class="boot-pct"></span></div>
-        <div class="boot-track"><div class="boot-fill"></div></div>
-      </div>
-      <div class="boot-error" role="alert" hidden><p class="boot-msg"></p><button class="boot-retry" type="button">Повторить</button></div>
-    </div>
+  <div id="boot" data-state="loading" role="progressbar" aria-label="Загрузка 100GATE" aria-valuemin="0" aria-valuemax="100">
+    <div class="b-pic"><div class="b-set">
+      <img class="b-all" alt="" src="./assets/loop/start/dark.webp">
+      <img class="b-l" data-n="1" alt="" src="./assets/loop/start/1.webp" style="left:0.000%;top:0.000%;width:100.000%;height:100.000%"><img class="b-l" data-n="2" alt="" src="./assets/loop/start/2.webp" style="left:0.000%;top:0.000%;width:100.000%;height:100.000%"><img class="b-l" data-n="3" alt="" src="./assets/loop/start/3.webp" style="left:5.500%;top:0.000%;width:92.250%;height:100.000%"><img class="b-l" data-n="4" alt="" src="./assets/loop/start/4.webp" style="left:32.750%;top:3.111%;width:39.000%;height:89.778%"><img class="b-l" data-n="5" alt="" src="./assets/loop/start/5.webp" style="left:42.000%;top:6.667%;width:17.500%;height:65.778%"><img class="b-l" data-n="6" alt="" src="./assets/loop/start/6.webp" style="left:42.000%;top:0.000%;width:16.500%;height:66.667%"><img class="b-l" data-n="7" alt="" src="./assets/loop/start/7.webp" style="left:41.750%;top:4.444%;width:17.500%;height:70.222%"><img class="b-l" data-n="8" alt="" src="./assets/loop/start/8.webp" style="left:44.750%;top:4.000%;width:14.500%;height:56.889%"><img class="b-l" data-n="9" alt="" src="./assets/loop/start/9.webp" style="left:43.000%;top:3.111%;width:16.250%;height:52.889%"><img class="b-l" data-n="10" alt="" src="./assets/loop/start/10.webp" style="left:47.750%;top:6.222%;width:11.500%;height:53.778%">
+      <div class="b-door"><img alt="" src="./assets/loop/start/door-dark.webp"><img class="b-l" data-n="2" alt="" src="./assets/loop/start/door.webp"></div>
+      <div class="b-he"><img alt="" src="./assets/loop/start/he.webp"></div>
+    </div></div>
+    <div class="b-grain"></div>
+    <div class="b-gate" aria-hidden="true"><span data-en="GATE">ВОРОТА</span><span class="b-num"><b><i>0&#10;1&#10;2&#10;3&#10;4&#10;5&#10;6&#10;7&#10;8&#10;9</i></b><b><i>0&#10;1&#10;2&#10;3&#10;4&#10;5&#10;6&#10;7&#10;8&#10;9</i></b><b><i>0&#10;1&#10;2&#10;3&#10;4&#10;5&#10;6&#10;7&#10;8&#10;9</i></b></span></div>
+    <p class="b-line" aria-live="polite" data-en="Checking the lights in the corridor">Проверка света в коридоре</p>
+    <div class="b-error" role="alert" hidden><h2 data-en="Connection lost">Связь прервалась</h2><p class="b-msg"></p><button class="b-retry" type="button"><span data-en="Try again">Повторить</span></button></div>
   </div>
   <div id="root"></div>
   <script>
+    // What has to be known before the game's script is here: the language, less flicker, and who stands in the corridor tonight. boot/screen.ts calls it again for a reload inside the game.
+    window.__boot=function(b){
+      var s={},i,e=b.querySelectorAll('[data-en]'),p=b.querySelectorAll('.b-set img'),left=p.length,h=new Date().getHours();
+      try{s=JSON.parse(localStorage.getItem('100gate.isometric.settings.v1'))||{};}catch(x){}
+      var l=s.lang==='ru'||s.lang==='en'?s.lang:/^(ru|be|kk|uk|uz|ky|tg|hy|az|ka|tk|mo|ab|os)/i.test(navigator.language||'ru')?'ru':'en';
+      if(l==='en')for(i=0;i<e.length;i++)e[i].textContent=e[i].getAttribute('data-en');
+      b.setAttribute('data-calm',!!s.reducedFlicker||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches));
+      b.setAttribute('data-who',Math.random()<1/7?'none':h<5?'night':'he');
+      function one(){if(--left<=0)b.classList.add('b-ready');}
+      for(i=0;i<p.length;i++)if(p[i].complete)one();else p[i].onload=p[i].onerror=one;
+      if(b.getAttribute('data-who')==='night'){b.querySelector('.b-he').style.cssText='opacity:.9;transform:scale(.115)';}
+    };
+    window.__boot(document.getElementById('boot'));
     // If the game's own script cannot be fetched, the screen says so instead of waiting forever (the script is not there to do it).
     addEventListener('error',function(e){
       var t=e.target;if(!t||t.tagName!=='SCRIPT'||t.type!=='module')return;
       var b=document.getElementById('boot');if(!b)return;
       console.error('[100GATE] game script failed to load',t.src);
       b.setAttribute('data-state','error');
-      b.querySelector('.boot-msg').textContent='Не удалось загрузить игру. Проверьте соединение и попробуйте ещё раз.';
-      var box=b.querySelector('.boot-error');box.hidden=false;
-      b.querySelector('.boot-retry').onclick=function(){location.reload();};
+      b.querySelector('.b-msg').textContent=b.querySelector('.b-gate span').textContent==='GATE'?'The game did not reach you. Check your connection and try again.':'Игра не дошла до вас. Проверьте соединение и попробуйте ещё раз.';
+      b.querySelector('.b-error').hidden=false;
+      var r=b.querySelector('.b-retry');r.onclick=function(){location.reload();};r.focus();
     },true);
   </script>
   <script type="module" src="/src/main.tsx"></script>

@@ -408,7 +408,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
 
     // ---- the start
-    const BOOT:TaskSpec[]=[{id:'engine',label:'Подготовка физики',weight:1},{id:'models',label:'Загрузка моделей',weight:5},{id:'build',label:'Сборка локации',weight:2},{id:'textures',label:'Загрузка текстур',weight:3},{id:'light',label:'Расчёт света',weight:2},{id:'shaders',label:'Компиляция шейдеров',weight:2.5},{id:'frame',label:'Первый кадр',weight:.3}];
+    const BOOT:TaskSpec[]=[{id:'engine',label:'Проверка света в коридоре',weight:1},{id:'models',label:'Вещи на своих местах',weight:5},{id:'build',label:'Двери закрыты. Все, кроме одной',weight:2},{id:'textures',label:'На стенах проступила сырость',weight:3},{id:'light',label:'Лампы гаснут по одной',weight:2},{id:'shaders',label:'Кто-то идёт с той стороны',weight:2.5},{id:'frame',label:'Не оборачивайтесь',weight:.3}];
     const bootScreen=LoadingScreen.attach();let boot=new LoadingController(),first=false;
     async function load(){
       const id=++attempt;mode='loading';const ctl=boot=new LoadingController();ctl.plan(BOOT);bootScreen?.bind(ctl);let next:ZoneWorld|undefined;
@@ -424,7 +424,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
         // the lost context cannot be used again: the next try is a new page part
-        bootScreen?.error(offline?'Нет соединения с интернетом. Проверьте сеть и попробуйте ещё раз.':'Не удалось загрузить игру. Попробуйте ещё раз.',()=>rebuild(resume));
+        bootScreen?.error(offline?'Нет соединения с интернетом. Проверьте сеть и попробуйте ещё раз.':'Игра не загрузилась до конца. Попробуйте ещё раз.',()=>rebuild(resume));
       }
     }
     // the page is a game, not a document: no selection, no pinch or double-tap zoom, no context menu

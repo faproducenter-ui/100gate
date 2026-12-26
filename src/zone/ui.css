@@ -1,3 +1,6 @@
+/* what the computers of the institute write with */
+@font-face{font-family:"Gate Sans";src:url(/assets/zone/fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Gate Mono";src:url(/assets/zone/fonts/dejavu-sans-mono.woff2) format("woff2");font-display:swap}
 /* What lies over the running game. No plates, no round corners: letters with a soft shadow, colours from loop/menu.css. */
 .zone-app{position:fixed;inset:0;background:#05080a;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
 /* the frame Yandex Games asks for: at most twice as wide as it is high */
