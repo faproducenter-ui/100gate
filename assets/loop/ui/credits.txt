@@ -1,0 +1,2 @@
+stencil.woff2: "Gate Stencil", drawn for 100GATE.
+vcr.mp3: keys and motor of a cassette deck and handled tapes, cut and levelled from Sonniss.com GDC Game Audio Bundles (royalty free, Sonniss GameAudioGDC licence).
