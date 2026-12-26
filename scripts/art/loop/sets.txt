@@ -15,3 +15,7 @@
 #rooms cot
 #rooms lamp
 #board board
+carry cam
+carry scanner
+carry cross
+carry tarp

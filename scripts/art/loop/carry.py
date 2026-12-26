@@ -1,0 +1,147 @@
+"""What he carries: the camera, the telephone with the institute's sensor on it, the cross, the tarpaulin they are laid out on.
+blender -b -P scripts/art/loop/carry.py -- cam|scanner|cross|tarp [picture dir]
+cam: the lens looks at -Y, it stands on z = 0. scanner and cross: upright, the front looks at -Y, the origin is where the hand holds them. tarp lies on z = 0."""
+import sys,os,math,random
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from kit import *
+from mathutils import noise as pn
+PI=math.pi;a=sys.argv[sys.argv.index('--')+1:];what=a[0];shots=a[1] if len(a)>1 else None
+def rounded(w,h,r,n):
+    """a rectangle with round corners, points in the XZ plane"""
+    return [(sx*(w/2-r)+r*math.cos(q),sz*(h/2-r)+r*math.sin(q)) for sx,sz,q0 in((1,1,0),(-1,1,PI/2),(-1,-1,PI),(1,-1,PI*1.5)) for q in(q0+PI/2*i/n for i in range(n+1))]
+
+def cross():
+    """two slats hacked out with a knife, let into one another and tied with twine; 22 cm, darkened by hands"""
+    wd=wood('wd',None,1.,(1,1,.06),4);wx=wood('wx',None,1.,(.06,1,1),9);tw=cloth('tw',0x8a744c,3,.12);P=[];r=random.Random(5)
+    for m in(wd,wx):
+        n=m.node_tree.nodes;p=next(x for x in n if x.type=='BSDF_PRINCIPLED')
+    def slat(L,w,d,seed,seg,lie=False):
+        """cut flats, never quite the same width twice"""
+        def f():
+            q=random.Random(seed);b=bmesh.new();rings=[]
+            for i in range(seg+1):
+                t=i/seg;z=(t-.5)*L;k=1 if 0<i<seg else .90;ww=w/2*k*(1+q.uniform(-.09,.09));dd=d/2*k*(1+q.uniform(-.10,.10));ox=q.uniform(-.0006,.0006);c=.0032*q.uniform(.6,1.5)
+                pts=[(ww,dd-c),(ww-c,dd),(-ww+c,dd),(-ww,dd-c),(-ww,-dd+c),(-ww+c,-dd),(ww-c,-dd),(ww,-dd+c)]
+                rings.append([b.verts.new((x+ox,y,z) if not lie else (z,y,x+ox)) for x,y in pts])
+            for u,v in zip(rings,rings[1:]):
+                for i in range(8):b.faces.new((u[i],u[(i+1)%8],v[(i+1)%8],v[i]))
+            b.faces.new(rings[0]);b.faces.new(rings[-1]);bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
+        return f
+    P.append(solid('cross',slat(.220,.0250,.0150,3,11),wd,(0,0,0),r=.0008,lo_r=0));P.append(solid('cross',slat(.128,.0235,.0142,8,7,True),wx,(0,-.0006,.034),r=.0008,lo_r=0))
+    J=(0,0,.034);R=.0010
+    def loop(d,off,A,B,n,ax):
+        o=[]
+        for i in range(n+1):
+            q=math.tau*i/n;c,s=math.cos(q),math.sin(q);u=A*math.copysign(abs(c)**.55,c);v=B*math.copysign(abs(s)**.55,s)
+            o.append((J[0]+d[0]*u+ax[0]*off,v,J[2]+d[1]*u+ax[1]*off))
+        return o
+    h=math.sqrt(.5);turns=[]
+    for sg in(1,-1):
+        for k in range(4):turns.append(loop((h,sg*h),(k-1.5)*.0021+r.uniform(-.0003,.0003),.0186+.0009*(sg<0),.0092+.0014*(sg<0),40,(-sg*h,h)))
+    for k in range(4):turns.append([(x*1,y,z-.0205-k*.0021-J[2]+J[2]) for x,y,z in loop((1,0),0,.0141,.0091,40,(0,1))])
+    for t in turns:P.append(solid('cross',lambda:tube_bm(t,R,10),tw,r=0,lo_make=lambda:tube_bm(t[::4]+[t[0]],R,4)))
+    end=[(.0125,-.0088,.0060),(.0150,-.0098,.0020),(.0148,-.0104,-.0060),(.0162,-.0100,-.0150),(.0150,-.0098,-.0230)];P.append(solid('cross',lambda:tube_bm(end,.0010,8),tw,r=0,lo_make=lambda:tube_bm(end,.0010,4)))
+    f=build('cross',P,1024,cage=.0012,ray=.004);return f,f,(.5,-2,.5)
+
+def scanner():
+    """an ordinary telephone, scuffed, one corner of the glass cracked; on a steel clamp over its top sits the sensor of the institute: a painted box with a dial, a grille, a short aerial and a lead that goes down into the socket.
+    glass: the lit part, its picture is drawn by the game"""
+    W,H,D=.0740,.1540,.0086;body=plastic('body',0x17191a,.36,3,.5,0x6a6252,.9);gl=plastic('gl',0x07090a,.10,5,.6,0x55504a,.2);rim=metal('rim',0x6d6f6e,.34,.7,0x2a2118,4,.4);box=paint('box',0x5b6a5e,1.05,1.,.5,.0022,6,.16);st=metal('st',0x86837a,.38,.9,0x33231a,8,.4);dial=plastic('dial',0xc9bfa0,.5,2,.4,0x6a5a3a);blk=plastic('blk',0x101211,.5,7,.4);ic=ink('ic',0xc9c0a2,.6,.4,0x4d5a50,3);ib=ink('ib',0x1b1a17,.6,.2,0xc9bfa0,3);red=ink('red',0x8c2f1c,.6,.3,0xc9bfa0,4);white=ink('white',0x9fa39f,.35,.1,0x07090a,1);P=[]
+    add=lambda *p,**k:P.append(solid(*p,**k));FR=(PI/2,0,0)
+    slab=lambda w,h,d,r,n:lambda:outline(rounded(w,h,r,n),d)
+    add('scanner',slab(W,H,D,.0095,8),body,(0,.0004,0),r=.0016,lo_r=.0012,lo_make=slab(W,H,D,.0095,3),hi=[extra(slab(W+.0004,H+.0004,.0030,.0097,10)(),rim,(0,.0004,0)),extra(box_bm(.0010,.0030,.0180),rim,(W/2+.0003,.0004,.030)),extra(box_bm(.0010,.0030,.0090),rim,(W/2+.0003,.0004,.008))])
+    r=random.Random(3);cr=[]
+    for q in(-2.9,-2.55,-2.2,-1.85,-1.62):
+        x,z=.0315,.0690;p=[(x,z)];L=r.uniform(.016,.042)
+        for i in range(5):q+=r.uniform(-.28,.28);x+=math.cos(q)*L/5;z+=math.sin(q)*L/5;p.append((x,z))
+        cr+=[extra(box_bm(math.dist(u,v),.0002,.00022),white,((u[0]+v[0])/2,-.0046,(u[1]+v[1])/2),(0,-math.atan2(v[1]-u[1],v[0]-u[0]),0)) for u,v in zip(p,p[1:])]
+    add('scanner',slab(W-.0030,H-.0030,.0010,.0082,6),gl,(0,-.0041,0),r=.0002,lo_r=0,lo_make=slab(W-.0030,H-.0030,.0010,.0082,3),hi=cr)
+    add('glass',lambda:box_bm(.0660,.0003,.1370),gl,(0,-.0049,-.0010),r=0)
+    add('scanner',slab(.0230,.0230,.0016,.0050,5),body,(-.0205,.0052,.0560),r=.0005,lo_r=0,lo_make=slab(.0230,.0230,.0016,.0050,2),hi=[extra(cyl_bm(.0042,.0010,24),gl,(-.0205+x,.0062,.0560+z),FR) for x,z in((-.005,.005),(.005,-.005))])
+    # the clamp: a strip over the back and two claws on the sides
+    add('scanner',lambda:box_bm(W+.0050,.0014,.0130),st,(0,.0062,.0600-.034),r=.0004,lo_r=0)
+    for s in(-1,1):add('scanner',lambda:box_bm(.0014,.0130,.0130),st,(s*(W/2+.0018),.0004,.0260),r=.0004,lo_r=0);add('scanner',lambda:box_bm(.0042,.0012,.0130),st,(s*(W/2-.0004),-.0056,.0260),r=.0004,lo_r=0)
+    add('scanner',lambda:box_bm(.0130,.0014,.0760),st,(0,.0070,.0600),r=.0004,lo_r=0,hi=[screw(st,(0,.0078,z),.0026,(-PI/2,0,0),z*90) for z in(.026,.040)])
+    # the box on top
+    bz=H/2+.0225;add('scanner',lambda:box_bm(.0640,.0270,.0380),box,(0,.0040,bz),r=.0028,lo_r=.0020,hi=[screw(st,(x*.0275,-.0098,bz+z*.0148),.0019,slot=x*2+z) for x in(-1,1) for z in(-1,1)]+[extra(text_bm('ГОРИЗОНТ',.0050,.0002),ic,(.0125,-.00965,bz+.0128),FR),extra(text_bm('ДП-1',.0042,.0002),ic,(-.0150,-.00965,bz-.0150),FR)])
+    dt=[extra(box_bm(.0004,.0003,.0024 if i%3 else .0036),ib,(-.0150+.0082*math.sin(q),-.01035,bz-.0010+.0082*math.cos(q)),(0,q,0)) for i,q in enumerate(-1.1+2.2*i/9 for i in range(10))]+[extra(box_bm(.0005,.0004,.0088),red,(-.0150-.0024,-.0106,bz+.0014),(0,-.55,0))]
+    add('scanner',lambda:cyl_bm(.0125,.0026,40),st,(-.0150,-.0100,bz-.0010),FR,r=.0008,lo_r=0,lo_make=lambda:cyl_bm(.0125,.0026,18));add('scanner',lambda:cyl_bm(.0108,.0006,36),dial,(-.0150,-.0115,bz-.0010),FR,r=0,lo_make=lambda:cyl_bm(.0108,.0006,18),hi=[place(o,(0,-.0014,0)) for o in dt])
+    add('scanner',lambda:box_bm(.0250,.0008,.0170),blk,(.0135,-.0098,bz-.0020),r=0,hi=[extra(box_bm(.0240,.0016,.0012),box,(.0135,-.0102,bz-.0020+z*.0027)) for z in range(-3,4)])
+    add('scanner',lambda:cyl_bm(.0036,.0070,20),st,(.0255,.0060,bz+.0215),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0036,.0070,10));add('scanner',lambda:lathe_bm([(.0001,.0420),(.0018,.0410),(.0021,.0390),(.0019,.0360),(.0014,.0340),(.0015,0),(.0001,0)],16),blk,(.0255,.0060,bz+.0240),(0,.10,0),r=0,lo_make=lambda:lathe_bm([(.0001,.0420),(.0020,.0390),(.0014,.0340),(.0015,0)],8))
+    k=[(.0320,.0040,bz-.004),(.0400,.0040,bz-.007),(.0452,.0035,bz-.022),(.0445,.0030,.040),(.0462,.0032,0),(.0440,.0030,-.050),(.0420,.0020,-.076),(.0330,.0010,-.0900),(.0160,.0006,-.0930),(.0040,.0004,-.0895),(0,.0004,-.0800)]
+    def smooth(p,n):
+        o=[]
+        for i in range(len(p)-1):
+            a,b,c,d=(Vector(p[max(0,min(len(p)-1,j))]) for j in(i-1,i,i+1,i+2))
+            for t in(j/n for j in range(n)):o.append(tuple(.5*((2*b)+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3)))
+        return o+[p[-1]]
+    add('scanner',lambda:tube_bm(smooth(k,6),.0016,12),blk,r=0,lo_make=lambda:tube_bm(smooth(k,2),.0016,5));add('scanner',lambda:box_bm(.0110,.0062,.0140),blk,(0,.0004,-.0835),r=.0010,lo_r=.0008)
+    add('scanner',lambda:cyl_bm(.0042,.0060,20),st,(.0345,.0040,bz-.004),(0,PI/2,0),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0042,.0060,10))
+    f=build('scanner',P,1024,cage=.0010,ray=.003,weights={'glass':.4});return f,f,(.75,-2,.55)
+
+def cam():
+    """a home video camera of the time: a grey body with a carrying hand strap, the lens in front, an eyepiece behind, a door for the small cassette on the side"""
+    body=plastic('body',0x33373a,.44,3,1.,0x6a6252,.8);dk=plastic('dk',0x121415,.46,5,1.,0x6a6252,.6);gl=plastic('gl',0x0a0d12,.06,8,1.,0x202428,.1);st=metal('st',0x8d8b84,.34,.7,0x2a2118,6,.6);lea=cloth('lea',0x1d1712,4,.3);ic=ink('ic',0xb9b6a6,.6,.4,0x33373a,3);red=ink('red',0x9a2f1c,.5,.3,0x33373a,4);P=[]
+    add=lambda *p,**k:P.append(solid(*p,**k));FR=(PI/2,0,0);Z=.052
+    prof=[(-.080,.004),(-.072,0),(.070,0),(.080,.008),(.080,.066),(.066,.086),(-.050,.092),(-.068,.084),(-.080,.060)]
+    def hull():
+        b=outline(prof,.066);bmesh.ops.transform(b,matrix=Matrix.Rotation(PI/2,4,'Z'),verts=b.verts);return b
+    side=[extra(box_bm(.0010,.092,.0010),dk,(-.0332,.012,z)) for z in(.020,.074)]+[extra(box_bm(.0010,.0010,.055),dk,(-.0332,y,.047)) for y in(-.034,.058)]+[extra(text_bm('ВИДЕО  8',.0085,.0004),ic,(-.0332,.012,.030),(PI/2,0,-PI/2)),extra(text_bm('ГОРИЗОНТ',.0075,.0004),ic,(-.0332,.010,.0800),(PI/2,0,-PI/2)),extra(text_bm('ВК-12',.0075,.0004),ic,(.0332,-.040,.0780),(PI/2,0,PI/2))]
+    add('cam',hull,body,r=.0052,seg=4,lo_r=.0036,hi=side)
+    # the lens: a stepped barrel with rings for the fingers
+    B=[(.0001,.060),(.0215,.060),(.0268,.0600),(.0290,.0575),(.0290,.040),(.0270,.0385),(.0270,.030),(.0300,.0285),(.0300,.012),(.0275,.010),(.0275,-.004),(.0001,-.004)];Bl=[(.0215,.0560),(.0268,.0600),(.0290,.0575),(.0290,.040),(.0270,.0385),(.0270,.030),(.0300,.0285),(.0300,.012),(.0275,.010),(.0275,-.004)]
+    rib=[extra(box_bm(.0011,.0011,.0150),dk,(.0302*math.cos(q),-.0790-.0202,Z+.0302*math.sin(q)),(PI/2,0,0)) for q in(math.tau*i/56 for i in range(56))]
+    add('cam',lambda:lathe_bm(Bl,56),dk,(0,-.079,Z),FR,r=0,lo_make=lambda:lathe_bm(Bl,24),hi=rib);add('cam',lambda:lathe_bm([(.0001,.0520),(.0080,.0512),(.0150,.0488),(.0200,.0450),(.0216,.0560)],48),gl,(0,-.079,Z),FR,r=0,lo_make=lambda:lathe_bm([(.0001,.0520),(.0130,.0496),(.0200,.0450),(.0216,.0560)],20))
+    add('cam',lambda:lathe_bm([(.0216,.0562),(.0240,.0606),(.0262,.0606),(.0268,.0598)],48),st,(0,-.079,Z),FR,r=0,lo_make=lambda:lathe_bm([(.0216,.0562),(.0240,.0606),(.0268,.0598)],20))
+    # the eyepiece on top at the back, the microphone in front, the record button
+    add('cam',lambda:box_bm(.030,.078,.026),dk,(-.012,.040,.101),r=.0050,lo_r=.0036);add('cam',lambda:lathe_bm([(.0001,-.010),(.0130,-.010),(.0140,0),(.0175,.016),(.0185,.020),(.0165,.020),(.0110,.008),(.0001,.008)],36),dk,(-.012,.084,.101),(-PI/2,0,0),r=0,lo_make=lambda:lathe_bm([(.0130,-.010),(.0140,0),(.0185,.020),(.0110,.008),(.0001,.008)],16))
+    add('cam',lambda:cyl_bm(.0095,.050,32),dk,(.016,-.040,.099),FR,r=.0040,lo_r=.0030,lo_make=lambda:cyl_bm(.0095,.050,14),hi=[extra(lathe_bm([(.0098,-.0006),(.0101,0),(.0098,.0006)],32),st,(.016,-.040+y*.005,.099),FR) for y in range(-3,2)])
+    add('cam',lambda:cyl_bm(.0070,.0050,28),red,(.020,.074,.0800),(-.9,0,0),r=.0012,lo_r=.0008,lo_make=lambda:cyl_bm(.0070,.0050,14));add('cam',lambda:cyl_bm(.0022,.0022,14),red,(.024,-.0795,.074),FR,r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0022,.0022,8))
+    for i,z in enumerate((.024,.036,.048,.060)):add('cam',lambda:box_bm(.0090,.0020,.0050),dk,(.015,.0805,z),r=.0008,lo_r=0)
+    # the strap on the right side
+    path=lambda n:[(.0335+.0230*math.sin(PI*t),-.052+.104*t,.047+.006*math.sin(PI*t)) for t in(i/n for i in range(n+1))]
+    def strap(n):
+        def f():
+            b=bmesh.new();R=[]
+            for x,y,z in path(n):R.append([b.verts.new((x+dx,y,z+dz)) for dx,dz in((0,-.017),(.0032,-.0165),(.0032,.0165),(0,.017))])
+            for u,v in zip(R,R[1:]):
+                for i in range(4):b.faces.new((u[i],v[i],v[(i+1)%4],u[(i+1)%4]))
+            b.faces.new(R[0]);b.faces.new(R[-1]);bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
+        return f
+    add('cam',strap(24),lea,r=.0010,lo_r=0,lo_make=strap(10));
+    for y in(-.053,.053):add('cam',lambda:box_bm(.0050,.0060,.0380),st,(.0345,y,.047),r=.0012,lo_r=.0008)
+    f=build('cam',P,1024,cage=.0030,ray=.008);return f,f,(-1.4,-1.7,.9)
+
+def tarp():
+    """a piece of tent cloth, 120 x 75 cm, hemmed, with brass eyes; it has been folded for years and does not lie flat"""
+    cl=cloth('cl',0x4e5140,4,1.);hem=cloth('hem',0x44473a,7,1.);br=metal('br',0x8a6f3c,.42,.9,0x2a2412,3,.5);P=[];W,L=1.2,.75
+    def z(x,y):
+        v=0
+        for c,k in((0,.0065),(-.3,.0045),(.3,.0050)):v+=k*math.exp(-((x-c-.004*math.sin(y*9))/.010)**2)
+        v+=.0055*math.exp(-((y-.01-.004*math.sin(x*7))/.010)**2);e=min(W/2-abs(x),L/2-abs(y));n=pn.noise((x*3.1,y*3.1,3.)) ;m=pn.noise((x*9,y*9,8.));v+=.0045*(n+.5)+.0022*(m+.5);v+=max(0,1-e/.07)*.012*max(0,pn.noise((x*5,y*5,1.))+.12);return .0012+max(0,v)
+    def sheet(nx,ny,up=0.,b0=None):
+        def f():
+            b=bmesh.new();V=[[b.verts.new(((i/nx-.5)*W,(j/ny-.5)*L,0)) for i in range(nx+1)] for j in range(ny+1)]
+            for r in V:
+                for v in r:v.co.x+=.006*pn.noise((v.co.x*4,v.co.y*4,5.));v.co.z=z(v.co.x,v.co.y)+up
+            for j in range(ny):
+                for i in range(nx):b.faces.new((V[j][i],V[j][i+1],V[j+1][i+1],V[j+1][i]))
+            return b
+        return f
+    hi=[]
+    for s in(-1,1):
+        for lng in(0,1):
+            b=bmesh.new();n=120;R=[]
+            for i in range(n+1):
+                t=i/n-.5;R.append([b.verts.new(((x,y,z(x,y)+h))) for d,h in((.0,.0004),(.002,.0018),(.018,.0018),(.0195,.0004)) for x,y in(((t*W,s*(L/2-d)) if lng else (s*(W/2-d),t*L)),)])
+            for u,v in zip(R,R[1:]):
+                for i in range(3):b.faces.new((u[i],u[i+1],v[i+1],v[i]))
+            bmesh.ops.recalc_face_normals(b,faces=b.faces);hi.append(extra(b,hem))
+    P.append(solid('tarp',sheet(240,150),cl,r=0,lo_make=sheet(52,32),hi=hi))
+    eye=[(.0050,.0010),(.0062,.0026),(.0085,.0026),(.0100,.0012)]
+    for x in(-.585,0,.585):
+        for y in(-.360,.360):P.append(solid('tarp',lambda:lathe_bm(eye,32),br,(x,y,z(x,y)+.0006),r=0,lo_make=lambda:lathe_bm(eye,12)))
+    f=build('tarp',P,2048,cage=.004,ray=.012);return f,f,(.4,-1.4,1.6)
+
+reset();r=globals()[what]();show,view=r[0],r[-1]
+if shots:os.makedirs(shots,exist_ok=True);picture(show,f'{shots}/{what}-1.jpg',view=view)
