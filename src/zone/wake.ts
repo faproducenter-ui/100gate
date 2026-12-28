@@ -8,7 +8,7 @@ import {raw} from '../film/car';
 import {patch,U} from './engine/mats.js';
 import {height} from './engine/terrain.js';
 import {START,type ZoneWorld} from './world.js';
-import {TRACK} from './wreck.js';
+import {CABIN,SHEET,TRACK} from './wreck.js';
 
 /**
  * The second half of the opening, in the game's own world and light: the crash was a dream, the car did hit a tree.
@@ -31,9 +31,9 @@ const HEAD:Key[]=[
   [33.0, .43,1.16,.33,  .86,.93,.72,  .82,58],[34.7, .43,1.165,.32, .84,.95,.76, .78,58],[35.6, .42,1.22,.20, .62,1.02,1.1, .40,60],[36.5, .375,1.325,-.03, .22,1.10,3, .06,62],
   [37.3, .375,1.335,-.04, .05,1.16,3, .0,60],[38.2, .375,1.330,-.04, .20,1.14,.9, .03,60],[38.7, .375,1.325,-.04, .30,1.12,.55, .04,57],[39.5, .375,1.325,-.04, .32,1.11,.55, .03,57],[40.2, .385,1.33,-.05, .82,1.02,.42, -.02,60],
   [41.4, .40,1.325,-.05, .88,1.02,.36, -.03,60],[41.75, .47,1.31,-.05, .90,1.02,.34, -.07,60],[42.3, .40,1.325,-.05, .88,1.03,.36, -.02,60],[43.0, .39,1.325,-.05, .88,1.03,.36, -.02,60],[43.4, .55,1.30,-.05, 1.1,1.0,.25, -.08,61],
-  [44.2, .92,1.30,-.08, 1.6,.80,.05, .02,62],[44.9, 1.22,1.60,-.12, 1.1,1.0,.9, .01,62],[45.5, 1.25,1.655,-.10, .15,.92,1.85, .0,56],[46.0, 1.25,1.655,-.10, .10,.92,1.85, .0,54]];
+  [44.2, .92,1.30,-.08, 1.35,.86,.75, .02,64],[44.9, 1.22,1.60,-.12, 1.1,1.0,.9, .01,62],[45.5, 1.25,1.655,-.10, .15,.92,1.85, .0,56],[46.0, 1.25,1.655,-.10, .10,.92,1.85, .0,54]];
 const BACK:Key[]=[
-  [46.0, .22,1.60,-3.10, .02,.92,-1.95, .0,60],[47.4, .16,1.60,-3.02, .02,.86,-1.80, .0,60],[48.5, .10,1.54,-2.90, .02,.74,-1.72, .0,58],[49.6, .10,1.58,-2.98, .02,.96,-2.2, .02,60],[50.4, .10,1.62,-3.02, -.35,1.05,-2.2, .05,61],[51.0, .12,1.63,-3.0, -.8,1.2,-1.6, .02,61]];
+  [46.0, .08,1.34,-2.58, .04,.76,-2.00, .0,68],[46.4, .08,1.26,-2.50, .04,.74,-1.96, .0,68],[47.3, .08,1.56,-2.66, .02,.84,-1.80, .0,68],[48.2, .06,1.26,-2.44, .02,.70,-1.75, .0,66],[48.9, .06,1.32,-2.48, .02,.76,-1.85, .01,66],[49.6, .10,1.56,-2.74, .0,.88,-2.05, .02,66],[50.4, .10,1.62,-2.98, -.35,1.00,-2.2, .05,63],[51.0, .12,1.63,-3.0, -.8,1.2,-1.6, .02,61]];
 /** the same, in the world: along the prints to where the game begins */
 const SIDE:Key[]=[
   [51.0, -1.95,1.62,-1.25, -.70,.98,.0, .0,60],[52.3, -1.85,1.62,-.55, -.35,.72,-.05, .0,56],[53.4, -1.85,1.62,-.35, -.40,.70,-.05, .0,50]];
@@ -56,7 +56,7 @@ export class Wake{
 
   constructor(private readonly w:ZoneWorld,private readonly assets:WakeAssets){
     const s=w.scene;
-    if(assets.arms){this.driver=new Driver(assets.arms,(m,skin)=>{m.envMapIntensity=1;if(!skin)m.color.setScalar(2.4);patch(m,skin?{porous:.05,wetK:0,uniforms:{uBlood:this.blood},head:'uniform vec4 uBlood;',color:'{vec4 b=texture(uNoise,vWp.xz*6.+vWp.y*4.);float d=distance(vWp,uBlood.xyz)/uBlood.w+(b.r-.5)*1.1;float k=smoothstep(1.,.62,d);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.020,.014)*(.6+.7*b.g),k*.85);gRough=mix(.55,.22,k);}'}:{porous:.05,wetK:0});});this.driver.root.traverse(o=>{o.userData.noVis=true;const m=o as T.Mesh;if(m.isMesh){m.castShadow=false;m.receiveShadow=true;}});s.add(this.driver.root);this.driver.root.visible=false;}
+    if(assets.arms){this.driver=new Driver(assets.arms,(m,skin)=>{m.envMapIntensity=1;if(!skin)m.color.setScalar(2.4);patch(m,skin?{porous:.05,wetK:0,ao:SHEET+CABIN,uniforms:{uBlood:this.blood},head:'uniform vec4 uBlood;',color:'{vec4 b=texture(uNoise,vWp.xz*6.+vWp.y*4.);float d=distance(vWp,uBlood.xyz)/uBlood.w+(b.r-.5)*1.1;float k=smoothstep(1.,.62,d);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.020,.014)*(.6+.7*b.g),k*.85);gRough=mix(.55,.22,k);}'}:{porous:.05,wetK:0,ao:SHEET+CABIN});});this.driver.root.traverse(o=>{o.userData.noVis=true;const m=o as T.Mesh;if(m.isMesh){m.castShadow=false;m.receiveShadow=true;}});s.add(this.driver.root);this.driver.root.visible=false;}
     const bag=assets.bag;bag.scale.setScalar(BAG_SCALE);bag.traverse(o=>{const x=o as T.Mesh;o.userData.noVis=true;if(x.isMesh){x.castShadow=x.receiveShadow=true;for(const m of [x.material].flat() as T.MeshStandardMaterial[]){m.roughness=Math.max(.75,m.roughness);patch(m,{porous:.1,wetK:.3});}}});
     {const box=new T.Box3().setFromObject(bag);bag.position.sub(box.getCenter(V()));}this.bag.add(bag);this.bag.visible=false;w.A.wreck.root.add(this.bag);
     const o=assets.self.getObjectByName('stand') as T.Mesh,skin=(o.material as T.MeshStandardMaterial).clone();skin.metalness=0;skin.roughness=.85;patch(skin,{porous:.4});
@@ -107,7 +107,7 @@ export class Wake{
   private arms(t:number,M:T.Matrix4,_eye:T.Vector3,cam:T.PerspectiveCamera){
     const d=this.driver;if(!d)return;const inv=M.clone().invert(),e=cam.position.clone().applyMatrix4(inv),R=(x:number,y:number,z:number,a:[number,number,number],p:[number,number,number],grip:number):Reach=>({at:V(x,y,z),along:V(...a).normalize(),palm:V(...p).normalize(),grip});
     const lap=(s:number):Reach=>R(this.eye0.x+s*.17,.92,.24,[s*-.15,-.25,1],[0,-1,0],.25),low=(s:number):Reach=>({at:e.clone().add(V(s*.30,-.95,.02)),along:V(0,-1,.15).normalize(),palm:V(-s,0,0),grip:.3});
-    let l:Reach|undefined,r:Reach|undefined;this.bag.visible=false;
+    let l:Reach|undefined,r:Reach|undefined;const back={l:t<DOOR+3.8?.14*step(43.0,43.35,t):0,r:0};this.bag.visible=false;
     if(t<DOOR+3.8){
       // the right hand feels the forehead, then he looks at the fingers
       const up=step(37.25,37.75,t)*(1-step(38.0,38.5,t)),show=step(38.0,38.6,t)*(1-step(39.6,40.2,t));
@@ -115,19 +115,19 @@ export class Wake{
       r=Driver.mix(Driver.mix(lap(-1),brow,up),seen,show);
       // the left one works at the handle of the door; the shoulder goes after it
       const at=step(40.4,41.0,t)*(1-step(43.55,43.95,t)),P=this.pull.clone().sub(this.w.A.wreck.part.door.position).applyAxisAngle(V(0,1,0),this.w.A.wreck.part.door.rotation.y).add(this.w.A.wreck.part.door.position);
-      l=Driver.mix(lap(1),{at:P.add(V(-.085,.03,-.12)),along:V(.16,.22,.95).normalize(),palm:V(.97,-.10,-.14).normalize(),grip:.22},at);
+      l=Driver.mix(lap(1),{at:P.add(V(-.150,.055,-.105)),along:V(.62,-.12,.77).normalize(),palm:V(.10,-.99,-.08).normalize(),grip:.62},at);
       if(t<36.6){const k=step(35.2,36.4,t);const slack=(s:number):Reach=>R(this.eye0.x+s*.16,1.02,.42,[0,-.3,1],[0,-1,0],.35);l=Driver.mix(slack(1),l,k);r=Driver.mix(slack(-1),r,k);}
     }else if(t>=TRUNK&&t<SEAT){
       // the lid, then the handle on top of the pack; it is heavy
-      const T0=this.w.A.wreck.part.trunk,edge=this.lip.clone().sub(T0.position).applyAxisAngle(V(1,0,0),T0.rotation.x).add(T0.position),on=step(46.0,46.35,t)*(1-step(47.25,47.7,t));
-      l=Driver.mix(low(1),{at:edge.add(V(0,-.10,-.10)),along:V(0,.58,.81).normalize(),palm:V(0,.81,-.58).normalize(),grip:.18},on);
+      const T0=this.w.A.wreck.part.trunk,edge=this.lip.clone().sub(T0.position).applyAxisAngle(V(1,0,0),T0.rotation.x).add(T0.position),on=step(46.0,46.35,t)*(1-step(46.95,47.35,t));back.l=.16*(1-on)+.05*step(46.5,46.7,t);back.r=.16*(1-step(47.6,48.2,t))+.08*step(49.9,50.2,t);
+      l=Driver.mix(low(1),{at:edge.add(V(0,-.10,-.10)),along:V(0,.58,.81).normalize(),palm:V(0,.81,-.58).normalize(),grip:.34},on);
       const lift=step(48.55,49.45,t),away=step(49.55,50.45,t),heave=.012*Math.sin(t*13)*step(48.5,48.7,t)*(1-lift);
       this.bag.visible=t<50.5;this.bag.position.set(.02-away*.62,.70+lift*.30+heave+away*.22,-1.62-lift*.50-away*.55);this.bag.rotation.set(-1.30*(1-lift),.10+away*1.1,.06+.10*lift-.35*away);this.bag.updateMatrixWorld(true);
       const top=V(0,.285,-.02).applyEuler(this.bag.rotation).add(this.bag.position),h:Reach={at:top.clone().add(V(0,.075,-.06)),along:V(0,-.62,.78).normalize(),palm:V(0,-.78,-.62).normalize(),grip:.95};
       r=Driver.mix(low(-1),h,step(47.6,48.4,t));
     }
     d.root.visible=!!(l||r);if(!d.root.visible)return;
-    const facing=t<TRUNK?V(0,-.225,-.055):V(0,-.20,-.24);d.pose(M,e.clone().add(facing),{l,r});
+    const facing=t<TRUNK?V(0,-.225,-.055):V(0,-.22,.03);d.pose(M,e.clone().add(facing),{l,r},back);
     const f=d.gestures.arms.r?.hand;this.blood.value.w=t>37.7&&t<TRUNK?.019:.0001;
     if(f){const tip=f.getObjectByName('middle_03_r')??f,q=f.getObjectByName('index_03_r')??tip,a=tip.getWorldPosition(V()).lerp(q.getWorldPosition(V()),.5);this.blood.value.set(a.x,a.y,a.z,this.blood.value.w);}
   }

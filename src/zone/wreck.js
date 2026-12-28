@@ -17,6 +17,10 @@ export const wreckMask={value:new THREE.Vector4(WRECK.at.x,WRECK.at.z,WRECK.f.x,
 /** What a car takes away from the sky: its floor and nothing more. The engine bay and the cabin stay open to the light, their own shade is in the pictures of the model. */
 export function hollow(w,l){const o=new THREE.Mesh(new THREE.BoxGeometry(w,.05,l),new THREE.MeshBasicMaterial);o.position.y=.22;o.visible=false;o.userData.onlyVis=true;return o}
 /** Sheets of metal throw the light to each other: what looks down or sideways into a hollow of theirs is not black. */
+/** a car has windows all round: what is inside gets light from every side */
+export const CABIN='bounce+=vec3(.24,.25,.26)*V0.x;';
+/** where somebody wet has sat: the middle of the passenger's seat, in the world */
+const uSeat={value:new THREE.Vector3(0,-99,0)};
 export const SHEET='bounce+=vec3(.19,.19,.175)*(V0.x*.8+.25*V1.x)*(.45+up);';
 
 /** the materials of the two files the car comes in */
@@ -27,7 +31,7 @@ export function dress(m){
  if(/glass/.test(m.name)){m.castShadow=false;m.userData.noVis=true;m.renderOrder=3;if(!q.userData.p){q.userData.p=1;q.transparent=true;q.depthWrite=false;q.side=THREE.DoubleSide;q.metalness=0;q.roughness=.07;if(q.map)q.map.anisotropy=8;patch(q,{porous:0})}return}
  if(q.userData.p){if(m.name=='lamp_r')lampOf(m,q);return}q.userData.p=1;q.side=THREE.DoubleSide;for(const x of[q.map,q.normalMap,q.roughnessMap])if(x)x.anisotropy=8;
  /* black plastic is never as black as the model has it */
- patch(q,{porous:.05,color:'{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*pow(max(l,1e-4),-.34)*.62+vec3(.016),smoothstep(.40,.0,l));}',ao:/^(in|door_in|door_r|steer)$/.test(m.name)?SHEET+'bounce+=vec3(.20,.21,.22)*V0.x;':SHEET});if(q.aoMap)q.aoMapIntensity=.6;if(m.name=='lamp_r')lampOf(m,q);
+ const inside=/^(in|door_in|door_r|steer)$/.test(m.name);patch(q,{porous:.05,uniforms:{uSeat},head:'uniform vec3 uSeat;',color:(m.name==='in'?'{vec3 q=vWp-uSeat;vec4 b=texture(uNoise,vWp.xz*2.3+vWp.y);float w=smoothstep(.31,.24,length(q*vec3(1.,.3,1.))+(b.r-.5)*.16);diffuseColor.rgb*=mix(1.,.22,w);if(w>.02)gRough=mix(.85,.16,w);}':'')+'{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*pow(max(l,1e-4),-.34)*.62+vec3(.016),smoothstep(.40,.0,l));}',ao:inside?SHEET+CABIN:SHEET});if(q.aoMap)q.aoMapIntensity=.6;if(m.name=='lamp_r')lampOf(m,q);
 }
 /** the lamp that still burns when he wakes up: a light of its own on the same picture */
 function lampOf(m,q){const e=q.clone();e.emissive=new THREE.Color(0xfff0d0);e.emissiveMap=q.map;e.emissiveIntensity=0;patch(e,{porous:.05,ao:SHEET});m.material=e}
@@ -59,7 +63,7 @@ export function buildWreck(scene,A,L){
  for(const n of['mirror_mid','dash']){const m=get(C,n);if(m)near.add(part[n]=m)}
  // --- its place: on the ground, the nose a little up on the roots, sunk into the soft earth
  const o=WRECK.at,h=(z,x)=>{const p=o.clone().addScaledVector(WRECK.f,z).addScaledVector(WRECK.l,x);return height(p.x,p.z)},F=(h(1.24,.7)+h(1.24,-.7))/2,B=(h(-1.35,.7)+h(-1.35,-.7))/2,Lh=(h(1.24,.7)+h(-1.35,.7))/2,R=(h(1.24,-.7)+h(-1.35,-.7))/2;
- root.position.set(o.x,(F+B)/2-.035,o.z);root.rotation.set(-Math.atan2(F-B,2.59)-.012,WRECK.ry,Math.atan2(Lh-R,1.4)+.010,'YXZ');scene.add(root);root.updateMatrixWorld(true);
+ root.position.set(o.x,(F+B)/2-.035,o.z);root.rotation.set(-Math.atan2(F-B,2.59)-.012,WRECK.ry,Math.atan2(Lh-R,1.4)+.010,'YXZ');scene.add(root);root.updateMatrixWorld(true);uSeat.value.set(-.36,.62,.10).applyMatrix4(root.matrixWorld);
  // --- number plates: the back one in its place, the front one in the grass
  const pm=patch(new THREE.MeshStandardMaterial({map:plateTexture(),roughness:.45,side:THREE.DoubleSide}),{porous:.1}),pg=plateShape();
  {const z=plateAt(get(W,'wreck'),.62,-1);part.plate=new THREE.Mesh(pg,pm);part.plate.position.set(0,.62,z??-2.0);part.plate.rotation.y=Math.PI;near.add(part.plate)}{const q=pg.clone(),a=q.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,0);const m=new THREE.Mesh(q,pm),p=V();way(-.4,p).addScaledVector(WRECK.l,1.55);m.position.set(p.x,height(p.x,p.z)+.045,p.z);m.rotation.set(-1.35,WRECK.ry+.7,.12,'YXZ');m.castShadow=m.receiveShadow=true;scene.add(m)}

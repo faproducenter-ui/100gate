@@ -73,7 +73,7 @@ export class Intro{
     this.road=buildRoad(assets.surfaces,lite);s.add(this.road.root);
     const flare=flareTexture();
     this.hero=new FilmCar(assets.car,{plane:m.planes[0],flare,spots:lite?1:2});this.other=new FilmCar(assets.car,{plane:m.planes[1],flare,spots:1});s.add(this.hero.root,this.other.root);
-    if(opt.arms){this.driver=new Driver(opt.arms,m=>shade(m,this.hero.shared));s.add(this.driver.root);}
+    if(opt.arms){this.driver=new Driver(opt.arms,(m,bare)=>{/* a black sleeve at night is a hand without an arm */if(!bare)m.color.setScalar(2.6);shade(m,this.hero.shared);});s.add(this.driver.root);}
     this.glass=new Glass(raw(0,.335,.905),raw(0,.70,.235),.66,new T.Vector2(-.18,.0));this.hero.root.add(this.glass.mesh);
     this.smoke.points.position.copy(raw(.2,.12,1.0));this.hero.root.add(this.smoke.points);this.spray.points.position.set(0,-.25,-1.7);this.spray.points.scale.set(1.5,.42,2.4);this.hero.root.add(this.spray.points);
     this.rain=new Rain(lite?700:1900);s.add(this.rain.lines);
@@ -197,9 +197,10 @@ export class Intro{
   private get mirrorsOn(){return this.glass.mesh.visible;}
   private arms(t:number,car:T.Matrix4){
     const d=this.driver;if(!d)return;const C=this.crash;d.root.visible=t>=WHEEL&&t<C+BLINK;if(!d.root.visible)return;
-    const h=d.wheel(handsAt(this.plans[t<DREAM?0:1]!,t)),k=t>=C?Math.min(1,(t-C)/BLINK):0,off=(a:Reach,s:number):Reach=>Driver.mix(a,{at:a.at.clone().add(V(s*.10,.20,.16)),along:V(s*.2,.5,1).normalize(),palm:V(0,-.4,1).normalize(),grip:.15},k);
+    const h=d.wheel(handsAt(this.plans[t<DREAM?0:1]!,t)),k=t>=C?Math.min(1,(t-C)/BLINK):0,off=(a:Reach,s:number):Reach=>Driver.mix(a,{at:a.at.clone().add(V(s*.10,.18,.06)),along:V(s*.2,.5,1).normalize(),palm:V(0,-.4,1).normalize(),grip:.15},k);
     // the right hand goes to the eyes and rubs them, on the straight after the bend
     const rub=step(13.75,14.35,t)*(1-step(15.15,15.75,t)),w=Math.sin((t-14.3)*7.5)*.014,face:Reach={at:this.eye0.clone().add(V(-.105+w,-.135,.155)),along:V(.50,.86,.02).normalize(),palm:V(.35,-.15,-.92).normalize(),grip:.55};
+    const swing=4*rub*(1-rub);h.r.at.x-=.07*swing;if(rub>0)h.r.grip*=1-Math.min(1,rub*6);
     // asleep the hands grow heavy and slide down the rim
     const lean=t<DREAM?curve(waking(t).s)*9.6*9.6*.010:0;
     d.pose(car,this.shoulders.clone().add(V(-lean,0,.01+.05*k)),{l:off(h.l,1),r:off(rub>0?Driver.mix(h.r,face,rub):h.r,-1)});
