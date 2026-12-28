@@ -185,7 +185,7 @@ def cabin():
         if not(b.inside or doorcard):continue
         near=b.move=='steer';node='steer' if near else 'door_in' if b.move=='door' else 'door_r' if b.move=='doorr' else 'in';n=len(b.me.polygons)
         back=any(k in b.name for k in('Rear Seat','Trunk','Back Wheel','Safety'))
-        share=.86 if near else {'Plastic':.36 if b.door else .85,'fabric interior':.22,'couro fosco banco':.34,'colors':.36,'black plastic':.40,'Leather':.5,'Black Metallic':.42,'Details':.42,'car body':.12}.get(b.mat,.6)
+        share=.86 if near else {'Plastic':.62 if b.move=='door' else .36 if b.door else .85,'fabric interior':.22,'couro fosco banco':.34,'colors':.36,'black plastic':.40,'Leather':.5,'Black Metallic':.42,'Details':.42,'car body':.12}.get(b.mat,.6)
         if back:share*=.5
         if b.door and b.me.vertices[0].co.y>.35:share*=.45
         w=2.1 if near else 1.45 if any(k in b.name for k in('Panel','Console','Plastic_','Cover')) and not b.door else .6 if back else .9
@@ -209,7 +209,8 @@ def outside():
         if b.mat=='rear Light':node='tails' if node=='out' else node
         elif 'HeadLight' in b.name or b.mat in('HeadLights','Light Fog'):node='heads'
         share={'car body':.44,'black plastic':.26,'Black Metallic':.36,'rear Light':.30,'colors':.5}.get(b.mat,.7)
-        if b.door and b.mat!='car body':share*=.6
+        # the frame of the driver's door and its mirror are looked at from the seat: they keep their shape
+        if b.door:share=.56 if b.move=='door' and b.mat=='black plastic' else share*(.6 if b.mat!='car body' else 1 if b.move else .86)
         piece(node,b.me,mat,share,1.6 if node=='wheel' else 1.)
     return piv,panes(bits,piv,False)
 
@@ -286,7 +287,8 @@ def wreck():
         if b.move in('RF','LB','RB'):continue
         node='wheel' if b.move=='LF' else NODE.get(b.move,'wreck');mat=body if b.mat=='car body' else black if b.mat=='black plastic' else tire if b.mat=='Tire' else b.me.materials[0]
         base={'car body':.40,'black plastic':.22,'Black Metallic':.30,'rear Light':.26,'colors':.4}.get(b.mat,.6)
-        if b.door and b.mat!='car body':base*=.6
+        if b.door:base=.56 if b.move=='door' and b.mat=='black plastic' else base*(.6 if b.mat!='car body' else 1 if b.move else .84)
+        if b.move=='trunk':base*=.72
         zs=[v.co.y for v in b.me.vertices]
         if b.move or min(zs)>END+.1:piece(node,b.me,mat,base,1.4 if node=='wheel' else .9);continue
         for c in pieces(b.me):
