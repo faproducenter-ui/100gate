@@ -1,0 +1,2 @@
+Pictures: taken from the game itself (scripts/loop/corridor.mjs, slides.mjs).
+projector.mp3: cut from the Sonniss GDC Game Audio Bundles (royalty-free): SoundBits "Antiques" (an antique projector), SoundHolder "Cameras" (a slide changer), a breaker switch. scripts/audio/projector.py
