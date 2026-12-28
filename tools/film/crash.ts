@@ -1,5 +1,5 @@
 /**
- * The crash of the opening, solved once and written to public/assets/iso/film/crash-1.bin.
+ * The crash of the opening, solved once and written to public/assets/iso/film/crash-2.bin.
  *   npx vite-node tools/film/crash.ts
  * Two 1150 kg cars on springs and tyres drive on the very triangles the film draws. The noses are crushed: from the first touch a plane between
  * the cars pushes both back with the force it takes to fold sheet metal, and the film flattens each nose behind that same plane, so neither car is
@@ -10,16 +10,16 @@ import {writeFileSync} from 'node:fs';
 import {at,crest,CUTS,heading,locate,RAIL} from '../../src/film/path';
 import {BODY,CAR,PIECES,RATE} from '../../src/film/motion';
 
-const START=6,END=20,HZ=240,DT=1/HZ,MASS=1150;
-/** when the other car begins to drift over, when the hero sees it for what it is */
-const DRIFT=9.35,REACT=10.95;
+const START=21.5,END=30.5,HZ=240,DT=1/HZ,MASS=1150;
+/** the dream: he turns the wheel and the car goes straight on, and the other one comes in his own lane, just as steadily */
+const LANE=1.78,SHIFT=Number(process.env.SHIFT??.34);
 const LEAN=Number(process.env.LEAN??.15),FOLD=Number(process.env.FOLD??50000),STIFF=Number(process.env.STIFF??220000),WET=Number(process.env.WET??.42);
 const say=(...a:unknown[])=>console.log(...a);
 await RAPIER.init();
 const world=new RAPIER.World({x:0,y:-9.81,z:0});world.timestep=DT;
 const GROUND=1,OUTER=2,CORE=4,BITS=8,groups=(member:number,filter:number)=>(member<<16)|filter;
 { // ground
-  const v:number[]=[],idx:number[]=[],n=CUTS.length,s0=80,s1=300;
+  const v:number[]=[],idx:number[]=[],n=CUTS.length,s0=250,s1=465;
   for(let s=s0;s<=s1;s++)for(let j=0;j<n;j++){const p=at(s,CUTS[j]!),k=(s-s0)*n+j;v.push(p.x,p.y,p.z);if(s<s1&&j<n-1)idx.push(k,k+n,k+1,k+1,k+n,k+n+1);}
   world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(v),new Uint32Array(idx)).setFriction(.9).setCollisionGroups(groups(GROUND,OUTER|BITS)));
   for(let s=RAIL.from;s<RAIL.to;s+=2){const p=at(s+1,RAIL.d+.05);
@@ -46,7 +46,7 @@ function car(s:number,d:number,dir:1|-1,v:number){
   return{body,w,dir,s,steer:0,want:0,dead:false,plane:undefined as undefined|{n:V3;from:number},crush:0,spin:[0,0,0,0]};
 }
 type Car=ReturnType<typeof car>;
-const hero=car(Number(process.env.HERO??102),1.78,1,15),other=car(Number(process.env.OTHER??282),-1.78,-1,18.5);
+const hero=car(Number(process.env.HERO??276.5),LANE,1,15),other=car(Number(process.env.OTHER??462),LANE-SHIFT,-1,13.2);
 
 /** A driver: looks some way ahead for the place across the road it wants to be, turns the wheel there at a human speed, keeps the pace. */
 function drive(c:Car,lane:number,pace:number,brake:number,rate:number,look=.75){
@@ -104,12 +104,11 @@ for(let i=0;i<=steps;i++){
   if(i%(HZ/RATE)===0){
     for(const c of [hero,other]){const p=c.body.translation(),q=c.body.rotation();frames.push(p.x,p.y,p.z,q.x,q.y,q.z,q.w);for(let k=0;k<4;k++)frames.push((c.w.wheelSuspensionLength(k)??.24)-.22);frames.push(...c.spin,c.steer,c.w.currentVehicleSpeed(),c.crush);}
     if(touched>=0&&debris.length<PIECES*7*RATE*4)for(const b of bits){const p=b.translation(),q=b.rotation();debris.push(p.x,p.y,p.z,q.x,q.y,q.z,q.w);}
-    if(t>=next-1e-6){while(next<=t+1e-6)next+=next>=11&&next<13?.125:1;const h=hero.body.translation(),o=other.body.translation(),hs=locate(h.x,h.z,hero.s),os=locate(o.x,o.z,other.s),up=(c:Car)=>turn(c.body.rotation(),{x:0,y:1,z:0}).y.toFixed(2),face=(c:Car)=>{const f=turn(c.body.rotation(),{x:0,y:0,z:1});return ((Math.atan2(f.x,f.z)-heading(c.s))*57.3).toFixed(0);};
+    if(t>=next-1e-6){while(next<=t+1e-6)next+=next>=27.5&&next<29.5?.125:1;const h=hero.body.translation(),o=other.body.translation(),hs=locate(h.x,h.z,hero.s),os=locate(o.x,o.z,other.s),up=(c:Car)=>turn(c.body.rotation(),{x:0,y:1,z:0}).y.toFixed(2),face=(c:Car)=>{const f=turn(c.body.rotation(),{x:0,y:0,z:1});return ((Math.atan2(f.x,f.z)-heading(c.s))*57.3).toFixed(0);};
       say(t.toFixed(2),'hero',hs.s.toFixed(1),hs.d.toFixed(2),'y',(h.y-at(hs.s,hs.d).y).toFixed(2),'v',hero.w.currentVehicleSpeed().toFixed(1),'st',hero.steer.toFixed(2),'yaw',face(hero),'up',up(hero),'| other',os.s.toFixed(1),os.d.toFixed(2),'y',(o.y-at(os.s,os.d).y).toFixed(2),'v',other.w.currentVehicleSpeed().toFixed(1),'yaw',face(other),'up',up(other),'crush',hero.crush.toFixed(2));}
   }
   if(touched<0){
-    const seen=t-REACT;drive(hero,seen<0?1.78:3.1,seen<0?15:0,seen>.28?9:0,seen<0?.5:2.1,seen<0?.75:.55);
-    drive(other,t<DRIFT?-1.78:t<REACT+.35?1.35:-.4,18.5,t>REACT+.45?7:0,t<REACT?.35:1.4);
+    drive(hero,LANE,15,0,.4);drive(other,LANE-SHIFT,13.2,0,.4);
   }else for(const c of [hero,other]){
     const after=t-touched;for(const i of [0,1]){c.w.setWheelEngineForce(i,0);c.w.setWheelSteering(i,c.steer);}
     // the crushed corner drags, the others roll against a foot still on the brake
@@ -124,5 +123,5 @@ for(let i=0;i<=steps;i++){
 if(touched<0)throw Error('they never met');
 const planes=[hero,other].flatMap(c=>[c.plane!.n.x,c.plane!.n.y,c.plane!.n.z,c.plane!.from]),count=frames.length/(2*BODY);
 const head=[START,Math.ceil(touched*RATE)/RATE,count,debris.length/(PIECES*7),...planes,0,0,0,0];
-writeFileSync(new URL('../../public/assets/iso/film/crash-1.bin',import.meta.url),Buffer.from(new Float32Array([...head,...frames,...debris]).buffer));
+writeFileSync(new URL('../../public/assets/iso/film/crash-2.bin',import.meta.url),Buffer.from(new Float32Array([...head,...frames,...debris]).buffer));
 say('frames',count,'debris frames',debris.length/(PIECES*7),'planes',planes.map(x=>+x.toFixed(2)),'bytes',(16+frames.length+debris.length)*4);void crest;

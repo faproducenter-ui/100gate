@@ -21,7 +21,7 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform vec2 uRes;
-  uniform float uTime, uGrain, uAberr, uScan, uCurve, uVig, uFlicker, uSat, uExposure, uBlack, uFade, uFlash, uNV, uCut, uSmear, uSharp, uBloom;
+  uniform float uTime, uGrain, uAberr, uScan, uCurve, uVig, uFlicker, uSat, uExposure, uBlack, uFade, uFlash, uNV, uCut, uSmear, uSharp, uBloom, uSoft;
   varying vec2 vUv;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 aces(vec3 x) { const float a = 2.51, b = .03, c = 2.43, d = .59, e = .14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0., 1.); }
@@ -48,6 +48,15 @@ const FRAG = /* glsl */ `
       // unsharp mask, held inside a fraction of the pixel's own brightness so that lamps and flames get no dark halo
       vec3 edge = (col - .5 * (side + updn)) * uSharp, lim = col * .35 + .004;
       col = max(col + clamp(edge, -lim, lim), 0.);
+    }
+    if (uSoft > 0.) {   // eyes that do not hold the picture any more: every lamp swims into a disc
+      vec3 sum = vec3(0.); float wsum = 0.;
+      for (int i = 0; i < 28; i++) {
+        float a = float(i) * 2.39996, rad = sqrt((float(i) + .5) / 28.) * uSoft;
+        vec3 c = texture2D(tDiffuse, st + vec2(cos(a) * uRes.y / uRes.x, sin(a)) * rad).rgb; c = min(c, vec3(6.));
+        float w = 1. + dot(c, vec3(.33)) * 1.5; sum += c * w; wsum += w;
+      }
+      col = mix(col, sum / wsum, smoothstep(0., .006, uSoft));
     }
     float flick = 1. + uFlicker * ((hash(vec2(floor(uTime * 24.), 3.)) - .5) * .8 + sin(uTime * 7.3) * .35);
     if (uBloom > 0.) {   // a cheap bloom: the bright edges (lamps, sign, gauges) bleed into their surroundings
@@ -99,7 +108,7 @@ export class AnalogPass {
     this.mat = new T.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new T.Vector2(2, 2) }, uTime: { value: 0 }, uGrain: { value: .06 }, uAberr: { value: .0042 },
-        uScan: { value: .22 }, uCurve: { value: .07 }, uVig: { value: .92 }, uFlicker: { value: .035 }, uSat: { value: .7 }, uExposure: { value: 1.0 }, uBlack: { value: .012 }, uFade: { value: 1 }, uFlash: { value: 0 }, uNV: { value: 0 }, uCut: { value: 0 }, uSmear: { value: 0 }, uSharp: { value: .5 }, uBloom: { value: .09 } },
+        uScan: { value: .22 }, uCurve: { value: .07 }, uVig: { value: .92 }, uFlicker: { value: .035 }, uSat: { value: .7 }, uExposure: { value: 1.0 }, uBlack: { value: .012 }, uFade: { value: 1 }, uFlash: { value: 0 }, uNV: { value: 0 }, uCut: { value: 0 }, uSmear: { value: 0 }, uSharp: { value: .5 }, uBloom: { value: .09 }, uSoft: { value: 0 } },
     });
     const quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.mat); quad.frustumCulled = false; this.screen.add(quad);
   }
@@ -112,6 +121,8 @@ export class AnalogPass {
   setExposure(e: number) { this.mat.uniforms.uExposure!.value = e; }
   /** how much of the darkest tones is cut to black */
   setBlack(b: number) { this.mat.uniforms.uBlack!.value = b; }
+  /** how far the eyes are out of focus, in heights of the picture */
+  setSoft(k: number) { this.mat.uniforms.uSoft!.value = k; }
   private saturation = 1;
   setSaturation(k: number) { this.saturation = k; }
   /** Antialiasing samples of the picture (0 on weak hardware) and whether bright things glow. */

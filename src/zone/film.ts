@@ -12,8 +12,8 @@ export class Film{
   private intro?:Intro;private readonly pass=new AnalogPass();private stopped=false;private readonly before:{shadow:boolean;exposure:number;auto:boolean};
   constructor(private readonly r:T.WebGLRenderer){this.before={shadow:r.shadowMap.enabled,exposure:r.toneMappingExposure,auto:r.shadowMap.autoUpdate};}
   get ready(){return !!this.intro&&this.warm;}
-  private warm=false;private compiling=false;
-  get crash(){return this.intro?.crash??12.1;}
+  private n=0;private warm=false;private compiling=false;
+  get crash(){return this.intro?.crash??28;}
   prompt(t:number){return this.intro?.prompt(t)??'';}
   caption(t:number){return this.intro?.caption(t)??'';}
   /** Loads the road, the cars and the arms, and builds everything the film shows, so that nothing stalls in the middle of it. */
@@ -28,9 +28,9 @@ export class Film{
     intro.scene.traverse(o=>{for(const mat of [(o as T.Mesh).material].flat())if(mat)for(const v of Object.values(mat as unknown as Record<string,unknown>))if(v instanceof T.Texture)r.initTexture(v);});
     // reading a pixel back makes the driver finish its own compiling here; otherwise it puts it off until the frame is on the screen
     const gl=r.getContext(),px=new Uint8Array(4),C=intro.crash;
-    for(const at of [2,5.6,6.3,8,C-.2,C+.05,C+.13,C+.3,C+.7,C+1.6,17.2,20.5,24.8,26,0]){
+    for(const at of [2,5.6,6.6,9.6,12,14.6,19.5,23.7,26,C-.2,C+.05,C+.2,C+.6,C+1,0]){
       if(this.stopped)return;
-      intro.update(at,aspect);this.pass.render(r,()=>r.render(intro.scene,intro.camera),0,1,0,0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      intro.update(at,aspect);intro.reflect(r,true);this.pass.render(r,()=>r.render(intro.scene,intro.camera),0,1,0,0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
       await new Promise(q=>setTimeout(q,0));
     }
     this.warm=true;
@@ -39,7 +39,7 @@ export class Film{
     const r=this.r,intro=this.intro;this.size(w,h);
     if(!intro||!this.warm){this.pass.render(r,()=>{},time,1,0,0);return;}
     this.pass.resize(w,h,Math.min(coarse?540:900,pictureLines(settings,h,perf)));
-    const {fade,flash}=intro.update(t,w/Math.max(1,h));this.pass.setExposure(1.7);this.pass.setBlack(.002);
+    const {fade,flash}=intro.update(t,w/Math.max(1,h));this.pass.setExposure(1.7);this.pass.setBlack(.002);this.pass.setSoft(intro.soft);if(perf<2||++this.n%4===0)intro.reflect(r);
     this.pass.render(r,()=>r.render(intro.scene,intro.camera),time,1,fade*settings.bright,flash);
   }
   private size(w:number,h:number){const s=this.r.getSize(new T.Vector2());if(Math.abs(s.x-w)>1||Math.abs(s.y-h)>1)this.r.setSize(w,h,false);}

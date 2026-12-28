@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {at,CUTS,HALF,heading,HOUSE,LENGTH,noise2,RAIL} from './path';
+import {at,CUTS,HALF,heading,LENGTH,noise2,RAIL,SIGN} from './path';
 
 /** The night road of the opening: one strip of ground with wet asphalt, markings and shoulders, a guard rail, spruces and grass. */
 export type Surfaces=Record<'asphalt'|'asphaltD'|'ground'|'groundD'|'spruce'|'grass',T.Texture>;
@@ -42,7 +42,7 @@ function groundMaterial(t:Surfaces,time:{value:number}){
         float lane=abs(a-1.78),track=smoothstep(.42,.12,abs(lane-.74));
         float patch_=step(.70,vn(floor(vLay*vec2(.16,.55)+.5)*3.7))*step(a,3.3);
         float seam=smoothstep(.035,.0,abs(vn(vLay*.65+31.)-.5))*smoothstep(.45,.7,big);
-        float water=smoothstep(.57,.66,vn(vLay*vec2(.30,.85)+17.)*.62+mid*.22+track*.14+(a>2.9?.07:0.))*gRoad;
+        float water=smoothstep(.61,.70,vn(vLay*vec2(.30,.85)+17.)*.62+mid*.22+track*.14+(a>2.9?.07:0.))*gRoad;
         tar*=mix(1.,.80,track)*(.82+.36*big);tar=mix(tar,vec3(.020),seam*.8);tar=mix(tar,tar*.80,patch_);
         /* paint, worn by the wheels */
         float px=fwidth(d)*.75,wear=smoothstep(.20,.58,td.b*.55+mid*.6);
@@ -119,6 +119,8 @@ function rail(){
   root.add(posts,eyes);return{root,eyes:eyes.material as T.MeshStandardMaterial};
 }
 
+/** where the camera stands: over the road before the first bend, and across the guard rail from the place where the cars meet */
+const clear=(s:number,d:number)=>s>366&&s<384&&d>0&&d<15||s>78&&s<100&&d<0&&d>-9.5;
 export type Road={root:T.Group;time:{value:number};/** cat's eyes and the sign answer the headlights */reflect(k:number):void};
 export function buildRoad(t:Surfaces,lite=false):Road{
   const root=new T.Group(),time={value:0},r=random(5);
@@ -126,13 +128,19 @@ export function buildRoad(t:Surfaces,lite=false):Road{
   const {root:railRoot,eyes}=rail();root.add(railRoot);
 
   // the forest: thick, right up to the ditch on the hill side, down the slope on the other
-  const needles=new T.MeshLambertMaterial({map:t.spruce,alphaTest:.42,side:T.DoubleSide,color:0x8f9c90}),bark=new T.MeshLambertMaterial({color:0x2a221c});
+  const needles=new T.MeshLambertMaterial({map:t.spruce,alphaTest:.42,side:T.DoubleSide,color:0x7f8680}),bark=new T.MeshLambertMaterial({color:0x2a221c});
   needles.alphaToCoverage=!lite;
+  // a branch is dark near the trunk and under the one above it, and light falls through its needles: no flat green card
+  needles.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vTree;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTree=position;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      varying vec3 vTree;float th(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5453);}float tn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(th(i),th(i+vec3(1,0,0)),f.x),mix(th(i+vec3(0,1,0)),th(i+vec3(1,1,0)),f.x),f.y),mix(mix(th(i+vec3(0,0,1)),th(i+vec3(1,0,1)),f.x),mix(th(i+vec3(0,1,1)),th(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+      {float out_=smoothstep(.15,1.9,length(vTree.xz)),n=tn(vTree*2.6)*.6+tn(vTree*7.)*.4;float g=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(g)*vec3(.92,1.,.90),.55)*mix(.22,1.15,out_)*mix(.35,1.25,n);}`);};
   // the second row stands behind the first and in the fog: fewer, larger branches
-  const kinds=[spruce(3,lite?10:14,lite?4:5),spruce(8,lite?9:12,lite?4:5),spruce(21,lite?8:11,lite?4:5,8.5),spruce(3,7,4),spruce(8,7,3),spruce(21,6,4,8.5)],spots:T.Matrix4[][]=[[],[],[],[],[],[]],want=lite?210:380;
+  const kinds=[spruce(3,lite?10:14,lite?4:5),spruce(8,lite?9:12,lite?4:5),spruce(21,lite?8:11,lite?4:5,8.5),spruce(3,7,4),spruce(8,7,3),spruce(21,6,4,8.5)],spots:T.Matrix4[][]=[[],[],[],[],[],[]],want=lite?260:500;
   for(let i=0,tries=0;i<want&&tries<want*20;tries++){
     const s=r()*LENGTH,left=r()<.56,d=left?-(8.4+Math.pow(r(),1.35)*24):7.2+Math.pow(r(),1.3)*24;
-    if(Math.hypot((s-HOUSE.s)/14,(d-HOUSE.d+1)/13)<1&&d<0)continue;
+    if(Math.hypot((s-SIGN.s+6)/16,(d-SIGN.d)/5)<1||clear(s,d))continue;
     const p=at(s,d),k=.62+.75*r();spots[Math.floor(r()*3)+(Math.abs(d)>13?3:0)]!.push(new T.Matrix4().compose(new T.Vector3(p.x,p.y-.15,p.z),new T.Quaternion().setFromEuler(new T.Euler((r()-.5)*.07,r()*6.28,(r()-.5)*.07)),new T.Vector3(k*(.85+.3*r()),k,k)));i++;
   }
   // in pieces along the road, so that what is behind the camera is not drawn
@@ -146,22 +154,23 @@ export function buildRoad(t:Surfaces,lite=false):Road{
   const tufts=lite?900:2600,cells=new Map<number,T.Matrix4[]>();
   for(let i=0;i<tufts;i++){
     const s=r()*LENGTH,left=r()<.5,d=(left?-1:1)*(4.35+Math.pow(r(),1.7)*5.5);if(noise2(s*.33,d*.5+(left?0:50))<.34)continue;
-    if(Math.abs(s-HOUSE.s)<3.4&&d<0)continue;   // the path to the porch
     const p=at(s,d),k=.45+.8*r(),m=new T.Matrix4().compose(new T.Vector3(p.x,p.y-.05,p.z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r()*6.28),new T.Vector3(k,k*(.6+.6*r()),k)),key=Math.floor(s/40);
     (cells.get(key)??cells.set(key,[]).get(key)!).push(m);
   }
   for(const list of cells.values()){const im=new T.InstancedMesh(blade,grass,list.length);list.forEach((m,k)=>im.setMatrixAt(k,m));im.computeBoundingSphere();root.add(im);}
 
-  const sign=makeSign();const sp=at(153,5.6);sign.root.position.set(sp.x,sp.y,sp.z);sign.root.rotation.y=heading(153)+Math.PI+.10;root.add(sign.root);
+  const sign=makeSign();const sp=at(SIGN.s,SIGN.d);sign.root.position.set(sp.x,sp.y,sp.z);sign.root.rotation.y=heading(SIGN.s)+Math.PI+.10;root.add(sign.root);
   return{root,time,reflect(k){eyes.emissiveIntensity=.05+3*k;sign.face.emissiveIntensity=.05+.75*k;}};
 }
 
 /** The reserve's sign: a drawn plate on two posts that answers the headlights. */
 function makeSign(){
   const c=document.createElement('canvas');c.width=1024;c.height=640;const g=c.getContext('2d')!,r=random(4);
-  g.fillStyle='#0d4a2f';g.fillRect(0,0,1024,640);g.strokeStyle='#e9efe8';g.lineWidth=14;g.strokeRect(22,22,980,596);g.fillStyle='#e9efe8';g.textAlign='center';
-  g.font='800 158px Arial';g.fillText('ЗАРНИЦА',512,220);g.fillRect(70,276,884,8);g.font='700 62px Arial';g.fillText('ПРОЕЗД ТОЛЬКО',512,372);g.fillText('ДО ПОСТА ДЕЖУРНОГО',512,446);
-  g.font='600 46px Arial';g.fillText('ПОСЛЕ 22:16 НЕ ОСТАНАВЛИВАТЬСЯ',512,552);
+  g.fillStyle='#d5d6cf';g.fillRect(0,0,1024,640);g.strokeStyle='#1a1b1b';g.lineWidth=16;g.beginPath();g.roundRect(26,26,972,588,34);g.stroke();g.fillStyle='#1a1b1b';g.textAlign='center';g.textBaseline='middle';
+  g.font='700 196px "PT Sans Narrow","Arial Narrow",Arial';g.fillText('ЗАРНИЦА',470,250,730);g.fillText('2',916,250,90);g.fillRect(90,392,844,8);g.font='700 78px "PT Sans Narrow","Arial Narrow",Arial';g.fillText('ПРОЕЗДА НЕТ',512,492,820);
+  // somebody has painted the name out: two strokes of a wide brush, and what ran down from them
+  g.strokeStyle='rgba(96,20,14,.93)';g.lineCap='round';for(const [x0,y0,x1,y1] of [[70,350,960,168],[96,176,940,336]] as const){for(let k=0;k<26;k++){const o=(k-13)*2.3,w=2+r()*4;g.lineWidth=w;g.globalAlpha=.55+.45*r();g.beginPath();g.moveTo(x0+r()*24,y0+o);g.quadraticCurveTo(512,(y0+y1)/2+o+(r()-.5)*12,x1-r()*40,y1+o);g.stroke();}}
+  g.globalAlpha=1;for(let k=0;k<13;k++){const x=120+r()*800,y=230+r()*90,l=40+r()*190,q=g.createLinearGradient(0,y,0,y+l);q.addColorStop(0,'rgba(96,20,14,.9)');q.addColorStop(1,'rgba(96,20,14,.25)');g.strokeStyle=q;g.lineWidth=3+r()*5;g.beginPath();g.moveTo(x,y);g.lineTo(x+(r()-.5)*4,y+l);g.stroke();}
   // rust from the bolts and dirt thrown up by the cars
   for(const [x,y] of [[70,60],[954,60],[70,580],[954,580]] as const){const q=g.createLinearGradient(x,y,x,y+150);q.addColorStop(0,'rgba(96,48,20,.75)');q.addColorStop(1,'rgba(96,48,20,0)');g.fillStyle=q;g.fillRect(x-7,y,14,150);}
   for(let i=0;i<900;i++){g.fillStyle=`rgba(26,24,18,${r()*.28})`;g.beginPath();g.arc(r()*1024,640-Math.pow(r(),2)*640,1+r()*5,0,7);g.fill();}

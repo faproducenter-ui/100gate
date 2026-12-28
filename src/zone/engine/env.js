@@ -14,7 +14,8 @@ export async function bakeVis(r,scene,prog,N=150){
  const min=new THREE.Vector3(-72,-.4,-72),size=new THREE.Vector3(144,16.8,144),D=[240,28,240],tx=7,ty=4;const type=THREE.HalfFloatType;
  const at=new THREE.WebGLRenderTarget(D[0]*tx,D[2]*ty,{type,depthBuffer:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
  const dt=new THREE.DepthTexture(2048,2048,THREE.FloatType);dt.format=THREE.DepthFormat;const dr=new THREE.WebGLRenderTarget(2048,2048,{depthTexture:dt});
- const hid=[];scene.traverse(o=>{if((o.isMesh||o.isPoints)&&o.visible&&(o.userData.noVis||o.name=='ground')){hid.push(o);o.visible=false}});const env=scene.environment;scene.environment=null;const om=new THREE.MeshBasicMaterial({side:2});scene.overrideMaterial=om;
+ /* onlyVis: a plain body that stands in for something hollow while the sky light is computed */
+ const hid=[],stand=[];scene.traverse(o=>{if(o.userData.onlyVis){stand.push(o);o.visible=true;return}if((o.isMesh||o.isPoints)&&o.visible&&(o.userData.noVis||o.name=='ground')){hid.push(o);o.visible=false}});const env=scene.environment;scene.environment=null;const om=new THREE.MeshBasicMaterial({side:2});scene.overrideMaterial=om;
  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,420),c=min.clone().addScaledVector(size,.5);c.y=5;
  const am=new THREE.ShaderMaterial({uniforms:{dm:{value:dt},vp:{value:new THREE.Matrix4},w:{value:new THREE.Vector4},dir:{value:new THREE.Vector3}},vertexShader:QV,fragmentShader:`varying vec2 u;uniform highp sampler2D dm;uniform mat4 vp;uniform vec4 w;
  void main(){vec2 q=u*vec2(${tx}.,${ty}.);vec2 cl=floor(q),f=fract(q);float ly=cl.x+cl.y*${tx}.;vec3 p=vec3(${min.x}.+f.x*${size.x}.,${min.y}+(ly+.5)/${D[1]}.*${size.y},${min.z}.+f.y*${size.z}.);vec4 s=vp*vec4(p,1.);vec3 n=s.xyz*.5+.5;float v=0.;for(int i=0;i<4;i++){vec2 o=(vec2(i&1,i>>1)-.5)*.0016;float d=texture(dm,n.xy+o).r;v+=step(n.z-.0006,d);}v*=.25;gl_FragColor=vec4(w.w*v,w.xyz*v);}`,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor,transparent:true,depthTest:false,depthWrite:false});
@@ -27,7 +28,7 @@ export async function bakeVis(r,scene,prog,N=150){
  for(let l=0;l<D[1];l++){cm.uniforms.l.value=l;vt.texture.generateMipmaps=l==D[1]-1;quad(r,cm,vt,l)}
  // top-down height map: rain never falls through roofs
  const hm=new THREE.OrthographicCamera(-75,75,75,-75,1,121);hm.position.set(0,60,0);hm.up.set(0,0,-1);hm.lookAt(0,0,0);hm.updateMatrixWorld();const hd=new THREE.DepthTexture(1024,1024,THREE.FloatType);hd.format=THREE.DepthFormat;const ht=new THREE.WebGLRenderTarget(1024,1024,{depthTexture:hd});r.autoClear=true;r.setRenderTarget(ht);r.render(scene,hm);U.uRoof={value:hd};
- r.setRenderTarget(null);r.autoClear=ac;r.shadowMap.enabled=sm;r.setClearColor(cc,ca);scene.overrideMaterial=null;scene.environment=env;hid.forEach(o=>o.visible=true);at.dispose();dr.dispose();
+ r.setRenderTarget(null);r.autoClear=ac;r.shadowMap.enabled=sm;r.setClearColor(cc,ca);scene.overrideMaterial=null;scene.environment=env;hid.forEach(o=>o.visible=true);stand.forEach(o=>o.visible=false);at.dispose();dr.dispose();
  U.uVis.value=vt.texture;U.uVisMin.value.set(min.x,min.y,min.z);U.uVisSize.value.copy(size)}
 /** Mirror pass for puddles and wet asphalt */
 export class Mirror{constructor(r){this.r=r;this.rt=new THREE.WebGLRenderTarget(960,540,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});this.c=new THREE.PerspectiveCamera();U.uRefl.value=this.rt.texture}

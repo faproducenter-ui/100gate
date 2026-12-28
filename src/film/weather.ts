@@ -42,19 +42,19 @@ export class Steam{
 }
 /** The windscreen: beads of rain the wiper takes off, and after the blow the cracks. A sheet in the car's frame. */
 export class Glass{
-  readonly mesh:T.Mesh;private readonly u={uT:{value:0},uGlare:{value:0},uCrack:{value:0},uSweep:{value:1}};
+  readonly mesh:T.Mesh;private readonly u={uT:{value:0},uGlare:{value:0},uCrack:{value:0},uSweep:{value:1},uUp:{value:1}};
   constructor(low:T.Vector3,high:T.Vector3,half:number,pivot:T.Vector2){
     const g=new T.BufferGeometry(),h=high.clone().sub(low),L=h.length();
     g.setAttribute('position',new T.Float32BufferAttribute([half,low.y,low.z,-half,low.y,low.z,half*.86,high.y,high.z,-half*.86,high.y,high.z],3));g.setAttribute('uv',new T.Float32BufferAttribute([-half,0,half,0,-half*.86,L,half*.86,L],2));g.setIndex([0,1,2,2,1,3]);
     this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{...this.u,uPivot:{value:pivot}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:`varying vec2 vUv;uniform float uT,uGlare,uCrack,uSweep;uniform vec2 uPivot;
+      fragmentShader:`varying vec2 vUv;uniform float uT,uGlare,uCrack,uSweep,uUp;uniform vec2 uPivot;
         vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
         float seg(vec2 p,vec2 a,vec2 b){vec2 e=b-a;return length(p-a-e*clamp(dot(p-a,e)/dot(e,e),0.,1.));}
         void main(){vec2 p=vUv;vec3 col=vec3(0.);float alpha=0.;
           float w=${SWEEP.toFixed(2)},T=6.2831853/w,a=atan(p.x-uPivot.x,p.y-uPivot.y+.02),x=clamp(a/.86,-.999,.999),r=length(p-uPivot);
           float t1=asin(x)/w,t2=(3.1415927-asin(x))/w,age=min(mod(uT-t1,T),mod(uT-t2,T));if(abs(a)>.87||r>.60||uSweep<.5)age=9.;
-          for(int k=0;k<3;k++){float sc=k==0?62.:k==1?105.:170.;vec2 g=p*sc+float(k)*7.3;g.y+=k==0?uT*.05*h22(vec2(floor(g.x),3.)).x:0.;vec2 id=floor(g),f=fract(g),q=h22(id+float(k)*31.7),z=h22(id+91.);
+          for(int k=0;k<3;k++){float sc=k==0?62.:k==1?105.:170.;vec2 g=p*sc+float(k)*7.3;g.y+=k<2?uT*(k==0?.05:.03)*uUp*h22(vec2(floor(g.x),3.)).x:0.;vec2 id=floor(g),f=fract(g),q=h22(id+float(k)*31.7),z=h22(id+91.);
             float grow=smoothstep(0.,1.4,age-q.x*3.2),rad=(k==0?.30:.24)*(.35+.65*z.x)*grow*step(k==0?.80:.55,z.y);if(rad<.03)continue;
             vec2 c=(f-(.3+.4*q))/rad;c.y*=.86;float d=length(c);if(d>1.)continue;
             /* a bead shows the world upside down: dark above, the lit road below turned to its top */
@@ -69,6 +69,7 @@ export class Glass{
           gl_FragColor=vec4(col,alpha);}`}));
     this.mesh.renderOrder=8;this.mesh.frustumCulled=false;
   }
-  update(t:number,glare:number,crack:number,sweep:boolean){this.u.uT.value=t;this.u.uGlare.value=glare;this.u.uCrack.value=crack;this.u.uSweep.value=sweep?1:0;}
+  /** up: 1 the drops run down, below 0 they creep up */
+  update(t:number,glare:number,crack:number,sweep:boolean,up=1){this.u.uUp.value=up;this.u.uT.value=t;this.u.uGlare.value=glare;this.u.uCrack.value=crack;this.u.uSweep.value=sweep?1:0;}
 }
 export const SWEEP=3.4;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {WRECK_BARE} from './wreck.js';
 import {U,makeNoise,buildMats,arrived,patch,LITE} from './engine/mats.js';
 import {genTerrain,buildGround,height,smp} from './engine/terrain.js';
 import {buildVeg} from './engine/veg.js';
@@ -64,7 +65,7 @@ export class ZoneWorld{
   const inn=this.inn=furnish(scene,M,kit,P,house,A);this.items=buildItems(scene,M,this,kit);this.buildStreet(scene,A);
   this.menu=new TitleMenu(scene,V(DESK.x-.70,DESK.top,DESK.z+.33),V(SCREEN.x,SCREEN.y,SCREEN.z));ctl.progress('build',.6);await breathe();
   // [x,z,rx,rz,isRect]: nothing grows here
-  const blocked=[[55.8,4,8.4,25,1],[23,-10,11.8,8.6,0],[23,-10,9.5,5.5,1],[-8,-33,8.5,4.6,0],[-44,-8.6,5.6,2.6,0],[12.6,18.6,2,2,1],[14.5,33.5,2.4,2.4,0],[-13.6,35.8,2.4,1.4,1],[15.2,24.6,.7,.7,1],[8,56,4,9,0],[-21,13,2,2,0],[4,-65,8.5,9,1],[13.1,-62,2.4,2.4,1],[19.4,-1.3,1.5,1.5,1],[-3.9,-27.2,.9,.9,1],[-1.4,-26.6,.8,.8,1],[16.6,21.6,.8,.8,1],[-39.2,-2.6,.8,.8,1]];
+  const blocked=[[55.8,4,8.4,25,1],[23,-10,11.8,8.6,0],[23,-10,9.5,5.5,1],[-8,-33,8.5,4.6,0],[-44,-8.6,5.6,2.6,0],[12.6,18.6,2,2,1],[14.5,33.5,2.4,2.4,0],[-13.6,35.8,2.4,1.4,1],[15.2,24.6,.7,.7,1],[8,56,4,9,0],[-21,13,2,2,0],[4,-65,8.5,9,1],[13.1,-62,2.4,2.4,1],[19.4,-1.3,1.5,1.5,1],[-3.9,-27.2,.9,.9,1],[-1.4,-26.6,.8,.8,1],[16.6,21.6,.8,.8,1],[-39.2,-2.6,.8,.8,1],...WRECK_BARE];
   const veg=this.veg=await buildVeg(scene,kit.models,blocked,{...Q,msaa:LITE?Q.msaa:0,nobelt:[[-24,-92,36,10],[48,-98,25,10],[-96,2,10,38],[-62,88,30,11],[46,92,34,10],[4,-140,17,12]]},r);ctl.progress('build',.8);await breathe();
   // every solid thing is solid with the very shape that is drawn
   for(const b of boxes)P.box(b,b.s||(b.inv?null:'inside'));P.ground(ground.geometry);for(const [o,s] of A.colliders)P.mesh(o,s);for(const [x,z,rr,h] of veg.trunks)P.cyl(x,height(x,z)-.2,z,rr*1.05+.03,Math.min(h,6));
