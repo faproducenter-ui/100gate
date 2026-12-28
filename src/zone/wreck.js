@@ -4,6 +4,7 @@ import {height} from './engine/terrain.js';
 import {rng,canvasTex} from './engine/util.js';
 import {Dash} from '../film/panel';
 import {plateAt,plateShape,plateTexture} from '../film/plate';
+import {Steam} from '../film/weather';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
 /** Ilya's car against the tree, where the film ends and the game begins. It stays for good. `tree`: the trunk; the rest follows from how the model was made (scripts/art/loop/hatch.py). */
 export const WRECK=(()=>{const tree=V(-.6,0,58),f=V(-.62,0,-.78).normalize(),ry=Math.atan2(f.x,f.z),l=V(Math.cos(ry),0,-Math.sin(ry));return{tree,trunk:.235,ry,f,l,at:tree.clone().addScaledVector(f,-1.684).addScaledVector(l,-.13)}})();
@@ -13,6 +14,11 @@ export const WRECK_BARE=(()=>{const o=[];for(let k=-1.6;k<8;k+=1.1){const p=WREC
 /** the grass the shader sows knows only two boxes: where the car stands, in its own frame */
 export const wreckMask={value:new THREE.Vector4(WRECK.at.x,WRECK.at.z,WRECK.f.x,WRECK.f.z)};
 
+/** What a car takes away from the sky: its floor and nothing more. The engine bay and the cabin stay open to the light, their own shade is in the pictures of the model. */
+export function hollow(w,l){const o=new THREE.Mesh(new THREE.BoxGeometry(w,.05,l),new THREE.MeshBasicMaterial);o.position.y=.22;o.visible=false;o.userData.onlyVis=true;return o}
+/** Sheets of metal throw the light to each other: what looks down or sideways into a hollow of theirs is not black. */
+export const SHEET='bounce+=vec3(.19,.19,.175)*(V0.x*.8+.25*V1.x)*(.45+up);';
+
 /** the materials of the two files the car comes in */
 export function dress(m){
  const q=m.material;m.castShadow=m.receiveShadow=true;
@@ -21,10 +27,10 @@ export function dress(m){
  if(/glass/.test(m.name)){m.castShadow=false;m.userData.noVis=true;m.renderOrder=3;if(!q.userData.p){q.userData.p=1;q.transparent=true;q.depthWrite=false;q.side=THREE.DoubleSide;q.metalness=0;q.roughness=.07;if(q.map)q.map.anisotropy=8;patch(q,{porous:0})}return}
  if(q.userData.p){if(m.name=='lamp_r')lampOf(m,q);return}q.userData.p=1;q.side=THREE.DoubleSide;for(const x of[q.map,q.normalMap,q.roughnessMap])if(x)x.anisotropy=8;
  /* black plastic is never as black as the model has it */
- patch(q,{porous:.05,color:'{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*pow(max(l,1e-4),-.30)*.45+vec3(.010),smoothstep(.40,.0,l));}'});if(m.name=='lamp_r')lampOf(m,q);
+ patch(q,{porous:.05,color:'{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*pow(max(l,1e-4),-.34)*.62+vec3(.016),smoothstep(.40,.0,l));}',ao:/^(in|door_in|door_r|steer)$/.test(m.name)?SHEET+'bounce+=vec3(.20,.21,.22)*V0.x;':SHEET});if(q.aoMap)q.aoMapIntensity=.6;if(m.name=='lamp_r')lampOf(m,q);
 }
 /** the lamp that still burns when he wakes up: a light of its own on the same picture */
-function lampOf(m,q){const e=q.clone();e.emissive=new THREE.Color(0xfff0d0);e.emissiveMap=q.map;e.emissiveIntensity=0;patch(e,{porous:.05});m.material=e}
+function lampOf(m,q){const e=q.clone();e.emissive=new THREE.Color(0xfff0d0);e.emissiveMap=q.map;e.emissiveIntensity=0;patch(e,{porous:.05,ao:SHEET});m.material=e}
 const canvas=(w,h,d)=>canvasTex(w,h,d);
 /** A strip that lies on the ground: `path(t)` the middle, `half` its half width, `lift(t,u)` how high over the ground. */
 function strip(path,n,m,half,lift){
@@ -37,7 +43,7 @@ function strip(path,n,m,half,lift){
 const way=(s,out)=>out.copy(WRECK.at).addScaledVector(WRECK.f,-s).addScaledVector(WRECK.l,-.010*Math.max(0,s-1)**2);
 
 export function buildWreck(scene,A,L){
- const root=new THREE.Group,W=L.hatchwreck,C=L.hatchin,get=(k,n)=>k.getObjectByName(n),part={},near=new THREE.Group,lod=new THREE.LOD,far=new THREE.Group;
+ const root=new THREE.Group,W=L.hatchwreck,C=L.hatchin,all={},get=(k,n)=>all[n]??=k.getObjectByName(n)??null,part={},near=new THREE.Group,lod=new THREE.LOD,far=new THREE.Group;
  // --- the car: what does not move is one group, what the film moves hangs on its own hinge
  for(const n of['wreck','airbag','lamp_r','scar'])near.add(part[n]=get(W,n));
  const wheel=get(W,'wheel'),at={LF:[.7036,.3561,1.2413],RF:[-.7036,.3561,1.2413],LB:[.7036,.3561,-1.3499],RB:[-.7036,.3561,-1.3499]};
@@ -64,24 +70,27 @@ export function buildWreck(scene,A,L){
    diffuseColor.a=smoothstep(1.,.62,u+(b.g-.5)*.55+(c.r-.5)*.25)*smoothstep(7.4,6.2,vR.y+b.r)*smoothstep(-.05,.2,vR.y);}`});
  for(const s of[1,-1])for(const [a,b] of[[-1.30,7.2]]){const p=V(),g=strip((t,q)=>{way(a+(b-a)*t,q).addScaledVector(WRECK.l,s*.70+.03*Math.sin(t*9+s))},56,10,.27,(t,u)=>{const e=Math.abs(u);return .012+.050*Math.exp(-(((e-.70)/.17)**2))*(.6+.4*Math.sin(t*61+u*5))*Math.min(1,(1-t)*5+.1)-.0*p.x});const m=new THREE.Mesh(g,mud);m.receiveShadow=true;m.renderOrder=1;scene.add(m)}
  // --- what ran out of the cooler
- {const p=way(-1.35,V()),g=strip((t,q)=>{q.copy(p).addScaledVector(WRECK.f,(t-.5)*1.7).addScaledVector(WRECK.l,.1)},14,14,.80,()=>.016);
-  const m=new THREE.Mesh(g,patch(new THREE.MeshStandardMaterial({color:0x0b120c,roughness:.03,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),{porous:0,vhead:'varying vec2 vR;',vert:'vR=vec2(uv.x*2.-1.,uv.y/.85-1.);',head:'varying vec2 vR;',color:'{vec4 b=texture(uNoise,vWp.xz*.52+.3),c=texture(uNoise,vWp.xz*1.9);float d=length(vR)+(b.r-.5)*.9+(c.g-.5)*.22;diffuseColor.a=smoothstep(.80,.70,d)*.86;diffuseColor.rgb=mix(vec3(.010,.022,.012),vec3(.05,.045,.03),smoothstep(.55,.8,d));gRough=.03;}'}));m.receiveShadow=true;m.renderOrder=1;scene.add(m);part.puddle=m}
+ {const p=way(-1.35,V()),g=strip((t,q)=>{q.copy(p).addScaledVector(WRECK.f,(t-.5)*1.25-.25).addScaledVector(WRECK.l,-.15)},14,14,.55,()=>.016);
+  const m=new THREE.Mesh(g,patch(new THREE.MeshStandardMaterial({color:0x0b120c,roughness:.03,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),{porous:0,vhead:'varying vec2 vR;',vert:'vR=vec2(uv.x*2.-1.,uv.y/.625-1.);',head:'varying vec2 vR;',color:'{vec4 b=texture(uNoise,vWp.xz*.52+.3),c=texture(uNoise,vWp.xz*1.9);float d=length(vR)+(b.r-.5)*.9+(c.g-.5)*.22;diffuseColor.a=smoothstep(.80,.66,d)*.74;diffuseColor.rgb=mix(vec3(.010,.022,.012),vec3(.05,.045,.03),smoothstep(.55,.8,d));gRough=.03;}'}));m.receiveShadow=true;m.renderOrder=1;scene.add(m);part.puddle=m}
  // --- somebody has walked away from the passenger's door
  A.steps=footprints(scene);
  A.moving.push(root);for(const m of[get(W,'wreck_far'),get(W,'trunk_far'),get(W,'door_out_far')])if(m)A.colliders.push([m,'metal']);if(part.doorr)A.colliders.push([part.doorr.children[0],'metal']);
- A.wreck={root,part,lod,near,far};return A.wreck;
+ root.traverse(o=>{if(o.isMesh)o.userData.noVis=true});root.add(hollow(1.45,3.5));
+ // --- the cooler still steams for a few minutes after he wakes up
+ const steam=new Steam(60,.55);steam.points.position.set(.05,.86,1.62);steam.points.userData.noVis=true;root.add(steam.points);
+ A.wreck={root,part,lod,near,far,steam:0};A.anim.push((dt,t)=>{const w=A.wreck;w.steam=Math.max(0,w.steam-dt/170);const c=U.uFogC.value;steam.light(c.r,c.g,c.b);steam.update(t,Math.min(1,w.steam*1.6)*.55,900)});steam.update(0,0);return A.wreck;
 }
 /** where the passenger stood when he got out, in the world */
 const beside=(x,z)=>WRECK.at.clone().addScaledVector(WRECK.l,x).addScaledVector(WRECK.f,z);
 /** Wet prints of the hero's own size (27 cm) from the open door to the place where the player takes over, and on toward the square. */
-export const TRACK=(()=>{const c=new THREE.CatmullRomCurve3([beside(-1.15,.15),beside(-1.75,-.55),V(3.4,0,60.1),V(5.2,0,58.6),V(6.3,0,56.6),V(7.0,0,53.0),V(6.8,0,48.0),V(6.2,0,43.5)]);return c})();
+export const TRACK=(()=>{const c=new THREE.CatmullRomCurve3([beside(-1.15,.15),beside(-1.75,-.55),V(3.8,0,58.7),V(5.4,0,57.9),V(6.1,0,56.2),V(6.5,0,52),V(5.6,0,47),V(2.5,0,42.5),V(-2,0,39.8),V(-4.6,0,38.4)]);return c})();
 function footprints(scene){
  const sole=canvas(128,320,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='#fff';const f=(x,y,a,b)=>{g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()};f(62,96,46,84);f(58,176,30,60);f(62,256,36,50);
   g.globalCompositeOperation='destination-out';g.lineWidth=5;g.strokeStyle='#000';for(let y=22;y<176;y+=15){g.beginPath();g.moveTo(8,y+8);g.lineTo(64,y);g.lineTo(120,y+8);g.stroke()}for(let y=218;y<306;y+=14){g.beginPath();g.moveTo(16,y);g.lineTo(112,y);g.stroke()}g.fillRect(0,198,w,8)});
- const m=patch(new THREE.MeshStandardMaterial({alphaMap:null,color:0x0a0a09,roughness:.14,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),{porous:0,uniforms:{tSole:{value:sole}},vhead:'attribute float dry;varying vec3 vR;',vert:'vR=vec3(uv,dry);',head:'varying vec3 vR;uniform sampler2D tSole;',color:'{float a=texture(tSole,vR.xy).a;vec4 b=texture(uNoise,vWp.xz*3.1);diffuseColor.a=a*mix(.78,.30,vR.z)*smoothstep(vR.z*.55,vR.z*.55+.25,b.r+.18);gRough=.12;}'});
+ const m=patch(new THREE.MeshStandardMaterial({alphaMap:null,color:0xffffff,roughness:.5,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),{porous:0,uniforms:{tSole:{value:sole}},vhead:'attribute float dry;varying vec3 vR;',vert:'vR=vec3(uv,dry);',head:'varying vec3 vR;uniform sampler2D tSole;',color:'{float a=texture(tSole,vR.xy).a;vec4 b=texture(uNoise,vWp.xz*3.1);float w=smoothstep(.35,.7,b.g),out_=smoothstep(.19,.25,vR.z);/* pressed and dark in the grass, clay on the asphalt */diffuseColor.rgb=mix(vec3(.006,.005,.004),mix(vec3(.21,.16,.105),vec3(.36,.29,.20),w),out_);diffuseColor.a=a*mix(.92,.42,vR.z)*smoothstep(vR.z*.45-.1,vR.z*.45+.22,b.r+.18);gRough=mix(.75,mix(.35,.8,w),out_);}'});
  const p=[],uv=[],dry=[],ix=[],n=Math.floor(TRACK.getLength()/.70),spots=[];
  for(let i=0;i<=n;i++){const t=i/n,c=TRACK.getPointAt(t),d=TRACK.getTangentAt(t).setY(0).normalize(),s=i%2?1:-1,side=V(d.z,0,-d.x),o=c.clone().addScaledVector(side,s*.095),fw=d.clone().applyAxisAngle(UP,s*.10),sd=V(fw.z,0,-fw.x),k=p.length/3;spots.push(o.clone());
-  for(let a=0;a<=3;a++)for(let b=0;b<=1;b++){const q=o.clone().addScaledVector(fw,(a/3-.5)*.275).addScaledVector(sd,(b-.5)*.105);p.push(q.x,height(q.x,q.z)+.012,q.z);uv.push(s>0?b:1-b,a/3);dry.push(t);}
+  for(let a=0;a<=3;a++)for(let b=0;b<=1;b++){const q=o.clone().addScaledVector(fw,(a/3-.5)*.275).addScaledVector(sd,(b-.5)*.105);p.push(q.x,height(q.x,q.z)+.03,q.z);uv.push(s>0?b:1-b,a/3);dry.push(t);}
   for(let a=0;a<3;a++){const q=k+a*2;ix.push(q,q+1,q+2,q+1,q+3,q+2)}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('dry',new THREE.Float32BufferAttribute(dry,1));g.setIndex(ix);g.computeVertexNormals();if(g.attributes.normal.getY(0)<0){for(let i=0;i<ix.length;i+=3)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];g.setIndex(ix);g.computeVertexNormals()}
  const o=new THREE.Mesh(g,m);o.receiveShadow=true;o.renderOrder=2;scene.add(o);return{mesh:o,spots};

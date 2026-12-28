@@ -4,7 +4,7 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {at,curve,heading,noise2} from './path';
 import {buildRoad,loadSurfaces,type Road,type Surfaces} from './road';
 import {loadMotion,piece,PIECES,pose,type Motion,type Pose} from './motion';
-import {FilmCar,loadCar,raw,type CarKit} from './car';
+import {FilmCar,loadCar,raw,type CarKit,shade} from './car';
 import {Driver,type Reach} from './driver';
 import {at as handsAt,drive,type Drive} from './wheel';
 import {Mirrors} from './mirror';
@@ -73,7 +73,7 @@ export class Intro{
     this.road=buildRoad(assets.surfaces,lite);s.add(this.road.root);
     const flare=flareTexture();
     this.hero=new FilmCar(assets.car,{plane:m.planes[0],flare,spots:lite?1:2});this.other=new FilmCar(assets.car,{plane:m.planes[1],flare,spots:1});s.add(this.hero.root,this.other.root);
-    if(opt.arms){this.driver=new Driver(opt.arms,this.hero.shared);s.add(this.driver.root);}
+    if(opt.arms){this.driver=new Driver(opt.arms,m=>shade(m,this.hero.shared));s.add(this.driver.root);}
     this.glass=new Glass(raw(0,.335,.905),raw(0,.70,.235),.66,new T.Vector2(-.18,.0));this.hero.root.add(this.glass.mesh);
     this.smoke.points.position.copy(raw(.2,.12,1.0));this.hero.root.add(this.smoke.points);this.spray.points.position.set(0,-.25,-1.7);this.spray.points.scale.set(1.5,.42,2.4);this.hero.root.add(this.spray.points);
     this.rain=new Rain(lite?700:1900);s.add(this.rain.lines);

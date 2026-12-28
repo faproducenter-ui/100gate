@@ -2,7 +2,7 @@ import * as T from 'three';
 import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {basis,Gestures,type Arm,type HandSide} from './gesture';
 import {close,seat,type Pose,type Solid} from './grip';
-import {COLUMN,HUB,RIM,RIM_UP,shade,type Shared} from './car';
+import {COLUMN,HUB,RIM,RIM_UP} from './car';
 import type {Hands} from './wheel';
 
 /** The hero's own arms in the film: on the turning wheel, at the door, on the lid of the trunk, on the bag. */
@@ -14,10 +14,10 @@ const LEAN=(a:number)=>-1.05*Math.max(0,a-66);
 export class Driver{
   readonly root=new T.Group();readonly joints:Partial<Record<HandSide,Joints>>={};
   readonly gestures:Gestures;private readonly hold:Partial<Record<HandSide,{pose:Pose;seat:T.Vector3}>>={};private readonly sleeves:Partial<Record<HandSide,T.Mesh>>={};
-  constructor(viewmodel:T.Object3D,shared:Shared){
+  constructor(viewmodel:T.Object3D,dress:(m:T.MeshStandardMaterial,skin:boolean)=>void){
     const rig=clone(viewmodel);this.root.add(rig);let cloth:T.Material|undefined;
     rig.traverse(o=>{const m=o as T.SkinnedMesh;if(!m.isMesh)return;if(!m.isSkinnedMesh){m.visible=false;return;}m.frustumCulled=false;
-      const one=(s:T.Material)=>{const c=s.clone() as T.MeshStandardMaterial;c.envMapIntensity=.3;if(/Body/.test(m.name))skin(c);shade(c,shared);return c;};m.material=Array.isArray(m.material)?m.material.map(one):one(m.material);
+      const one=(s:T.Material)=>{const c=s.clone() as T.MeshStandardMaterial;c.envMapIntensity=.3;const bare=/Body/.test(m.name);if(bare)skin(c);dress(c,bare);return c;};m.material=Array.isArray(m.material)?m.material.map(one):one(m.material);
       if(/Sweatshirt/.test(m.name)){cloth=[m.material].flat()[0];this.plain.copy(plainCloth(m));}});
     // the arms of the game are drawn short, for a camera between the shoulders: a man behind a wheel has forearms of the usual length and smaller hands
     for(const s of ['l','r']){const e=rig.getObjectByName(`lowerarm_${s}`),h=rig.getObjectByName(`hand_${s}`);if(!e||!h)continue;e.position.multiplyScalar(1.33);h.position.multiplyScalar(1.05);h.scale.multiplyScalar(.86);}

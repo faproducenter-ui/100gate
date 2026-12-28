@@ -1,3 +1,4 @@
+import {shade} from './car';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -19,7 +20,7 @@ export async function createBench(w=1280,h=720){
   const load=(u:string)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u).then(g=>g.scene),[kit,arms]=await Promise.all([loadCar(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),'/'),load('/assets/iso/viewmodel-9.glb')]);
   const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(w,h,false);r.toneMapping=T.ACESFilmicToneMapping;
   const s=new T.Scene();s.background=new T.Color(0x8a9096);s.environment=nightSky();const c=new T.PerspectiveCamera(62,w/h,.03,50);s.add(new T.HemisphereLight(0xffffff,0x666666,2.2));const sun=new T.DirectionalLight(0xffffff,1.6);sun.position.set(1,3,-2);s.add(sun);
-  const f=new FilmCar(kit,{flare:flareTexture(),spots:0});f.shared.outside.value=.8;s.add(f.root);const d=new Driver(arms,f.shared);s.add(d.root);const glass=new Mirrors(f.glasses),R=Math.PI/180;{const g=new T.Mesh(new T.PlaneGeometry(80,80).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x30343a}));s.add(g);for(let i=0;i<14;i++){const b=new T.Mesh(new T.BoxGeometry(.5,3,.5),new T.MeshStandardMaterial({color:[0xc04030,0x40a050,0x4060c0][i%3]}));b.position.set((i%2?1:-1)*3.4,1.5,-4-i*3);s.add(b);}}
+  const f=new FilmCar(kit,{flare:flareTexture(),spots:0});f.shared.outside.value=.8;s.add(f.root);const d=new Driver(arms,m=>shade(m,f.shared));s.add(d.root);const glass=new Mirrors(f.glasses),R=Math.PI/180;{const g=new T.Mesh(new T.PlaneGeometry(80,80).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x30343a}));s.add(g);for(let i=0;i<14;i++){const b=new T.Mesh(new T.BoxGeometry(.5,3,.5),new T.MeshStandardMaterial({color:[0xc04030,0x40a050,0x4060c0][i%3]}));b.position.set((i%2?1:-1)*3.4,1.5,-4-i*3);s.add(b);}}
   return{shot(spec:string){
     const zoom=/^z(.*)$/.exec(spec);if(zoom)spec=zoom[1]!;const only=/^=(-?\d+)$/.exec(spec),m=/^(-?\d+)(?:@([\d.]+))?(x?)$/.exec(only?'0':spec)!,deg=Number(m[1])*R,sm=(x:number)=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);},turn=(t:number)=>deg*sm(t/2.4),t=m[2]?Number(m[2]):60,plan=drive(turn,0,60),wheel=turn(t);
     f.pose({p:[0,0,0],q:[0,0,0,1],travel:[0,0,0,0],spin:[0,0,0,0],steer:0,speed:0,crush:0},{t:0,wheel});f.hideBeams();f.root.updateMatrixWorld(true);

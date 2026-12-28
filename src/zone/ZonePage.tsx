@@ -16,17 +16,18 @@ import {FrameQueue,Governor} from './quality';
 import {titleMenu} from './titleMenu';
 import {IsoSound} from './sound';
 import {Film,INTRO_DURATION} from './film';
+import {loadWake,WAKE,Wake} from './wake';
 import {Ending,isTouch,Key,keyLabel,Menu,Note,prepareMenu,type Frame} from '../loop/Menu';
 import {CamOverlay,Corner,Hints,Markers,Prompt,Title,TouchControls,type Mark} from './ui';
 import {getLang,pickLang,setLang,tr} from './lang';
 
 /** seconds: the way over the square into the player's eyes, the walk up to the monitor, the way back from it */
-const ARRIVE=6.2,LEAN=.95,BACK=.6;
+const LEAN=.95,BACK=.6;
 const LOOK=.0021,LOOK_TOUCH=.0042;
 /** how much smaller the 3D picture gets when the computer cannot keep up (Governor.perf) */
 const SHRINK=[1,.86,.74,.62];
 type Mode='loading'|'title'|'film'|'play'|'error';
-type View={mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;title:boolean};
+type View={mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;/** the end of the film: his own camera runs already */filmRec:boolean;/** the story in one breath, for those who skipped the film */card:string};
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const fresh=()=>newZoneSave(START);
@@ -44,7 +45,7 @@ let greeted=false;
 function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{});
-  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',title:false}));
+  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:''}));
 
   useEffect(()=>{
     const surface=canvas.current!,coarse=isTouch();
@@ -57,7 +58,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     let holding=false,holdT=0;
     // the computer: want = the player goes to it or sits at it; pcK = how far he has come, 0..1
     let pcWant=false,pcOn=false,pcAuto=false,pcK=0;const from={p:V(),q:new T.Quaternion(),fov:70};
-    let filmT=0,filmGo=false,arrive=-1,shown='',titleOut=0,outK=0,torch=0,fadeIn=1;
+    let filmT=0,filmGo=false,shown='',morning:Wake|undefined,card='',cardTill=0,titleOut=0,outK=0,torch=0,fadeIn=1;
     // what stands before the menu covers the page: the world waits, only its sound goes on
     let covered=false,uncover:(()=>void)|undefined;
     const ui=new IsoSound(),keys=new Set<string>(),governor=new Governor(coarse?1:0),queue=new FrameQueue();
@@ -68,13 +69,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
 
     const persist=()=>{
       if(!world||mode!=='play')return;
-      const p=world.pl.pos;if(arrive<0)save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
+      const p=world.pl.pos;save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
       save={...save,leaves:Object.fromEntries(world.inn.leaves.map(d=>[d.id,Math.round(d.angle*1000)/1000]))};
       kept=save;if(!write(ZONE_SAVE,save)&&!saveWarned){saveWarned=true;inform('Сохранение на устройстве недоступно.');}
     };
     const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(SPOTS[aimed]!.hold??1):0,carrying:!!world?.held,pc:pcOn,end:ended?ending(save):null,seen,
-      caption:film_&&arrive<0?tr(film?.caption(filmT)??''):'',prompt:film_&&arrive<0?film?.ready?tr(film.prompt(filmT)):tr('Плёнка мотается к началу'):'',title:arrive>1.2});};
+      caption:film_?tr(film?.caption(filmT)??''):'',prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
     const inform=(s:string)=>{notice=tr(s);noticeTill=clock+4.6;};
     const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
     const paused=()=>mode!=='play'||!!panel||!!doc||ended||platformPaused()||coarse&&innerHeight>innerWidth;
@@ -183,24 +184,25 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     closeDoc.current=()=>{doc=undefined;lock();emit();};
     stay.current=()=>{void breakAd();ended=false;outK=0;save={...save,cut:false,ended:false};sync(true);world!.pl.place(GATE.x,0,GATE.z+6,0);lock();persist();emit();};
 
-    const enter=(s:ZoneSave,now=true)=>{
+    const enter=(s:ZoneSave,now=true,seamless=false)=>{
       const w=world!;save=s;mode='play';ended=false;outK=0;doc=undefined;pcWant=pcOn=false;pcK=0;panel=null;
       w.pl.place(s.x,s.y,s.z,s.yaw);w.pl.pitch=s.pitch;w.menu.update(0,0,w.cam,false,false);sync(now);
-      goalNow='';showGoal();fadeIn=0;if(!goal)goal=goalNow;ui.cue('switch',settings);persist();emit();
+      goalNow='';showGoal();fadeIn=seamless?1:0;if(!goal)goal=goalNow;ui.cue('switch',settings);persist();emit();
     };
     const begin=()=>{
-      // a new game: the drive, the crash, then over the square into his eyes
-      const w=world!;save=fresh();kept=undefined;mode='film';panel=null;filmT=0;filmGo=false;arrive=-1;shown='';sync(true);w.menu.update(0,0,w.cam,false,false);w.pl.place(START.x,0,START.z,START.yaw);w.pl.pitch=0;
+      // a new game: the drive, the dream, the morning at the tree, and on in his own eyes. The morning is the game's own world, with its weather and light from the first moment.
+      const w=world!;save=fresh();kept=undefined;mode='film';panel=null;filmT=0;filmGo=false;shown=card='';sync(true);w.menu.update(0,0,w.cam,false,false);w.pl.place(START.x,0,START.z,START.yaw);w.pl.pitch=0;w.wi=3;w.auto=200;w.weather(0);
       lock();emit();
-      const f=film=new Film(w.r);
-      void Promise.all([f.prepare(YANDEX||coarse||settings.quality==='low',surface.clientWidth/Math.max(1,surface.clientHeight)),ui.unlock().then(()=>ui.prepareIntroAudio())])
-        .then(()=>{if(film===f&&f.ready){ui.intro(settings,0,f.crash);filmGo=true;}})
-        .catch(e=>{console.warn('[100GATE] the opening is not available',e);if(film===f)landing();});
+      const f=film=new Film(w.r),gone=()=>film!==f||disposed,wide=()=>surface.clientWidth/Math.max(1,surface.clientHeight);
+      void loadWake().then(async a=>{if(gone())return;morning=new Wake(w,a);w.size();await morning.warm(gone);if(gone())return;
+        await Promise.all([f.prepare(YANDEX||coarse||settings.quality==='low',wide()),ui.unlock().then(()=>ui.prepareIntroAudio())]);
+        if(!gone()&&f.ready){ui.intro(settings,0,f.crash);filmGo=true;}})
+        .catch(e=>{console.warn('[100GATE] the opening is not available',e);if(!gone())endFilm();});
     };
     const dropFilm=()=>{film?.dispose();film=undefined;world?.size();};
-    /** the film is over: the square */
-    const landing=()=>{dropFilm();arrive=0;emit();};
-    const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();if(film)dropFilm();arrive=-1;enter(fresh());};
+    const dropWake=()=>{morning?.dispose();morning=undefined;};
+    /** skipped at any second: the same place, and three seconds of what he would have seen */
+    const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();if(film)dropFilm();dropWake();card='Авария тебе приснилась. Машина и правда разбита, но о дерево. От неё в город ведут следы твоего размера.';cardTill=clock+3.4;world!.A.wreck.steam=1;enter(fresh());};
     const toTitle=()=>{persist();unlock();mode='title';panel=null;doc=undefined;ended=false;outK=0;pcWant=pcOn=false;pcK=0;notice=goal='';aimed='';thing=undefined;marks=[];holding=false;world!.held&&world!.release(false);
       desk.s={login:true,arms:null,feeders:[true,false,true],line:false,gate:false};desk.dirty=true;world!.setPower(true,true);emit();};
 
@@ -339,12 +341,12 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       titleMenu.away=mode==='title'&&!!panel;
       const W=surface.clientWidth,H=surface.clientHeight;
       if(mode==='film'){
-        if(arrive<0){
-          if(filmGo){const a=ui.introClock();filmT=a>=0?Math.max(filmT,a):filmT+dt;}
-          if(filmT>=INTRO_DURATION){landing();}
-          else{film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready?film.prompt(filmT):'…');if(s!==shown){shown=s;emit();}return;}
-        }
-        const before=arrive;arrive+=dt;if(before<=1.2&&arrive>1.2)emit();if(arrive>=ARRIVE){arrive=-1;enter(fresh(),false);}
+        if(filmGo){const a=ui.introClock();filmT=a>=0&&a<INTRO_DURATION+2?Math.max(filmT,a):filmT+dt;}
+        if(filmT<INTRO_DURATION||!filmGo){film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready??false);if(s!==shown){shown=s;emit();}return;}
+        // the road is thrown away in the dark between the dream and the morning
+        if(film){dropFilm();emit();}
+        if(filmT>=WAKE.rec&&shown!=='rec'){shown='rec';emit();}
+        if(filmT>=WAKE.to){dropWake();enter(fresh(),false,true);}
       }
       w.resize(W,H);w.setScale(pcOn?1:Math.min(1,settings.scale)*SHRINK[governor.perf]!);   // small letters on the glass need every pixel
       const pl=w.pl,k=settings.keys,on=(c:string)=>keys.has(c)?1:0;
@@ -364,6 +366,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(play&&save.gate&&!save.ended&&pl.pos.z<GATE.z-3.4&&Math.abs(pl.pos.x-GATE.x)<9){save={...save,ended:true};outK=.001;keys.clear();}
       if(outK){outK=Math.min(1,outK+dt/2.2);if(outK>=1&&!ended){ended=true;const e=ending(save);if(!seen.includes(e)){seen=[...seen,e];write(ENDINGS_KEY,seen);}unlock();persist();emit();}}
       else if(save.ended&&pl.pos.z>GATE.z+4&&play)save={...save,ended:false};   // he came back: the way out counts again
+      if(card){fadeIn=0;if(clock>cardTill){card='';emit();}}
       fadeIn=Math.min(1,fadeIn+dt/.7);
       // the camera goes on recording at the computer and while a note is read; a menu, the bag and a hidden tab stop it
       if(play||mode==='play'&&!!doc&&!panel&&!ended){const was=Math.floor(save.rec);save={...save,rec:save.rec+dt};if(Math.floor(save.rec)!==was)emit();}
@@ -386,7 +389,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:undefined;
       const pose=(cam:T.PerspectiveCamera,t:number)=>{
         if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}
-        if(arrive>=0){const q=travel(Math.max(0,arrive-.9)/(ARRIVE-.9));eyeP.copy(cam.position);eyeQ.copy(cam.quaternion);cam.position.copy(ARRIVAL.p).addScaledVector(ARRIVAL.v,arrive);cam.lookAt(ARRIVAL.to);cam.position.lerp(eyeP,q);cam.quaternion.slerp(eyeQ,q);return;}
+        if(mode==='film'){morning?.pose(filmT,cam,settings.motion);return;}
         if(pcK>0){
           // two short steps, the body leans in, the eyes find the glass a little before the head arrives
           const d=Math.min(1,from.p.distanceTo(seat.p)/1.4),r=1-pcK;eyeP.copy(cam.position);eyeQ.copy(cam.quaternion);
@@ -396,9 +399,9 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           cam.quaternion.slerpQuaternions(q0,seat.q,travel(Math.min(1,pcK*1.18)));
         }
       };
-      const fade=mode==='title'?(1-titleOut*.9)*fadeIn:arrive>=0?Math.min(1,arrive/.8):outK?1-outK:fadeIn;
+      const fade=mode==='title'?(1-titleOut*.9)*fadeIn:mode==='film'?morning?.fade??0:card?0:outK?1-outK:fadeIn;
       const v=desk.view;
-      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:arrive>=0?58:fov,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright,cut:arrive>=0&&arrive<=dt*1.5});
+      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:mode==='film'?morning?.fov??60:fov,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright,cut:mode==='film'&&!!morning?.cut});
       if(panel&&frames>=stillAt){
         // read in the same turn it was drawn, before the browser takes the picture away
         const k=Math.min(1,1920/Math.max(1,surface.width)),c=document.createElement('canvas');c.width=Math.round(surface.width*k);c.height=Math.round(surface.height*k);c.getContext('2d')!.drawImage(surface,0,0,c.width,c.height);
@@ -430,7 +433,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         if(disposed||id!==attempt){next.dispose();return;}
         world=next;prepareMenu();next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
-        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,arrive,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass}});
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass}});
       }catch(error){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
@@ -466,12 +469,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       <div className="ui-rotate" role="alert"><p>{tr('Поверните телефон горизонтально')}</p></div>
       {mode==='title'&&<Title saved={view.saved} act={act} covered={!!panel} motion={settings.motion}/>}
       {mode==='film'&&<>
-        <div className="ui-film" data-wide={!view.title} aria-hidden="true"><i/><i/></div>
+        <div className="ui-film" data-wide={!view.filmRec} aria-hidden="true"><i/><i/></div>
         {!!view.caption&&<p className="ui-caption" key={view.caption}>{view.caption}</p>}
-        {view.title&&<img className="ui-film-title" src="./assets/loop/menu/logo.webp" alt="100GATE"/>}
+        {view.filmRec&&<CamOverlay charge={save.charge} rec={0}/>}
         {!!view.prompt&&<p className="ui-film-prompt" role="status">{view.prompt}</p>}
         <button type="button" className="ui-skip" onClick={()=>act({type:'skip-intro'})}>{!touch&&<Key>{tr('Пробел')}</Key>}{tr('Пропустить')}</button></>}
-      {mode==='play'&&!view.end&&!panel&&<div data-testid="iso-hud">
+      {mode==='play'&&!!view.card&&<p className="ui-card" role="status">{view.card}</p>}
+      {mode==='play'&&!view.end&&!panel&&!view.card&&<div data-testid="iso-hud">
         {!view.pc&&<CamOverlay charge={save.charge} rec={save.rec}/>}
         {hud&&!view.pc&&<>
           <div className="ui-cross" data-active={!!(view.hint||view.verb)} aria-hidden="true"/>
@@ -493,5 +497,3 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
 /** the switchroom's knife switch: down and up */
 const LEVER_OFF=2.4,LEVER_ON=.55;
 const tilt=(p:number)=>Math.min(1.45,Math.max(-1.45,p));
-/** the first look at the square: over the checkpoint, drifting down */
-const ARRIVAL={p:V(3.2,7.0,76),v:V(.10,-.20,-.60),to:V(-4,4.5,-20)};

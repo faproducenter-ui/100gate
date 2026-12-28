@@ -5,7 +5,7 @@ import {Geo,rng,canvasTex} from './engine/util.js';
 import {patch} from './engine/mats.js';
 import {doorPaint,veneer} from './wood.js';
 import {height,ISLANDS} from './engine/terrain.js';
-import {buildWreck,dress} from './wreck.js';
+import {buildWreck,dress,hollow,SHEET} from './wreck.js';
 import {boxes,addBoxes,GATE} from './build.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),GL=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** props of the hundred gates, baked from Blender (scripts/art/loop): one material with its own maps, a node for every part that moves */
@@ -17,10 +17,6 @@ export async function loadAll(M,prog){M.wood2=veneer();const DP=doorPaint();cons
 export function inst(scene,src,list,o={}){src.updateMatrixWorld(true);const inv=src.matrixWorld.clone().invert(),out=[];src.traverse(m=>{if(!m.isMesh)return;const I=new THREE.InstancedMesh(m.geometry,m.material,list.length);const L=inv.clone().multiply(m.matrixWorld);list.forEach((q,i)=>I.setMatrixAt(i,q.clone().multiply(L)));I.castShadow=m.castShadow&&!o.noShadow;I.receiveShadow=true;I.computeBoundingSphere();Object.assign(I.userData,m.userData,o.ud||{});I.renderOrder=m.renderOrder;scene.add(I);out.push(I)});return out}
 const mx=(x,y,z,ry=0,s=1,rx=0,rz=0)=>new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz,'YXZ')),V(s,s,s));
 /** The old car: near it is whole, with the engine under the lid; from afar one light mesh stands for both. The lid turns on its hinges, k from 0 (shut) to 1. */
-/** Sheets of metal throw the light to each other: what looks down or sideways into a hollow of theirs is not black. */
-export const SHEET='bounce+=vec3(.19,.19,.175)*(V0.x*.8+.25*V1.x)*(.45+up);';
-/** What a car takes away from the sky: its floor and nothing more. The engine bay and the cabin stay open to the light, their own shade is in the pictures of the model. */
-export function hollow(w,l){const o=new THREE.Mesh(new THREE.BoxGeometry(w,.05,l),new THREE.MeshBasicMaterial);o.position.y=.22;o.visible=false;o.userData.onlyVis=true;return o}
 function oldCar(scene,A,L,x,z,ry){
  const root=new THREE.Group,near=new THREE.Group,lod=new THREE.LOD,get=(k,n)=>L[k].getObjectByName(n),part={};for(const n of['body','body_far','hood','prop','glass'])part[n]=get('car',n);for(const n of['engine','battery','clamp0','clamp1'])part[n]=get('carengine',n);
  for(const n in part)part[n].traverse(o=>{o.userData.noVis=true});root.add(hollow(1.5,3.9));near.add(part.body,part.engine,part.battery,part.clamp0,part.clamp1);lod.addLevel(near,0);lod.addLevel(part.body_far,26,.06);root.add(lod,part.hood,part.prop,part.glass);root.position.set(x,height(x,z),z);root.rotation.set(.004,ry,-.012,'YXZ');

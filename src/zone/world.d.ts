@@ -16,7 +16,8 @@ export class ZoneWorld{
   readonly pl:{pos:T.Vector3;v:T.Vector3;yaw:number;pitch:number;readonly feet:number;input:{f:number;s:number;run:boolean;crouch:boolean;jump:boolean};place(x:number,y:number,z:number,yaw?:number):void;/** leans back: he pulls a door */tug():void;view(a:number,dt:number,t:number):void};
   readonly items:{take:Record<string,T.Object3D>;spots:Record<string,T.Vector3>};
   readonly inn:{fuse:T.Object3D;lever:T.Object3D;doors:Record<'switch'|'control',Door>;/** every door of the house, those two as well */leaves:Door[];onDoor?:(d:Door,s:DoorSound)=>void};
-  readonly A:{mgr:{o:T.Object3D;push(k:number):void}};
+  readonly A:{mgr:{o:T.Object3D;push(k:number):void};/** Ilya's car at the tree */wreck:{root:T.Group;part:Record<'door'|'doorr'|'trunk'|'wiper'|'steer',T.Group>&{lamp_r?:T.Mesh;dash?:T.Mesh};steam:number}};
+  /** which of the four weathers, and how long it stays */wi:number;auto:number;weather(dt:number):void;
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};
   readonly screens:Record<'main'|'log'|'state'|'term',Screen>;
