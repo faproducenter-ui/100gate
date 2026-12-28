@@ -3,6 +3,7 @@ import {Geo,rng,canvasTex} from '../zone/engine/util.js';
 import {patch,set} from '../zone/engine/mats.js';
 import {boxes,addBoxes,wall,HOUSE,inHouse,Y0,CZ0,CZ1} from '../zone/build.js';
 import {height} from '../zone/engine/terrain.js';
+import {printMaterial} from '../zone/wreck.js';
 
 /** What the shifts add to the institute: the steel front door with its bell, the two locks that are the same lock, bars on the windows and before the stairs, lines on the floor,
  * names of the rooms, the key cabinet, the lamp under the lid of the old car. Everything is built before the light of the sky is counted, so walls shade as walls. */
@@ -28,7 +29,7 @@ export function buildPlace(scene,M,w,kit,P){
  const geo=(g,mt,surf='inside')=>{const o=add(new THREE.Mesh(g.build(),mt));o.applyMatrix4(HOUSE);addBoxes(g.boxes,HOUSE,surf);return o};
 
  // ---- the locks. Both are drawn from the same shape and lit by the same lamp: he must not notice that he goes in by one and comes out of the other
- const lit={wetK:0,spec:'iblIrradiance=vec3(.0085,.0092,.0088)*gao;radiance*=.04;'},cw=set('concrete_wall_008',2.6),fl=set('worn_tile_floor',2);
+ const lit={wetK:0,spec:'iblIrradiance=vec3(.030,.029,.022)*gao;radiance*=.04;'},cw=set('concrete_wall_008',2.6),fl=set('worn_tile_floor',2);
  const NZ='vec4 nA=texture(uNoise,vMapUv*.31),nB=texture(uNoise,vMapUv*1.1+.3);';
  const mw=patch(new THREE.MeshStandardMaterial({roughness:1,...cw}),{...lit,vhead:'varying vec2 vUm;',head:'varying vec2 vUm;',vert:'vUm=uv;',color:NZ+`float ln=1.42+.004*sin(vUm.x*11.); float pk=smoothstep(.50,.56,nA.r*.55+nB.g*.45); vec3 oil=vec3(.115,.150,.128)*(.75+.5*nB.b); vec3 wh=vec3(.42,.41,.37)*(.7+.4*nA.g); vec3 c=mix(oil,wh,smoothstep(ln-.004,ln+.004,vUm.y)); diffuseColor.rgb=mix(c,diffuseColor.rgb*.8,pk*.75); diffuseColor.rgb*=mix(.5,1.,smoothstep(0.,.45,vUm.y)); gRough=mix(.55,.9,pk);`});
  const mf=patch(new THREE.MeshStandardMaterial({roughness:1,...fl}),{...lit,color:NZ+'diffuseColor.rgb*=mix(.40,.85,nB.r); gRough=mix(.6,.95,nA.r);'});
@@ -44,10 +45,10 @@ export function buildPlace(scene,M,w,kit,P){
   // the lamp: a tin bowl and a bulb in it, one for each lock
   const lampAt=new THREE.Matrix4().makeTranslation(0,h,-N/2),bowl=add(new THREE.Mesh(new THREE.CylinderGeometry(.05,.13,.10,24,1,true),M.steel));bowl.material.side=2;bowl.applyMatrix4(own.clone().multiply(lampAt).multiply(new THREE.Matrix4().makeTranslation(0,-.05,0)));
   const bm=new THREE.MeshBasicMaterial({color:0xffffff}),bulb=add(new THREE.Mesh(new THREE.SphereGeometry(.048,18,12),bm));bulb.castShadow=false;bulb.applyMatrix4(own.clone().multiply(lampAt).multiply(new THREE.Matrix4().makeTranslation(0,-.10,0)));move(bulb);
-  out.lights.push({id:'lock'+k.toUpperCase(),at:lockPoint(k,0,h-.26,N/2),mat:bm,room:'lock'+k,hex:0xf0e6bf,rgb:[2.6,2.35,1.6],w:3.0,dist:4.6,v:1,to:1,t:99});
+  out.lights.push({id:'lock'+k.toUpperCase(),at:lockPoint(k,0,h-.26,N/2),mat:bm,room:'lock'+k,hex:0xf0e6bf,rgb:[2.6,2.35,1.6],w:5.2,dist:5.6,v:1,to:1,t:99});
   // the number: a flap counter over the door he will leave by; the paper on a hook to the right of it
   const cc=add(node('counter','case'));cc.applyMatrix4(own.clone().multiply(new THREE.Matrix4().makeRotationY(PI/2).setPosition(-H,1.72,-1.45)));
-  const flaps=[-.105,0,.105].map(x=>{const m=new THREE.MeshStandardMaterial({map:digits[0],roughness:.7}),q=add(new THREE.Mesh(new THREE.PlaneGeometry(.080,.110),patch(m,{...lit})));q.applyMatrix4(own.clone().multiply(new THREE.Matrix4().makeRotationY(PI/2).setPosition(-H,1.72,-1.45)).multiply(new THREE.Matrix4().makeTranslation(x,-.010,.034)));q.updateMatrix();return move(q)});
+  const flaps=[-.105,0,.105].map(x=>{const m=new THREE.MeshStandardMaterial({map:digits[0],roughness:.7}),q=add(new THREE.Mesh(new THREE.PlaneGeometry(.080,.110),patch(m,{...lit})));q.applyMatrix4(own.clone().multiply(new THREE.Matrix4().makeRotationY(PI/2).setPosition(-H,1.72,-1.45)).multiply(new THREE.Matrix4().makeTranslation(x,-.010,.050)));q.updateMatrix();return move(q)});
   out.counters.push({k,flaps,shown:[0,0,0],want:[0,0,0],t:[1,1,1],at:lockPoint(k,-H,1.72,1.45)});
  }
  /** the number on both walls at once; `now`: without the flaps turning */
@@ -113,7 +114,7 @@ export function buildPlace(scene,M,w,kit,P){
   items.lay('key3','keybox',inHouse(-20.72,Y+.775,3.52),-PI/2+.5,['key3','key3shadow']);out.keyAt=inHouse(-20.72,Y+.775,3.52)}
 
  // ---- the old car: its lid is shut and leaves lie on it; when he looks again it stands open with a lamp under it
- {const c=A.car,q=c.root;c.lid(0);q.updateMatrixWorld(true);const g=new THREE.PlaneGeometry(.075,.055,2,1),a=g.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,.014*Math.abs(a.getX(i))/.0375);g.rotateX(-PI/2);g.computeVertexNormals();
+ {const c=A.car,q=c.root;c.lid(0);q.updateMatrixWorld(true);const lf=new THREE.Shape([[-.048,0],[-.030,.012],[-.014,.022],[.006,.024],[.024,.015],[.044,.001],[.062,.003],[.062,-.001],[.044,-.002],[.024,-.016],[.004,-.023],[-.016,-.020],[-.032,-.010]].map(([x,y])=>new THREE.Vector2(x,y))),g=new THREE.ShapeGeometry(lf),a=g.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,.45*Math.abs(a.getY(i))+3.2*a.getX(i)**2);g.rotateX(-PI/2);g.computeVertexNormals();
   const m=patch(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,side:2}),{wetK:.5}),ray=new THREE.Raycaster,col=[0x5b4022,0x6e4a1f,0x4a3a22,0x7a5a26,0x3c3020],heap=(n,spot)=>{const I=new THREE.InstancedMesh(g,m,n);for(let i=0;i<n;i++){I.setMatrixAt(i,spot(i));I.setColorAt(i,new THREE.Color(col[R()*5|0]))}I.receiveShadow=true;I.castShadow=true;I.computeBoundingSphere();I.userData.noVis=true;scene.add(I);out.movable.push(I);return I};
   const lid=[];q.getObjectByName('hood')?.traverse(o=>{if(o.isMesh)lid.push(o)});
   out.leavesOn=heap(34,()=>{for(let k=0;k<20;k++){const p=q.localToWorld(V((R()-.5)*1.05,2.4,1.0+R()*.85));ray.set(p,V(0,-1,0));const h=ray.intersectObjects(lid,false)[0];if(h)return new THREE.Matrix4().compose(h.point.add(V(0,.006,0)),new THREE.Quaternion().setFromEuler(new THREE.Euler((R()-.5)*.5,R()*6.3,(R()-.5)*.5)),V(1,1,1).multiplyScalar(.8+R()*.6))}return new THREE.Matrix4().makeScale(0,0,0)});
@@ -125,6 +126,9 @@ export function buildPlace(scene,M,w,kit,P){
   const part=c.part,near=n=>{const o=part[n],bb=new THREE.Box3().setFromObject(o);return bb.getCenter(V())};out.car=c;for(const i of[0,1])out.spots['clamp'+i]=near('clamp'+i).setY(near('battery').y+.10);out.accuHome=near('battery').add(V(0,.05,0));out.spots.accu=out.accuHome.clone();out.radioAt=q.localToWorld(V(0,1.0,.35));out.carAt=q.position.clone();
   // the accumulator as a thing of its own: it leaves the car
   const src=part.battery,g2=new THREE.Group,inner=src.clone();inner.traverse(o=>{o.userData.noVis=true;o.castShadow=o.receiveShadow=true});const bb=new THREE.Box3;inner.position.set(0,0,0);inner.rotation.set(0,0,0);inner.updateMatrixWorld(true);bb.setFromObject(inner);inner.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g2.add(inner);scene.add(g2);out.movable.push(g2);out.accu=g2;out.accuSize=bb.getSize(V());out.accuPart=src;g2.visible=false}
+ // wet prints on the way: his, and over them those of one who comes after him
+ {const g=new THREE.PlaneGeometry(.108,.28).rotateX(-PI/2);g.setAttribute('dry',new THREE.Float32BufferAttribute([.235,.235,.235,.235],1));const I=out.prints=new THREE.InstancedMesh(g,printMaterial(),80);I.count=0;I.renderOrder=2;I.receiveShadow=true;I.userData.noVis=true;scene.add(I);out.movable.push(I)}
+ out.wheel=V().copy(A.wheelPos);out.spark=0;
  // the same chair he sees in the canteen
  {let best=null,d0=9;const c=inHouse(-21.0,Y+.3,4.5);for(const e of P.dyn){const p=e.o.position,d=Math.hypot(p.x-c.x,p.z-c.z);if(d<d0&&e.mass<6&&e.mass>3){d0=d;best=e}}out.chair=best}
  return out}

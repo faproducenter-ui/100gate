@@ -4,6 +4,8 @@ import {canFullscreen,enterFullscreen,isFullscreen,toggleFullscreen} from '../pl
 import {PRESS_TIME,TAPES,titleMenu,type TapeAction} from './titleMenu';
 import {isTouch,Key} from '../loop/Menu';
 import {tr} from './lang';
+import {drawOrder} from '../loop/paper';
+import type {Shift} from '../loop/gates';
 import './ui.css';
 
 /** What lies over the running game: the signs of the camera, the hints, the buttons for fingers, the tapes of the title. The menu is loop/Menu.tsx. */
@@ -14,11 +16,17 @@ export function Hints({list,className=''}:{list:readonly (readonly [string,strin
 }
 
 /** The camera's own signs: it is recording, for how long, and how much current is left. */
-export function CamOverlay({charge,rec}:{charge:number;/** seconds recorded: they live in the save, so no menu can lose them */rec:number}){
+/** the order of the shift, held before the eyes: no hands are seen, the paper comes up from below */
+export function Sheet({up,shift}:{up:boolean;shift:Shift}){
+  const c=useRef<HTMLCanvasElement>(null);useEffect(()=>{if(up&&c.current)drawOrder(c.current,shift,Math.min(2,window.devicePixelRatio||1));},[up,shift]);
+  return <canvas ref={c} className="ui-sheet" data-up={up} data-testid="order-sheet" aria-label={tr('Наряд')}/>;
+}
+export function CamOverlay({charge,rec,pulse=0,fear=0}:{charge:number;/** beats a minute from the bracelet on his wrist; 0: not shown */pulse?:number;fear?:number;/** seconds recorded: they live in the save, so no menu can lose them */rec:number}){
   const t=Math.floor(rec);
   const p=(n:number)=>String(n).padStart(2,'0'),c=Math.max(0,Math.min(100,charge));
   return <div className="ui-cam" aria-hidden="true">
     <span className="ui-cam-rec"><i/>REC {p(Math.floor(t/3600))}:{p(Math.floor(t/60)%60)}:{p(t%60)}</span>
+    {pulse>0&&<span className="ui-cam-pulse" data-high={fear>=50}>{tr('ПУЛЬС')} {pulse}</span>}
     <span className="ui-cam-bat" data-low={c<=24}><b>{[0,1,2,3].map(i=><i key={i} data-on={c>i*25}/>)}</b>{Math.round(c)}%</span>
   </div>;
 }
@@ -62,12 +70,13 @@ const SIGNS:Record<string,string>={
   battery:'M9 3h4v3H9zM16 3h4v3h-4zM6 7h17v7H6zM6 15h17v10H6z',
   lamp:'M2 10h12v8H2zM15 9l5-3v16l-5-3zM22 13h5v2h-5zM21 7l4-3 1 2-4 3zM21 21l4 3 1-2-4-3z',
   run:'M3 5h5l7 9-7 9H3l7-9zM14 5h5l7 9-7 9h-5l7-9z',jump:'M14 3l9 9h-5v2h-8v-2H5zM10 16h8v3h-8zM10 21h8v3h-8z',crouch:'M5 4h5l4 5 4-5h5l-9 10zM5 14h5l4 5 4-5h5l-9 10z',
+  sheet:'M6 2h16v24H6zM9 7v2h10V7zM9 12v2h10v-2zM9 17v2h6v-2z',lungs:'M13 2h2v10h-2zM11 8v15l-7 3-1-5 4-10zM17 8v15l7 3 1-5-4-10z',
   pause:'M7 5h5v18H7zM16 5h5v18h-5z',bag:'M9 2h10v4h-3V5h-4v1H9zM5 7h8v8H5zM15 7h8v8h-8zM5 17h18v8H5z',full:'M3 3h8v3H6v5H3zM17 3h8v8h-3V6h-5zM3 17h3v5h5v3H3zM22 17h3v8h-8v-3h5z',
 };
 const Icon=({id}:{id:string})=><svg viewBox="0 0 28 28" aria-hidden="true"><path d={SIGNS[id]}/></svg>;
 /** Landscape touch layer: left thumb moves (a stick appears where it lands), right thumb looks, and on the right a big contextual USE button
  * (it shows what is in front of you), light, jump, run and crouch. */
-export function TouchControls({act,light,hint,spare}:{act:Act;light:boolean;hint:string;/** a spare battery is worth putting in now */spare:boolean}){
+export function TouchControls({act,light,hint,spare,paper,sheet,lungs,breathing}:{act:Act;light:boolean;/** there is an order to look at; it is up */paper:boolean;sheet:boolean;/** he is frightened: breathing is offered */lungs:boolean;breathing:boolean;hint:string;/** a spare battery is worth putting in now */spare:boolean}){
   const stick=useRef<{id:number;ox:number;oy:number}|null>(null),look=useRef<{id:number;x:number;y:number}|null>(null);
   const [knob,setKnob]=useState<{x:number;y:number;dx:number;dy:number}|null>(null);
   const [run,setRun]=useState(false),[crouch,setCrouch]=useState(false);
@@ -97,6 +106,8 @@ export function TouchControls({act,light,hint,spare}:{act:Act;light:boolean;hint
     <button type="button" className="ui-touch-use" data-show={!!hint} aria-label={hint||tr('Взаимодействовать')} onClick={()=>act({type:'interact'})}><Icon id="hand"/><span>{hint||'—'}</span></button>
     <div className="ui-touch-pad">
       {spare&&<button type="button" aria-label={tr('Сменить батарею')} onClick={()=>act({type:'battery'})}><Icon id="battery"/></button>}
+      {(lungs||breathing)&&<button type="button" aria-label={tr('Дышать')} aria-pressed={breathing} onPointerDown={()=>act({type:'breathe',on:true})} onPointerUp={()=>act({type:'breathe',on:false})} onPointerCancel={()=>act({type:'breathe',on:false})}><Icon id="lungs"/></button>}
+      {paper&&<button type="button" aria-label={tr('Наряд')} aria-pressed={sheet} onClick={()=>act({type:'order'})}><Icon id="sheet"/></button>}
       <button type="button" aria-label={tr('Лампа')} aria-pressed={light} onClick={()=>act({type:'torch'})}><Icon id="lamp"/></button>
       <button type="button" aria-label={tr('Бег')} aria-pressed={run} onClick={()=>{setRun(!run);act({type:'touch',sprint:!run});}}><Icon id="run"/></button>
       <button type="button" aria-label={tr('Прыжок')} onPointerDown={()=>act({type:'touch',jump:true})}><Icon id="jump"/></button>

@@ -18,7 +18,7 @@ for(const [name,save] of Object.entries(all)){
     const d0=Math.hypot(r.at[0]-save.x,r.at[2]-save.z);
     // he walks: whichever way is free
     let walked=0;for(const k of ['KeyW','KeyS','KeyA','KeyD']){const a=await page.evaluate(()=>window.zone.w.pl.pos.toArray());await page.keyboard.down(k);await page.waitForTimeout(700);await page.keyboard.up(k);const c=await page.evaluate(()=>window.zone.w.pl.pos.toArray());walked=Math.max(walked,Math.hypot(a[0]-c[0],a[2]-c[2]));}
-    await page.waitForTimeout(2700);const kept=JSON.parse(await page.evaluate(()=>localStorage.getItem('100gate-zone-v1')));
+    await page.waitForTimeout(2700);const kept=JSON.parse(await page.evaluate(()=>localStorage.getItem('100gate-zone-v2')));
     const same=['items','taken','fuse','power','login','line','gate','feeders'].every(k=>JSON.stringify(kept[k])===JSON.stringify(save[k])),ok=d0<.4&&Math.abs(r.at[1]-save.y)<.3&&walked>.4&&same&&r.doors[0]===save.doors.switch&&r.doors[1]===save.doors.control&&Object.keys(kept.leaves??{}).length===r.n&&!errors.length;
     if(!ok)bad++;console.log(ok?'OK  ':'FAIL',query||'site',name,JSON.stringify({moved:+d0.toFixed(2),y:+r.at[1].toFixed(2),walked:+walked.toFixed(2),same,doors:r.doors,leaves:Object.keys(kept.leaves??{}).length+'/'+r.n,errors:errors.slice(0,2)}));
   }catch(e){bad++;console.log('FAIL',name,String(e).slice(0,300));}

@@ -11,7 +11,7 @@ export async function open(browser,{query='',width=1280,height=720,quality='low'
   const ctx=await browser.newContext({viewport:{width,height},...mobile?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{}}),page=await ctx.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   if(seed)await page.addInitScript(seeded);
-  await page.addInitScript(([q,s,more])=>{localStorage.setItem('100gate.isometric.settings.v1',JSON.stringify({quality:q,picked:true,ambient:false}));if(s)localStorage.setItem('100gate-zone-v1',JSON.stringify(s));for(const k in more)localStorage.setItem(k,JSON.stringify(more[k]));},[quality,save,storage]);
+  await page.addInitScript(([q,s,more])=>{localStorage.setItem('100gate.isometric.settings.v1',JSON.stringify({quality:q,picked:true,ambient:false}));if(s)localStorage.setItem('100gate-zone-v2',JSON.stringify({shift:{n:100},...s,v:2}));for(const k in more)localStorage.setItem(k,JSON.stringify(more[k]));},[quality,save,storage]);
   await page.goto(BASE+query,{waitUntil:'commit'});
   // a start that failed is said at once, not after the whole wait
   const failed=new Promise((_,no)=>page.on('console',m=>{if(/start failed/.test(m.text()))no(new Error(m.text().slice(0,600)));}));failed.catch(()=>{});

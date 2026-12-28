@@ -1,10 +1,13 @@
 /** The story of the Zone: what the player has, what a thing does when it is used, what to do next. Pure: no three.js, no DOM. */
-export const ZONE_SAVE='100gate-zone-v1';
+import {goal,newShift,readShift,SHIFT_SPOTS,type Shift} from '../loop/gates';
+export const ZONE_SAVE='100gate-zone-v2';
+/** the game before the shifts: it is left as it is, and the player is told that he begins again */
+export const OLD_SAVE='100gate-zone-v1';
 /** the code of the day: on the blackboard of the lecture hall, asked for by the operator's computer */
 export {SHIFT_CODE} from './code';
 
 export type DoorId='switch'|'control';
-export type ZoneSave={v:1;x:number;y:number;z:number;yaw:number;pitch:number;
+export type ZoneSave={v:2;/** the gates; n of 100 and more: the old way through the switchroom and the computer */shift:Shift;x:number;y:number;z:number;yaw:number;pitch:number;
   items:string[];/** picked up, so no longer lying in the world */taken:string[];read:string[];doors:Record<DoorId,boolean>;/** how far the wooden doors stand open, radians, by their place; none yet: as the house was left */leaves?:Record<string,number>;
   /** the fuse is in its clip; the current is on; the operator has signed in; the line to the gate is joined; the gate is open */
   fuse:boolean;power:boolean;login:boolean;/** the three line boxes on the square: wheel, kiosk, tram */feeders:boolean[];line:boolean;gate:boolean;/** the current was switched off again before leaving */cut:boolean;
@@ -51,7 +54,7 @@ export const readEndings=(raw:string|null):EndingId[]=>{try{const a=JSON.parse(r
 
 export type SpotDef={label:string;reach:number;/** seconds the key has to be held */hold?:number;/** on a phone or in the hint: what is done */verb:string;when:(s:ZoneSave)=>boolean;/** may be used through its own solid body */far?:boolean};
 const lying=(id:string)=>(s:ZoneSave)=>!s.taken.includes(id);
-export const SPOTS:Record<string,SpotDef>={
+const THINGS:Record<string,SpotDef>={
   fuse:{label:'Предохранитель ПН-2',verb:'взять',reach:1.9,when:lying('fuse')},
   switchKey:{label:'Ключ с биркой',verb:'взять',reach:1.9,when:lying('switchKey')},
   battery1:{label:'Батарея 9 В',verb:'взять',reach:1.9,when:lying('battery1')},
@@ -73,22 +76,27 @@ export const SPOTS:Record<string,SpotDef>={
   pc:{label:'Пульт управления',verb:'подойти',reach:1.95,hold:.9,when:()=>true},
   gate:{label:'Ворота 100',verb:'осмотреть',reach:3.2,when:s=>!s.gate,far:true},
 };
+/** Everything that can be used. The things of the old way wait for their gates; what lies about to be found is there from the first minute. */
+export const SPOTS:typeof THINGS={
+  ...Object.fromEntries(Object.entries(THINGS).map(([id,d])=>[id,/^(battery|tape)\d$/.test(id)?d:{...d,when:(s:ZoneSave)=>s.shift.n>=100&&d.when(s)}])),
+  ...Object.fromEntries(Object.entries(SHIFT_SPOTS).map(([id,d])=>[id,{label:d.label,verb:d.verb,reach:d.reach,hold:d.hold,far:d.far,when:(s:ZoneSave)=>d.when(s.shift)}])),
+};
 
-export const newZoneSave=(at:{x:number;y:number;z:number;yaw:number}):ZoneSave=>({v:1,...at,pitch:0,items:['camera'],taken:[],read:[],doors:{switch:false,control:false},
+export const newZoneSave=(at:{x:number;y:number;z:number;yaw:number}):ZoneSave=>({v:2,shift:newShift(),...at,pitch:0,items:['camera'],taken:[],read:[],doors:{switch:false,control:false},
   fuse:false,power:false,login:false,feeders:[false,false,false],line:false,gate:false,cut:false,arms:null,charge:100,light:false,rec:0,ended:false});
 
 export function readZone(raw:string|null):ZoneSave|undefined{
   if(!raw)return undefined;
   try{
     const s=JSON.parse(raw) as Partial<ZoneSave>,num=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v),str=(v:unknown)=>Array.isArray(v)?v.filter((i):i is string=>typeof i==='string'):[];
-    if(s.v!==1||!num(s.x)||!num(s.y)||!num(s.z))return undefined;
+    if(s.v!==2||!num(s.x)||!num(s.y)||!num(s.z))return undefined;
     // later steps need the earlier ones: a damaged save must not leave a door shut for ever
     const gate=s.gate===true,line=gate||s.line===true,login=line||s.login===true,power=login||s.power===true,fuse=power||s.fuse===true,items=str(s.items).filter(i=>i in ITEMS);
     const taken=str(s.taken);if(fuse&&!taken.includes('fuse'))taken.push('fuse');if(!fuse&&taken.includes('fuse')&&!items.includes('fuse'))items.push('fuse');
     const feeders=[0,1,2].map(i=>line||power&&Array.isArray(s.feeders)&&s.feeders[i]===true);if(taken.some(t=>/^tape\d$/.test(t))&&!items.includes('tape'))items.push('tape');
     if(taken.includes('switchKey')&&!items.includes('switchKey'))items.push('switchKey');if(!items.includes('camera'))items.unshift('camera');
     const swung=s.leaves&&typeof s.leaves==='object'?Object.entries(s.leaves).filter((e):e is [string,number]=>/^(\d:-?[\d.]+|switch|control)$/.test(e[0])&&num(e[1])).map(([k,a])=>[k,Math.max(0,Math.min(2,a))]):[],leaves=swung.length?Object.fromEntries(swung) as Record<string,number>:undefined;
-    return {v:1,x:s.x,y:s.y,z:s.z,yaw:num(s.yaw)?s.yaw:0,pitch:num(s.pitch)?Math.max(-1.4,Math.min(1.4,s.pitch)):0,items:fuse?items.filter(i=>i!=='fuse'):items,taken,read:str(s.read),
+    return {v:2,shift:readShift(s.shift),x:s.x,y:s.y,z:s.z,yaw:num(s.yaw)?s.yaw:0,pitch:num(s.pitch)?Math.max(-1.4,Math.min(1.4,s.pitch)):0,items:fuse?items.filter(i=>i!=='fuse'):items,taken,read:str(s.read),
       doors:{switch:s.doors?.switch===true,control:power&&s.doors?.control===true},fuse,power,login,feeders,line,gate,cut:gate&&s.cut===true,
       ...(leaves?{leaves}:{}),
       arms:Array.isArray(s.arms)&&s.arms.every(a=>Number.isInteger(a)&&a>=0&&a<16)?s.arms:null,charge:num(s.charge)?Math.max(0,Math.min(100,s.charge)):100,light:s.light===true,rec:num(s.rec)?Math.max(0,s.rec):0,ended:s.ended===true};
@@ -140,6 +148,7 @@ export function useSpot(s:ZoneSave,id:string):Outcome{
 
 /** One line at the top of the bag and the pause menu, and shown for a moment when it changes. */
 export function objective(s:ZoneSave):string{
+  if(s.shift.n<100)return goal(s.shift);
   if(s.gate)return s.cut?'Уйти через Ворота 100, пока темно':'Уйти через Ворота 100';
   if(s.line)return 'Открыть Ворота 100 с пульта';
   if(s.login){const n=['у колеса','у киоска','у трамвая'].filter((_,i)=>!s.feeders[i]);return n.length?'Замкнуть линейные ящики на площади: '+n.join(', '):'Собрать линию к воротам на схеме';}

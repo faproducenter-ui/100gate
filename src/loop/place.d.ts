@@ -1,0 +1,16 @@
+import type * as T from 'three';
+import type {Door} from './door';
+export type Lamp={id:string;n?:number;x:number;at:T.Vector3;room:string;v:number;to:number;t:number;/** 0..1 over everything else: it blinks */fade?:number};
+export type Body={setTranslation(p:{x:number;y:number;z:number},wake:boolean):void;setRotation(q:{x:number;y:number;z:number;w:number},wake:boolean):void;setLinvel(v:{x:number;y:number;z:number},wake:boolean):void;setAngvel(v:{x:number;y:number;z:number},wake:boolean):void};
+export type Place={doors:Record<'gateA'|'lockA'|'gateB'|'lockB',Door>;lights:Lamp[];setNumber(n:number,now?:boolean):void;turnFlaps(dt:number):boolean;words():void;
+  sheet:{canvas:HTMLCanvasElement;tex:T.CanvasTexture};papers:T.Mesh[];lever:{arm:T.Object3D;leds:T.Color[];k:number};
+  shelf:T.Object3D;on0:T.Object3D;on1:T.Object3D;off0:T.Object3D;off1:T.Object3D;press:T.Object3D;shelfAt:T.Vector3;
+  panes:T.MeshBasicMaterial;halo:T.MeshBasicMaterial;glow:T.Mesh[];keyAt:T.Vector3;leavesOn:T.Object3D;leavesOff:T.Object3D;heapAt:T.Vector3;
+  bulb:T.Mesh;bulbGlow:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>;car:{lid(k:number):void;part:Record<string,T.Object3D|undefined>};carAt:T.Vector3;radioAt:T.Vector3;
+  accu:T.Object3D;accuPart:T.Object3D;accuHome:T.Vector3;accuSize:T.Vector3;prints:T.InstancedMesh;wheel:T.Vector3;/** seconds left of a spark at the clamp */spark:number;chair:{b:Body;o:T.Object3D}|null};
+export const LOCKS:Record<'a'|'b',{x:number;z:number;turn:number}>;
+export const LOCK:{half:number;len:number;h:number};
+export function inLock(k:'a'|'b',u:number,v:number):{x:number;z:number};
+export function lockPoint(k:'a'|'b',u:number,y:number,v:number):T.Vector3;
+export function lockOf(k:'a'|'b',p:{x:number;z:number}):{u:number;v:number};
+export const YAW_AB:number;

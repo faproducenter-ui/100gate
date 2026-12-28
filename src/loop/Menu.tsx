@@ -5,6 +5,8 @@ import {canFullscreen,isFullscreen,toggleFullscreen,YANDEX} from '../platform';
 import {ENDINGS,TAPE_COUNT,TAPES_TEXT,objective,type Doc,type EndingId,type ZoneSave} from '../zone/story';
 import {tr} from '../zone/lang';
 import './menu.css';
+import {step,type Shift} from './gates';
+import {GOALS,ORDERS} from './orders';
 
 /** The menu: the pause of a tape. Words painted through a stencil on the left of the stopped frame, what they open on the right. */
 type Act=(a:UIAction)=>void;
@@ -95,13 +97,14 @@ function Options({settings:s,act}:{settings:Settings;act:Act}){
     <Pick label="Язык" value={s.lang} list={[['auto','Как в браузере'],['ru','Русский'],['en','English']]} onChange={lang=>patch({lang})}/>
     <Line label="Размер текста" value={s.textScale} min={.8} max={1.5} onChange={textScale=>patch({textScale})}/>
     <Tick label="Покачивание камеры при ходьбе" on={s.motion} onChange={motion=>patch({motion})}/><Tick label="Меньше мерцания" on={s.reducedFlicker} onChange={reducedFlicker=>patch({reducedFlicker})}/>
+    <Tick label="Мягче: без резких испугов" on={s.soft} onChange={soft=>patch({soft})}/>
     <Tick label="Отмечать предметы точками" on={s.hints} onChange={hints=>patch({hints})}/>
     <button type="button" className="pm-row pm-quiet" data-row data-testid="pm-licences" onClick={()=>act({type:'panel',panel:'credits'})}>{tr('Лицензии')}</button></div>
     <Foot reset={()=>patch({...DEFAULTS,keys:s.keys,sensitivity:s.sensitivity,invert:s.invert,lang:s.lang})} back={()=>act({type:'close'})}/></>;
 }
 
 type Bind=keyof Settings['keys'];
-const BINDS:readonly (readonly [Bind,string])[]=[['up','Вперёд'],['down','Назад'],['left','Влево'],['right','Вправо'],['sprint','Бег'],['crouch','Присесть'],['jump','Прыжок'],['interact','Взять, открыть, подойти'],['light','Лампа']];
+const BINDS:readonly (readonly [Bind,string])[]=[['up','Вперёд'],['down','Назад'],['left','Влево'],['right','Вправо'],['sprint','Бег'],['crouch','Присесть'],['jump','Прыжок'],['interact','Взять, открыть, подойти'],['light','Лампа'],['order','Наряд к глазам (держать)'],['breathe','Закрыть глаза и дышать (держать)']];
 const FIXED:readonly (readonly [string,string])[]=[['B','Сменить батарею'],['Tab','Сумка'],['Esc','Пауза'],['ЛКМ','Бросить предмет в руках']];
 const FINGERS:readonly (readonly [string,string])[]=[['Левый палец','Двигает героя: коснитесь левой половины экрана и ведите'],['Правый палец','Поворачивает взгляд'],['Кнопка с рукой','Появляется рядом с тем, что можно взять, открыть или включить'],['Кнопки справа','Лампа, бег, прыжок, присесть, смена батареи']];
 /** Every key of the game; the ones in a frame can be changed. A key that is taken says at once by what. */
@@ -131,6 +134,10 @@ function Controls({settings:s,act}:{settings:Settings;act:Act}){
 
 /** The operator's pad: what is done is struck out, the tapes and the endings are kept below. */
 function Task({save,seen}:{save:ZoneSave;seen:readonly EndingId[]}){
+  const g=save.shift;if(g.n<100){
+    const o=ORDERS[g.n],now=step(g),first=['light','note','car','carry','wire','ring','enter'],list:[string,string][]=o?[['order',GOALS.order!],...o.lines.map(l=>[l.id,l.text] as [string,string])]:g.n===1?first.map(id=>[id,GOALS[id]!]):[['end',GOALS.end!]],at=list.findIndex(([id])=>id===now);
+    return <div className="pm-scroll" tabIndex={-1}><h2>{g.n===1?tr('До начала смены'):tr('НАРЯД')+' № '+String(g.n).padStart(3,'0')}</h2><ol>{list.map(([id,t],i)=><li key={id} data-state={i<at?'done':i===at?'now':'next'}>{i<at?<s>{tr(t)}</s>:tr(t)}</li>)}</ol>
+      <h2>{tr('Плёнки оператора')}</h2><p className="pm-reels">{TAPES_TEXT.map((_,i)=><span key={i} data-has={save.taken.includes('tape'+(i+1))}>{i+1}</span>)}<small>{save.taken.filter(t=>/^tape\d$/.test(t)).length} / {TAPE_COUNT}</small></p></div>;}
   const boxes=save.feeders.filter(Boolean).length,steps:[string,boolean,string?][]=[['Вернуть ток в институт',save.power],['Войти в компьютер на пульте',save.login],['Замкнуть линейные ящики',boxes===3||save.line,`${boxes} / 3`],['Собрать линию к воротам',save.line],['Открыть Ворота 100',save.gate],['Уйти',save.ended]];
   const now=steps.findIndex(([,done])=>!done);
   return <div className="pm-scroll" tabIndex={-1}><h2>{tr('Задание')}</h2>
@@ -157,16 +164,17 @@ function Licences({act}:{act:Act}){
 
 export type Thing={id:string;name:string;description:string;count?:number};
 /** The things that are carried, by name. The bag itself takes this place (docs/specs/GATE-100-HANDS-UI.md, section 4). */
-function Things({things,save,act}:{things:Thing[];save:ZoneSave;act:Act}){
+function Things({things,save,tea,pulse,act}:{things:Thing[];save:ZoneSave;tea:number;pulse:number;act:Act}){
   const [at,setAt]=useState(things[0]?.id),it=things.find(t=>t.id===at)??things[0];
   return <><div className="pm-scroll"><h3>{tr('Сумка')}</h3>{things.map(t=><button type="button" data-row className="pm-row" key={t.id} aria-pressed={t.id===it?.id} onFocus={()=>setAt(t.id)} onClick={()=>setAt(t.id)}><span>{tr(t.name)}</span>{t.count!==undefined&&<b>{t.count}</b>}</button>)}
+    {pulse>0&&<button type="button" data-row className="pm-row" data-testid="pm-tea" disabled={!tea} onClick={()=>act({type:'tea'})}><span>{tr('Термос: выпить глоток чая')}</span><b>{tea}</b></button>}{pulse>0&&<p className="pm-text">{tr('Пульс')}: {pulse}. {tr('Чай успокаивает. Новый нальют после смены.')}</p>}
     {it&&<p className="pm-text">{tr(it.description)}</p>}{it?.id==='camera'&&<p className="pm-text">{tr('Заряд')}: {Math.round(save.charge)}%</p>}
     {it?.id==='tape'&&TAPES_TEXT.map((t,i)=>save.taken.includes('tape'+(i+1))&&<p className="pm-text" key={i}>{i+1}. {tr(t)}</p>)}</div><Foot back={()=>act({type:'resume'})}/></>;
 }
 
 const PAUSE:readonly (readonly [string,string,string?])[]=[['resume','Продолжить','iso-resume'],['task','Задание'],['settings','Настройки'],['controls','Управление'],['title','В главное меню']];
 const TITLE:readonly (readonly [string,string,string?])[]=[['settings','Настройки'],['controls','Управление'],['credits','Лицензии'],['close','Назад']];
-export function Menu({frame,panel,playing,settings,save,seen,things,act}:{frame:Frame;panel:Panel;/** over the game, not over the title */playing:boolean;settings:Settings;save:ZoneSave;seen:readonly EndingId[];things:Thing[];act:Act}){
+export function Menu({frame,panel,playing,settings,save,seen,things,tea,pulse,act}:{tea:number;pulse:number;frame:Frame;panel:Panel;/** over the game, not over the title */playing:boolean;settings:Settings;save:ZoneSave;seen:readonly EndingId[];things:Thing[];act:Act}){
   const root=useRef<HTMLDivElement>(null),step=()=>act({type:'step'});useKeys(root,step);
   useEffect(()=>{const before=document.activeElement;return()=>{if(before instanceof HTMLElement&&before.isConnected)before.focus();};},[]);
   const run=(id:string)=>()=>{if(id===panel)return;act(id==='resume'||id==='title'||id==='close'?{type:id}:{type:'panel',panel:id as Panel});};
@@ -182,7 +190,7 @@ export function Menu({frame,panel,playing,settings,save,seen,things,act}:{frame:
     </div>
     {playing&&!open&&<p className="pm-osd" aria-hidden="true"><b/><b/>{tr('Пауза')}</p>}
     {open&&<section key={open} className={open==='task'?'pm-open pm-paper':'pm-open pm-panel'} aria-label={tr(open==='task'?'Задание':open==='settings'?'Настройки':open==='controls'?'Управление':open==='credits'?'Лицензии':'Сумка')}>
-      {open==='settings'?<Options settings={settings} act={act}/>:open==='controls'?<Controls settings={settings} act={act}/>:open==='task'?<Task save={save} seen={seen}/>:open==='credits'?<Licences act={act}/>:<Things things={things} save={save} act={act}/>}</section>}
+      {open==='settings'?<Options settings={settings} act={act}/>:open==='controls'?<Controls settings={settings} act={act}/>:open==='task'?<Task save={save} seen={seen}/>:open==='credits'?<Licences act={act}/>:<Things things={things} save={save} tea={tea} pulse={pulse} act={act}/>}</section>}
   </div>;
 }
 
@@ -193,6 +201,13 @@ export function Note({doc,k,close,scale}:{doc:Doc;k:string;close:()=>void;scale:
     {doc.paper?<article className="pm-paper"><div className="pm-scroll"><h2>{tr(doc.title)}</h2><p>{tr(doc.text)}</p></div></article>:<p className="pm-heard">{tr(doc.text)}</p>}{hint}</div>;
 }
 
+/** the gates that are ready end here, and it is said plainly */
+export function Later({shift,again,title,step,scale}:{shift:Shift;again:()=>void;title:()=>void;step:()=>void;scale:number}){
+  const root=useRef<HTMLDivElement>(null);useKeys(root,step);
+  return <div ref={root} className="pm pm-end" role="dialog" aria-label={tr('Продолжение следует')} data-testid="zone-later" style={{'--ts':scale} as CSSProperties}>
+    <small>{tr('Ворота')} {String(shift.n).padStart(3,'0')}</small><h2>{tr('Продолжение следует')}</h2><p>{tr('Первые ворота пройдены. Ворота 4 и дальше ещё строятся. Прохождение сохранено: когда они откроются, вы начнёте отсюда.')}</p>
+    <Words list={[{id:'title',text:'В главное меню',run:title},{id:'again',text:'Новая игра',run:again,testId:'later-again'}]} step={step} label={tr('Меню')}/></div>;
+}
 export function Ending({id,save,seen,again,title,step,scale}:{id:EndingId;save:ZoneSave;seen:readonly EndingId[];again:()=>void;title:()=>void;step:()=>void;scale:number}){
   const root=useRef<HTMLDivElement>(null),e=ENDINGS[id],found=save.taken.filter(t=>/^tape\d$/.test(t)).length;useKeys(root,step);
   const list:Word[]=[...(id==='tapes'?[]:[{id:'again',text:'Вернуться на площадь',run:again,testId:'zone-again'}]),{id:'title',text:'В главное меню',run:title}];

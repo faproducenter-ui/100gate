@@ -17,7 +17,7 @@ type Sdk={
 declare global{interface Window{ysdk?:Sdk;YaGames?:{init:()=>Promise<Sdk>}}}
 
 /** Everything the game keeps: the way through the zone, the settings, the endings seen. */
-export const CLOUD_KEYS=['100gate-zone-v1','100gate.isometric.settings.v1','100gate-endings-v1'] as const;
+export const CLOUD_KEYS=['100gate-zone-v2','100gate.isometric.settings.v1','100gate-endings-v1'] as const;
 const within=<V,>(p:Promise<V>,ms:number)=>Promise.race([p,new Promise<never>((_,no)=>setTimeout(()=>no(new Error('timed out')),ms))]);
 
 let player:Player|undefined,sent='',playing=false,held=false;

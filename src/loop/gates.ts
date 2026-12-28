@@ -11,7 +11,7 @@ const DONE=['bell','note','clamp0','clamp1','radio','wire0','wire1','ring','orde
 export function readShift(v:unknown):Shift{
   const s=v as Partial<Shift>|undefined,f=newShift(),num=(x:unknown,d:number,a=0,b=100)=>typeof x==='number'&&Number.isFinite(x)?Math.max(a,Math.min(b,x)):d;
   if(!s||typeof s!=='object')return f;
-  const n=Math.round(num(s.n,1,1,LAST+1)),done=(Array.isArray(s.done)?s.done:[]).filter((d):d is string=>DONE.includes(d as string)),a=s.accu,at=n>1?'shelf':a&&['car','hand','ground','shelf'].includes(a.at)?a.at:'car';
+  const n=s.n===100?100:Math.round(num(s.n,1,1,LAST+1)),done=(Array.isArray(s.done)?s.done:[]).filter((d):d is string=>DONE.includes(d as string)),a=s.accu,at=n>1?'shelf':a&&['car','hand','ground','shelf'].includes(a.at)?a.at:'car';
   // a thing he had in his hands lies where he stood
   return {n,done,accu:{at,x:num(a?.x,0,-120,120),z:num(a?.z,0,-120,120)},fear:num(s.fear,0),strength:num(s.strength,100),tea:Math.round(num(s.tea,TEA,0,TEA)),scares:(Array.isArray(s.scares)?s.scares:[]).filter((d):d is string=>typeof d==='string').slice(0,60),caught:Math.round(num(s.caught,0,0,1e6))};
 }
