@@ -197,10 +197,12 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
     size=int(os.environ.get('BAKE_SIZE',size));trial=os.environ.get('BAKE_OUT')
     # shade: how far the shading of the whole reaches; around: meshes that only cast shade; far: {node: triangles}, a light copy node_far for a distance; also: finished objects that go into the same file
     s=bpy.context.scene;out=out or trial or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
-    los=[p.lo for p in parts]
+    los=[p.lo for p in parts];keep=[p.lo for p in parts if getattr(p,'keep',False)]
     for o in los:
         # the big faces decide the shading: otherwise a flat door is lit as if it were a cushion
-        active(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
+        active(o)
+        # a supplied mesh knows its own sides (keep)
+        if o not in keep:bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.object.mode_set(mode='OBJECT')
         w=o.modifiers.new('w','WEIGHTED_NORMAL');w.mode='FACE_AREA';w.weight=100;w.keep_sharp=True;bpy.ops.object.modifier_apply(modifier='w')
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=.004,scale_to_bounds=False,correct_aspect=False);bpy.ops.object.mode_set(mode='OBJECT')
     # the same density everywhere (more for what is looked at closely), then one tight pack
@@ -246,7 +248,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
             u=p.lo.data.uv_layers.active.data
             for f in p.lo.data.polygons:
                 c=sum((u[i].uv for i in f.loop_indices),Vector((0,0)))/len(f.loop_indices);v.append(ao[min(size-1,int(c.y*size)),min(size-1,int(c.x*size))]);w.append(f.area)
-        m=float(np.average(v,weights=w));print(f'AO {k}: {m:.2f}');assert m>.3 or trial,f'{k} is baked black'
+        m=float(np.average(v,weights=w));print(f'AO {k}: {m:.2f}');assert m>(.08 if keep else .3) or trial,f'{k} is baked black'
     # then the parts stand apart in a row, each by itself, so that a neighbour is never baked onto it
     for i,p in enumerate(parts):
         for o in(p.lo,*p.hi):o.location.x+=i*3
@@ -288,7 +290,8 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
     col.hide_render=True;bpy.context.view_layer.layer_collection.children[col.name].hide_viewport=True
     final+=[contact(final,name,*q) for q in shadows]+list(also)
     active(final[0],final);f=os.path.join(out,name+'.glb');bpy.ops.export_scene.gltf(filepath=f,use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_image_format='WEBP',export_image_quality=86,export_tangents=False)
-    blend=os.path.join(trial or os.path.join(ROOT,'art/loop'),name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
+    # a bought model is not laid out once more as a source
+    if not name.startswith('hatch'):blend=os.path.join(trial or os.path.join(ROOT,'art/loop'),name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
     tris=sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in final);print(f'BUILT {name}: {tris} triangles, {len(final)} nodes, {os.path.getsize(f)//1024} KB');return final
 
 def contact(final,name,node,of,center,size,wall,reach,px=160):

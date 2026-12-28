@@ -25,7 +25,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { set: '${{ fromJson(needs.plan.outputs.sets) }}' } }
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: "scripts/art/loop\npublic/assets/zone\nart/loop\n" }
+        with: { sparse-checkout: "scripts/art/loop\nscripts/loop\npublic/assets/zone\npublic/assets/iso/trailer\nart/loop\n" }
       - uses: actions/cache@v4
         id: blender
         with: { path: ~/blender, key: blender-4.5.15 }
@@ -35,6 +35,7 @@ jobs:
       - name: Bake
         run: |
           set -- ${{ matrix.set }}
+          if [ $1 = hatch ]; then (cd /tmp && npm i --silent meshoptimizer@1 && mkdir -p tool && cp $GITHUB_WORKSPACE/scripts/loop/unpack.mjs tool/) && node /tmp/tool/unpack.mjs public/assets/iso/trailer/car.glb /tmp/car-raw.glb; export RAW=/tmp/car-raw.glb; fi
           ~/blender/blender -b --factory-startup -P scripts/art/loop/$1.py -- $2 docs/props 2>&1 | grep -vE '^Fra|^$' | tee log.txt
           grep -q BUILT log.txt
       - uses: actions/upload-artifact@v4

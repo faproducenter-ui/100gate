@@ -19,5 +19,8 @@
 #carry scanner
 #carry cross
 #carry tarp
-car body
-car engine
+#car body
+#car engine
+hatch in
+hatch out
+hatch wreck
