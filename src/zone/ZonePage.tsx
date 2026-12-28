@@ -365,6 +365,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(outK){outK=Math.min(1,outK+dt/2.2);if(outK>=1&&!ended){ended=true;const e=ending(save);if(!seen.includes(e)){seen=[...seen,e];write(ENDINGS_KEY,seen);}unlock();persist();emit();}}
       else if(save.ended&&pl.pos.z>GATE.z+4&&play)save={...save,ended:false};   // he came back: the way out counts again
       fadeIn=Math.min(1,fadeIn+dt/.7);
+      // the camera goes on recording at the computer and while a note is read; a menu, the bag and a hidden tab stop it
+      if(play||mode==='play'&&!!doc&&!panel&&!ended){const was=Math.floor(save.rec);save={...save,rec:save.rec+dt};if(Math.floor(save.rec)!==was)emit();}
       if(play){
         save=drain(save,dt);const lit=save.light?1:0;torch+=(lit*(save.charge<12?.55+.45*Math.sin(clock*31)*Math.sin(clock*7.7):1)-torch)*Math.min(1,dt*18);
         if(frames%3===0)aim();markClock+=dt;if(markClock>.09){markClock=0;markers();}
@@ -470,7 +472,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         {!!view.prompt&&<p className="ui-film-prompt" role="status">{view.prompt}</p>}
         <button type="button" className="ui-skip" onClick={()=>act({type:'skip-intro'})}>{!touch&&<Key>{tr('Пробел')}</Key>}{tr('Пропустить')}</button></>}
       {mode==='play'&&!view.end&&!panel&&<div data-testid="iso-hud">
-        {!view.pc&&<CamOverlay charge={save.charge}/>}
+        {!view.pc&&<CamOverlay charge={save.charge} rec={save.rec}/>}
         {hud&&!view.pc&&<>
           <div className="ui-cross" data-active={!!(view.hint||view.verb)} aria-hidden="true"/>
           {settings.hints&&!touch&&<Markers list={view.marks}/>}

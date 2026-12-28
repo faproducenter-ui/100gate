@@ -14,9 +14,8 @@ export function Hints({list,className=''}:{list:readonly (readonly [string,strin
 }
 
 /** The camera's own signs: it is recording, for how long, and how much current is left. */
-export function CamOverlay({charge}:{charge:number}){
-  const [t,setT]=useState(0);
-  useEffect(()=>{const id=window.setInterval(()=>setT(x=>x+1),1000);return()=>window.clearInterval(id);},[]);
+export function CamOverlay({charge,rec}:{charge:number;/** seconds recorded: they live in the save, so no menu can lose them */rec:number}){
+  const t=Math.floor(rec);
   const p=(n:number)=>String(n).padStart(2,'0'),c=Math.max(0,Math.min(100,charge));
   return <div className="ui-cam" aria-hidden="true">
     <span className="ui-cam-rec"><i/>REC {p(Math.floor(t/3600))}:{p(Math.floor(t/60)%60)}:{p(t%60)}</span>

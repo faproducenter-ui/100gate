@@ -29,6 +29,10 @@ describe('the story of the zone',()=>{
     const t={...s,leaves:{'0:-19.4':1.8,'1:6.1':0}};expect(readZone(JSON.stringify(t))).toEqual(t);
     expect(readZone(JSON.stringify({...s,leaves:{'0:6.1':99,evil:1,'1:6.1':'x'}}))!.leaves).toEqual({'0:6.1':2});
   });
+  it('keeps the time of the recording, and starts it from nought where a save has none',()=>{
+    const s={...newZoneSave(at),rec:754.5};expect(newZoneSave(at).rec).toBe(0);expect(readZone(JSON.stringify(s))!.rec).toBe(754.5);
+    const {rec:_,...old}=s;expect(readZone(JSON.stringify(old))!.rec).toBe(0);for(const rec of [-5,'9',null])expect(readZone(JSON.stringify({...s,rec}))!.rec).toBe(0);
+  });
   it('asks for the three boxes on the square before the line, and they need current',()=>{
     const dead=newZoneSave(at);expect(useSpot(dead,'feeder2').save.feeders).toEqual([false,false,false]);
     let s:ZoneSave={...dead,fuse:true,power:true,login:true,taken:['fuse']};expect(objective(s)).toMatch(/ящики/);

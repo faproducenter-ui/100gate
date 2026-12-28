@@ -9,7 +9,7 @@ export type ZoneSave={v:1;x:number;y:number;z:number;yaw:number;pitch:number;
   /** the fuse is in its clip; the current is on; the operator has signed in; the line to the gate is joined; the gate is open */
   fuse:boolean;power:boolean;login:boolean;/** the three line boxes on the square: wheel, kiosk, tram */feeders:boolean[];line:boolean;gate:boolean;/** the current was switched off again before leaving */cut:boolean;
   /** how the pieces of the line diagram lie */arms:number[]|null;
-  /** charge of the camera, percent, and its lamp */charge:number;light:boolean;/** the way out has been taken */ended:boolean};
+  /** charge of the camera, percent, and its lamp */charge:number;light:boolean;/** how long the camera has been recording, seconds */rec:number;/** the way out has been taken */ended:boolean};
 export type Doc={title:string;text:string;paper:boolean};
 export type Outcome={save:ZoneSave;notice?:string;doc?:Doc;/** what was taken */got?:'fuse'|'switchKey'|'battery'|'tape';door?:DoorId;sound?:'locked'|'click'|'power'|'off'|'feeder'|'phone';/** which line box has just been closed */feeder?:number;pc?:boolean};
 
@@ -75,7 +75,7 @@ export const SPOTS:Record<string,SpotDef>={
 };
 
 export const newZoneSave=(at:{x:number;y:number;z:number;yaw:number}):ZoneSave=>({v:1,...at,pitch:0,items:['camera'],taken:[],read:[],doors:{switch:false,control:false},
-  fuse:false,power:false,login:false,feeders:[false,false,false],line:false,gate:false,cut:false,arms:null,charge:100,light:false,ended:false});
+  fuse:false,power:false,login:false,feeders:[false,false,false],line:false,gate:false,cut:false,arms:null,charge:100,light:false,rec:0,ended:false});
 
 export function readZone(raw:string|null):ZoneSave|undefined{
   if(!raw)return undefined;
@@ -91,7 +91,7 @@ export function readZone(raw:string|null):ZoneSave|undefined{
     return {v:1,x:s.x,y:s.y,z:s.z,yaw:num(s.yaw)?s.yaw:0,pitch:num(s.pitch)?Math.max(-1.4,Math.min(1.4,s.pitch)):0,items:fuse?items.filter(i=>i!=='fuse'):items,taken,read:str(s.read),
       doors:{switch:s.doors?.switch===true,control:power&&s.doors?.control===true},fuse,power,login,feeders,line,gate,cut:gate&&s.cut===true,
       ...(leaves?{leaves}:{}),
-      arms:Array.isArray(s.arms)&&s.arms.every(a=>Number.isInteger(a)&&a>=0&&a<16)?s.arms:null,charge:num(s.charge)?Math.max(0,Math.min(100,s.charge)):100,light:s.light===true,ended:s.ended===true};
+      arms:Array.isArray(s.arms)&&s.arms.every(a=>Number.isInteger(a)&&a>=0&&a<16)?s.arms:null,charge:num(s.charge)?Math.max(0,Math.min(100,s.charge)):100,light:s.light===true,rec:num(s.rec)?Math.max(0,s.rec):0,ended:s.ended===true};
   }catch{return undefined;}
 }
 
