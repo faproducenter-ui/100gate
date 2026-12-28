@@ -16,6 +16,7 @@ HUB=raw(.335,.197,.447)
 TX,TR=.13,.235             # the trunk stands a little to the driver's side of the middle
 DEPTH=.50                  # how far it went in
 NOSE=-1.949;TY=NOSE+DEPTH-TR   # the axis of the trunk
+OPEN=1.0                   # how wide the passenger's door of the wreck stands, radians
 END=-.93                   # nothing gave way behind this
 def clamp(x,a=0.,b=1.):return min(b,max(a,x))
 def smooth(a,b,x):t=clamp((x-a)/(b-a));return t*t*(3-2*t)
@@ -81,9 +82,9 @@ def load():
             if q.name=='Car Interior':b.inside=True
             if 'Door Pivot' in q.name:b.door=True
             q=q.parent
-        b.mat=o.name.rsplit('_',2)[-2] if o.name.count('_')>1 else '';me=o.data.copy();me.transform(to@o.matrix_world);b.me=me;out.append(b)
+        b.mat=o.name.rsplit('_',2)[-2] if o.name.count('_')>1 else '';b.move=b.move or('doorr' if o.name.startswith('Right Front Door') or o.name.startswith('Door Handle.001_') else None);me=o.data.copy();me.transform(to@o.matrix_world);b.me=me;out.append(b)
     for o in list(bpy.context.scene.objects):bpy.data.objects.remove(o)
-    return out,piv
+    q=piv['door'];piv['doorr']=Vector((-q.x,q.y,q.z));return out,piv
 def pieces(me):
     """a mesh taken apart into what hangs together"""
     b=bmesh.new();b.from_mesh(me);bmesh.ops.remove_doubles(b,verts=b.verts,dist=2e-5);b.faces.ensure_lookup_table();seen=set();o=[]
@@ -177,12 +178,12 @@ def cabin():
             if b.name.startswith('rear view'):also.append(flat('mirror_mid',b.me))
             elif b.door:
                 o=flat('mirror_l' if b.me.vertices[0].co.x>0 else 'mirror_r',b.me);also.append(o)
-                if o.name=='mirror_l':o.data.transform(Matrix.Translation(-piv['door']));o.location=piv['door']
+                k=piv['door' if o.name=='mirror_l' else 'doorr'];o.data.transform(Matrix.Translation(-k));o.location=k
             continue
         if glassy(b):continue
         doorcard=b.door and b.mat in('Plastic','colors','Black Metallic','gear shift details')
         if not(b.inside or doorcard):continue
-        near=b.move=='steer';node='steer' if near else 'door_in' if b.move=='door' else 'in';n=len(b.me.polygons)
+        near=b.move=='steer';node='steer' if near else 'door_in' if b.move=='door' else 'door_r' if b.move=='doorr' else 'in';n=len(b.me.polygons)
         back=any(k in b.name for k in('Rear Seat','Trunk','Back Wheel','Safety'))
         share=.86 if near else {'Plastic':.36 if b.door else .85,'fabric interior':.22,'couro fosco banco':.34,'colors':.36,'black plastic':.40,'Leather':.5,'Black Metallic':.42,'Details':.42,'car body':.12}.get(b.mat,.6)
         if back:share*=.5
@@ -190,15 +191,21 @@ def cabin():
         w=2.1 if near else 1.45 if any(k in b.name for k in('Panel','Console','Plastic_','Cover')) and not b.door else .6 if back else .9
         piece(node,b.me,body if b.mat=='car body' else None,share,w)
     return piv,also
+def tyre():
+    """plain rubber with grooves of its own: no maker's name on it"""
+    k=N('tyre');co=k.n('ShaderNodeTexCoord');xyz=k.n('ShaderNodeSeparateXYZ');k.link(co.outputs['Object'],xyz.inputs[0]);c=raw(0,0,0);x,y,z=xyz.outputs;y=k.math('SUBTRACT',y,-1.2413);z=k.math('SUBTRACT',z,.3561);rad=k.math('SQRT',k.math('ADD',k.math('MULTIPLY',y,y),k.math('MULTIPLY',z,z)));run=k.step(rad,.332,.342)
+    round_=k.step(k.math('SINE',k.math('MULTIPLY',x,2*PI/.041)),.55,.75);cut=k.step(k.math('SINE',k.math('ADD',k.math('MULTIPLY',k.math('ARCTAN2',z,y),76),k.math('MULTIPLY',x,55))),.70,.86);g=k.math('MULTIPLY',k.math('MAXIMUM',round_,k.math('MULTIPLY',cut,.7)),run)
+    rib=k.math('MULTIPLY',k.step(k.math('SINE',k.math('MULTIPLY',rad,2*PI/.012)),.2,.8),k.math('SUBTRACT',1,run));mud=k.noise(30,6,.66,seed=9);d=k.math('MULTIPLY',k.step(mud,.45,.68),.6)
+    return k.done(k.mix(d,k.mix(g,lin(0x18181a),lin(0x08080a)),lin(0x3a342a)),.82,0,k.math('SUBTRACT',k.math('MULTIPLY',rib,.12),g),.004)
 def shell_bits(bits,wreck=False):
     """outside: what the whole car and the wreck share"""
     return [b for b in bits if not b.inside and not glassy(b) and not('Mirror' in b.name and 'Window' not in b.name) and not(b.door and b.mat in('Plastic','colors','Black Metallic','gear shift details'))]
 NODE={'trunk':'trunk','door':'door_out','wiper':'wiper'}
 def outside():
-    bits,piv=load();tidy(bits);body=coat('coat',0x24333d);black=trimstuff('trim',0x17181a,.62)
+    bits,piv=load();tidy(bits);body=coat('coat',0x24333d);black=trimstuff('trim',0x17181a,.62);tire=tyre()
     for b in shell_bits(bits):
         if b.move in('RF','LB','RB'):continue
-        node='wheel' if b.move=='LF' else NODE.get(b.move,'out');mat=body if b.mat=='car body' else black if b.mat=='black plastic' else None
+        node='wheel' if b.move=='LF' else NODE.get(b.move,'out');mat=body if b.mat=='car body' else black if b.mat=='black plastic' else tire if b.mat=='Tire' else None
         if b.mat=='rear Light':node='tails' if node=='out' else node
         elif 'HeadLight' in b.name or b.mat in('HeadLights','Light Fog'):node='heads'
         share={'car body':.44,'black plastic':.26,'Black Metallic':.36,'rear Light':.30,'colors':.5}.get(b.mat,.7)
@@ -271,9 +278,13 @@ def bent(b,hood=False,noise=1.,shift=(0,0,0)):
 def wreck():
     bits,piv=load();tidy(bits);r=random.Random(11);body=coat('coat',0x24333d,broken=1);black=trimstuff('trim',0x17181a,.62)
     alu=grimy('alu',0x4c4b48,0x8b8983,.55,.5);dark=grimy('dark',0x0e0e0e,0x24231f,.7,0.);rubber=grimy('rubber',0x0b0b0b,0x1c1b19,.8,0.);cover=plastic('cover',0x15161a,.40,4);core=metal('core',0x8f9396,.45,1.);red=plastic('red',0x8a1a12,.4,2);white=plastic('tank',0xb9b7a2,.35,3);bag=cloth('bag',0xb7b2a6,6);case=plastic('battery',0x1d1f24,.5,7);lead=metal('lead',0x9a9890,.5,.8)
+    # the passenger's door stands open: somebody has got out
+    tire=tyre()
+    for b in bits:
+        if b.move=='doorr':b.me.transform(Matrix.Translation(piv['doorr'])@Matrix.Rotation(OPEN,4,'Z')@Matrix.Translation(-piv['doorr']));b.move=None
     for b in shell_bits(bits):
         if b.move in('RF','LB','RB'):continue
-        node='wheel' if b.move=='LF' else NODE.get(b.move,'wreck');mat=body if b.mat=='car body' else black if b.mat=='black plastic' else b.me.materials[0]
+        node='wheel' if b.move=='LF' else NODE.get(b.move,'wreck');mat=body if b.mat=='car body' else black if b.mat=='black plastic' else tire if b.mat=='Tire' else b.me.materials[0]
         base={'car body':.40,'black plastic':.22,'Black Metallic':.30,'rear Light':.26,'colors':.4}.get(b.mat,.6)
         if b.door and b.mat!='car body':base*=.6
         zs=[v.co.y for v in b.me.vertices]
@@ -439,7 +450,7 @@ def litter(r):
 # ---------------------------------------------------------------- the end
 if __name__=='__main__':
     reset()
-    piv,also={'in':cabin,'out':outside,'wreck':wreck}[what]();pv={'steer':HUB,'door_in':piv['door'],'door_out':piv['door'],'trunk':piv['trunk'],'wiper':piv['wiper'],'wheel':piv['LF']}
+    piv,also={'in':cabin,'out':outside,'wreck':wreck}[what]();pv={'steer':HUB,'door_in':piv['door'],'door_out':piv['door'],'door_r':piv['doorr'],'trunk':piv['trunk'],'wiper':piv['wiper'],'wheel':piv['LF']}
     t={}
     for p in P:p.lo.data.calc_loop_triangles();q=t.setdefault(p.node,[0,0]);q[0]+=len(p.lo.data.loop_triangles);p.hi[0].data.calc_loop_triangles();q[1]+=sum(len(h.data.loop_triangles) or len(h.data.polygons) for h in p.hi)
     print('SIZE',what,sum(v[0] for v in t.values()),t,flush=True);print('PIVOT',{k:tuple(round(x,4) for x in (v[0],v[2],-v[1])) for k,v in piv.items()},'HUB',HUB,'TREE',TX,TY,TR)
