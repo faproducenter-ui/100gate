@@ -4,13 +4,13 @@ import {fbm} from './util.js';
 export const U={uTime:{value:0},uWet:{value:.5},uLevel:{value:.0},uRain:{value:0},uWind:{value:.5},
  uFogD:{value:.012},uFogC:{value:new THREE.Color(.56,.6,.62)},uSky:{value:new THREE.Color(.6,.64,.68)},
  uVis:{value:null},uVisMin:{value:new THREE.Vector3()},uVisSize:{value:new THREE.Vector3(1,1,1)},uNoise:{value:null},uH:{value:null},
- uRefl:{value:null},uReflM:{value:new THREE.Matrix4()},uReflOn:{value:0},uRes:{value:new THREE.Vector2(1,1)},uSpec:{value:1},uFrame:{value:0},uBias:{value:0}};
+ uRefl:{value:null},uReflM:{value:new THREE.Matrix4()},uReflOn:{value:0},uRes:{value:new THREE.Vector2(1,1)},uSpec:{value:1},uFrame:{value:0},uBias:{value:0},/* 1: he stands in a lock with both doors shut, and no light of the place outside is seen */uLock:{value:0}};
 export const HSPAN=150;
 export function makeNoise(){const n=256,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,u=x/n,v=y/n;
   d[i]=255*fbm(u*8,v*8,5,8);d[i+1]=255*fbm(u*16+40,v*16+80,4,16);d[i+2]=255*fbm(u*64,v*64,2,64);d[i+3]=255*fbm(u*4+20,v*4+4,6,4)}
  const t=new THREE.DataTexture(d,n,n);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;U.uNoise.value=t}
 export const COMMON=`
-uniform float uTime,uWet,uLevel,uRain,uWind,uFogD,uSpec,uFrame,uBias; uniform vec3 uFogC,uSky,uVisMin,uVisSize; uniform highp sampler3D uVis; uniform sampler2D uNoise;
+uniform float uTime,uWet,uLevel,uRain,uWind,uFogD,uSpec,uFrame,uBias,uLock; uniform vec3 uFogC,uSky,uVisMin,uVisSize; uniform highp sampler3D uVis; uniform sampler2D uNoise;
 vec4 visAt(vec3 p,float l){ vec3 q=(p-uVisMin)/uVisSize; vec3 e=smoothstep(vec3(0.),vec3(.03),q)*smoothstep(vec3(0.),vec3(.03),1.-q); float k=e.x*e.z*smoothstep(0.,.04,1.-q.y);
   return mix(vec4(1.,0.,.55,0.),textureLod(uVis,clamp(q,.001,.999),l),k);}
 vec3 fogApply(vec3 c,vec3 wp,vec3 cam){ vec3 v=wp-cam; float d=length(v); float H=38.; float a=exp(-max(cam.y,0.)/H); float dy=v.y/H; float I=abs(dy)>1e-3?(1.-exp(-dy))/dy:1.;
@@ -45,7 +45,7 @@ export function patch(m,o={}){
   // the camera lamp: no edge to its circle, and round it the faint light its glass throws aside
   f=f.replace('#include <lights_pars_begin>',THREE.ShaderChunk.lights_pars_begin.replace('return smoothstep( coneCosine, penumbraCosine, angleCosine );','float core=smoothstep(coneCosine,penumbraCosine,angleCosine),side=smoothstep(.25,1.,angleCosine); return core*core*(1.3-.3*core)+.035*side*side;'));
   const por=(o.porous??.45).toFixed(3), wk=(o.wetK??1).toFixed(3);
-  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; vec4 V0=visAt(vWp+vWn*.62,0.); vec4 V1=visAt(vWp+vWn*1.2,2.6); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
+  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; vec4 V0=visAt(vWp+vWn*.62,0.); vec4 V1=visAt(vWp+vWn*1.2,2.6); V0=mix(V0,vec4(.030,0.,.008,0.),uLock); V1=mix(V1,vec4(.030,0.,.008,0.),uLock); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
   f=f.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n if(gRough>=0.)roughnessFactor=gRough; ${o.rough||''} roughnessFactor=mix(roughnessFactor,roughnessFactor*.42+.04,wetG*(.45+.55*clamp(WN.y,0.,1.)));`);
   f=f.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>\n if(gMetal>=0.)metalnessFactor=gMetal;`);
   f=f.replace('#include <normal_fragment_maps>',`\n${o.foliage?'normal=normalize((viewMatrix*vec4(normalize(vWn),0.)).xyz);':''}${o.normal||''}`);
