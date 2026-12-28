@@ -443,7 +443,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     document.addEventListener('mousemove',mouse);document.addEventListener('pointerlockchange',lockChange);document.addEventListener('visibilitychange',visibility);
     surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',drag);
     // a phone may take the graphics memory away while the game is in the background: build the scene again and go on from the save
-    const lost=(e:Event)=>{e.preventDefault();if(!disposed&&mode!=='loading'){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
+    const lost=(e:Event)=>{e.preventDefault();if(!disposed&&(mode==='title'||mode==='film'||mode==='play')){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
     void load();raf=requestAnimationFrame(loop);
     return ()=>{
       persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);

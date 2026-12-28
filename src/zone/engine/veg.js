@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {rng,lerp,fbm} from './util.js';
-import {patch,set,tex,U,pend,LITE} from './mats.js';
+import {patch,set,tex,U,arrived,LITE} from './mats.js';
 import {smp,height,ISLANDS} from './terrain.js';
 import {simp,bakeSprites} from './opt.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), UP=V(0,1,0);
@@ -62,7 +62,7 @@ export async function buildVeg(scene,models,blocked,Q,r3){
  for(let i=0,n=Q.belt||420;i<n;i++){const a=R()*6.283,rr=80+R()*R()*85,x=Math.cos(a)*rr,z=Math.sin(a)*rr;if(Q.nobelt?.some(b=>Math.abs(x-b[0])<b[2]&&Math.abs(z-b[1])<b[3]))continue;addT(['birch','ash','poplar','maple'][R()*4|0],R()*3|0,x,-.4,z,.9+R()*.6,R()*6.28,true)}
  for(const key in types){const t=types[key],s=SPEC[t.k],g=tree(t.k.length*100+t.v*17+1,s);t.wood=g.wood;t.cards=g.cards;let hw=0,h=0;const a=g.cards.attributes.position;for(let i=0;i<a.count;i++){hw=Math.max(hw,Math.hypot(a.getX(i),a.getZ(i)));h=Math.max(h,a.getY(i))}t.hw=hw*1.03;t.h=h*1.03;t.barkMap=mb[s.bark].map;t.cardMap=tw[s.tw];t.barkC=s.bark=='b'?new THREE.Vector3(.75,.75,.73):new THREE.Vector3(.8,.78,.72);t.cardC=s.tw=='bare'?new THREE.Vector3(.55,.55,.55):new THREE.Vector3(.74,.68,.43);
   const n=t.cap=t.list.filter(l=>!l.far).length+8;t.near=[new THREE.InstancedMesh(g.wood,mb[s.bark],Math.max(1,n)),new THREE.InstancedMesh(g.cards,mc[s.tw],Math.max(1,n))];for(const o of t.near){o.count=0;o.visible=false;o.frustumCulled=false;o.castShadow=o.receiveShadow=true;o.userData.noVis=true;o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);o.userData.dynamicList=1;scene.add(o)}t.R=(/bush/.test(t.k)?23:30)*(Q.lodk||1);T.push(t)}
- await Promise.all(pend);const at=bakeSprites(r3,T,Q.spr||192);
+ await arrived();const at=bakeSprites(r3,T,Q.spr||192);
  const total=T.reduce((a,t)=>a+t.list.length,0),sa=new THREE.InstancedBufferAttribute(new Float32Array(total*4),4).setUsage(THREE.DynamicDrawUsage),sb=new THREE.InstancedBufferAttribute(new Float32Array(total*4),4).setUsage(THREE.DynamicDrawUsage);
  const sg=new THREE.InstancedBufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));sg.setAttribute('normal',new THREE.Float32BufferAttribute([-.6,.5,0,.6,.5,0,.6,.9,0,-.6,.9,0],3));sg.setIndex([0,1,2,0,2,3]);sg.setAttribute('ia',sa);sg.setAttribute('ib',sb);
  const spm=patch(new THREE.MeshStandardMaterial({side:2,roughness:1,alphaToCoverage:!!Q.msaa}),{foliage:true,porous:.3,uniforms:{tS:{value:at.tex}},vhead:'attribute vec4 ia,ib;varying vec4 vS;varying vec2 vT;',

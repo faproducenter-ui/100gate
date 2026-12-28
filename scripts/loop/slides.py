@@ -6,6 +6,8 @@ from PIL import Image,ImageFilter
 src,out=sys.argv[1:3];W,H=1920,1080;total=0
 # where the hidden thing may be, in parts of the picture: lamps blink in the rest of it
 AREA={4:(.25,.05,.75,.62)}
+# the tarpaulin is pale: darker and harder than the rest, and the light falls off to the corners
+MOOD={6:(1.15,1.75)}
 def grade(p):
     a=np.asarray(Image.open(p).convert('RGB').resize((W,H),Image.LANCZOS),float)/255;l=(a@[.3,.59,.11])[...,None]
     a=.55*a+.45*l*np.array([.86,1.,.93]);return a
@@ -20,6 +22,8 @@ text=open('src/loop/slides.ts',encoding='utf-8').read();rows=text.split('\n');at
 for n in range(1,7):
     if not os.path.exists(f'{src}/s{n}a.png'):continue
     a,b=grade(f'{src}/s{n}a.png'),grade(f'{src}/s{n}b.png');k=min(3.2,max(1,.62/np.percentile(a.max(2),97)));a,b=curve(a,k),curve(b,k)
+    if n in MOOD:
+        g,q=MOOD[n];yy,xx=np.mgrid[0:H,0:W];v=np.clip(1.12-1.5*((xx/W-.52)**2+(yy/H-.36)**2),.25,1)[...,None];a,b=[np.clip(z*g,0,1)**q*v for z in(a,b)]
     # the grain of the film changes from shot to shot: only what differs over a patch counts
     d=np.abs(blur(b.mean(2),5)-blur(a.mean(2),5));x0,y0,x1,y1=[int(v*s) for v,s in zip(AREA.get(n,(0,0,1,1)),(W,H,W,H))];m=np.zeros_like(d);m[y0:y1,x0:x1]=d[y0:y1,x0:x1]
     core=m>max(.012,m.max()*.16);Y,X=np.mgrid[0:H,0:W];py,px=np.unravel_index(np.argmax(m),m.shape);near=blur(((np.abs(X-px)<W*.18)&(np.abs(Y-py)<H*.40)&core).astype(float),14)>.05

@@ -60,9 +60,12 @@ export function patch(m,o={}){
   s.fragmentShader=f; m.userData.shader=s;};
  const k=JSON.stringify([o.color,o.rough,o.normal,o.vert,o.head,o.wind,o.flex,o.foliage,o.porous,o.wetK,o.ao,o.spec,o.a2c,o.hard,o.noVC,o.texSize]); m.customProgramCacheKey=()=>k; m.fog=false; return m}
 
-const TL=new THREE.TextureLoader(); export const pend=[];
+const TL=new THREE.TextureLoader(); 
+/** Every picture the world waits for. What did not come (the network broke) is asked for again at the next try instead of failing for ever. */
+const wanted=[];export const want=f=>{const o={p:null,go(){return o.p??=f().catch(e=>{o.p=null;throw e;});}};o.go().catch(()=>{});wanted.push(o);};
+export const arrived=()=>Promise.all(wanted.map(o=>o.go()));
 export function tex(n,srgb,size=1){const t=new THREE.Texture();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(1/size,1/size);
- pend.push(TL.loadAsync('assets/zone/tex/'+n).then(l=>{t.image=l.image;t.needsUpdate=true}));return t}
+ want(()=>TL.loadAsync('assets/zone/tex/'+n).then(l=>{t.image=l.image;t.needsUpdate=true}));return t}
 export const set=(n,size)=>({map:tex(n+'_d.webp',1,size),normalMap:tex(n+'_n.webp',0,size),roughnessMap:tex(n+'_arm.webp',0,size)});
 const std=p=>new THREE.MeshStandardMaterial({roughness:1,metalness:0,...p});
 const NZ=`vec4 nA=texture(uNoise,P2*.07+vIid*7.),nB=texture(uNoise,P2*.31+.37);`;

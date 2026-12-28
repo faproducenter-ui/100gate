@@ -1,0 +1,22 @@
+// A film of the page itself with its sound: what stands before the menu. node scripts/loop/film-start.mjs <url> <out.mp4> first|later. Prints the longest pause between two pictures while loading.
+import {chromium} from 'playwright';import {taps} from './tape.mjs';import {writeFileSync,mkdirSync,rmSync} from 'node:fs';import {spawnSync} from 'node:child_process';
+const [url,out,kind='first']=process.argv.slice(2),dir=out+'.f';mkdirSync(dir,{recursive:true});
+const b=await chromium.launch({args:['--use-angle=d3d11','--ignore-gpu-blocklist','--enable-gpu','--force_high_performance_gpu','--autoplay-policy=no-user-gesture-required']}),ctx=await b.newContext({viewport:{width:1280,height:720}});await ctx.addInitScript(taps);
+await ctx.addInitScript(()=>{window.__rec=()=>{const r=new MediaRecorder(window.__sound().stream,{mimeType:'audio/webm;codecs=opus',audioBitsPerSecond:128000}),p=[],t=Date.now();r.ondataavailable=e=>p.push(e.data);r.start(500);window.__more=setInterval(()=>window.__sound(),200);window.__end=()=>new Promise(ok=>{r.onstop=async()=>{const u=new Uint8Array(await new Blob(p).arrayBuffer());let a='';for(let i=0;i<u.length;i+=32768)a+=String.fromCharCode(...u.subarray(i,i+32768));ok(btoa(a));};r.stop();});return t;};});
+if(kind==='later'){const p=await ctx.newPage();await p.goto(url);await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});await p.evaluate(()=>localStorage.setItem('100gate-start-seen-v1','{"warn":true,"story":true}'));await p.close();}
+const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));const c=await ctx.newCDPSession(p),F=[];
+c.on('Page.screencastFrame',f=>{const n=dir+'/'+String(F.length).padStart(5,'0')+'.jpg';F.push([f.metadata.timestamp*1000,n]);writeFileSync(n,Buffer.from(f.data,'base64'));void c.send('Page.screencastFrameAck',{sessionId:f.sessionId}).catch(()=>{});});
+await c.send('Page.startScreencast',{format:'jpeg',quality:88,maxWidth:1280,maxHeight:720,everyNthFrame:2});const w=t=>p.waitForTimeout(t);
+await p.goto(url,{waitUntil:'commit'});await p.waitForFunction(()=>!document.getElementById('boot'),null,{timeout:60000});const dark=Date.now();let snd=0;
+const sweep=async(x0,y0,x1,y1,s)=>{const n=Math.round(s*30);for(let i=0;i<=n;i++){const k=i/n,e=k*k*(3-2*k);await p.mouse.move(x0+(x1-x0)*e,y0+(y1-y0)*e);await w(26);}};
+if(kind==='first'){
+  await w(3800);await p.keyboard.press('Space');await w(250);snd=await p.evaluate(()=>window.__rec());await p.waitForSelector('.st-slide.st-lit',{timeout:6000});
+  const path=[[200,200,610,560],[1000,250,700,500],[1000,560,480,420],[900,560,660,220],[1000,200,550,400],[260,180,1040,400]];
+  for(let k=0;k<6;k++){const [a,b2,x,y]=path[k];await sweep(640,300,a,b2,.7);await sweep(a,b2,x,y,2.2);await w(700);if(k===0){await sweep(x,y,1000,240,1.1);await sweep(1000,240,x,y,1.1);await w(500);}if(k<5){await p.keyboard.press('ArrowRight');await p.waitForFunction(n=>document.querySelector('.st-count')?.textContent.startsWith(n)&&document.querySelector('.st-slide.st-lit'),String(k+2),{timeout:5000});}}
+  await p.click('.st-next');await p.waitForFunction(()=>!document.querySelector('#start'),null,{timeout:5000});await w(3500);
+}else{await p.waitForFunction(()=>!document.querySelector('#start'),null,{timeout:9000});await p.mouse.move(300,520);await w(2500);}
+const audio=snd?await p.evaluate(()=>window.__end()):null,end=Date.now();await c.send('Page.stopScreencast');await b.close();
+let pause=0;for(let i=1;i<F.length;i++)if(F[i][0]<dark&&F[i][0]-F[0][0]>1500)pause=Math.max(pause,F[i][0]-F[i-1][0]);
+writeFileSync(dir+'/list.txt',F.map(([t,n],i)=>`file '${n.split('/').pop()}'\nduration ${(((F[i+1]?.[0]??end)-t)/1000).toFixed(4)}`).join('\n')+'\n');if(audio)writeFileSync(out+'.webm',Buffer.from(audio,'base64'));
+const r=spawnSync('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',dir+'/list.txt',...(audio?['-itsoffset',((snd-F[0][0])/1000).toFixed(3),'-i',out+'.webm']:[]),'-r','30','-c:v','libx264','-crf','23','-preset','veryfast','-pix_fmt','yuv420p',...(audio?['-c:a','aac','-b:a','128k']:[]),'-movflags','+faststart',out],{stdio:'inherit'});
+rmSync(dir,{recursive:true});rmSync(out+'.webm',{force:true});console.log(kind,'pictures',F.length,'length',((end-F[0][0])/1000).toFixed(1),'s; loading',((dark-F[0][0])/1000).toFixed(1),'s; longest pause while loading',Math.round(pause),'ms;',errors.length?errors.slice(0,2):'no errors');process.exit(r.status);

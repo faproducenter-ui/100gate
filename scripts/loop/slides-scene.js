@@ -5,6 +5,8 @@ import {DESK} from '/src/zone/console.js';
 import {U} from '/src/zone/engine/mats.js';
 import {dress} from './man.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),YH=Math.PI/2;
 let w;const lit=[];
 export function stage(){w=window.zone.w;window.requestAnimationFrame=()=>0;w.auto=1e9;w.setPower(false,true);w.menu?.root?.removeFromParent();}
@@ -44,7 +46,7 @@ const S={
     return{v:{eye:inHouse(11.6,1.55,-2.05),at:inHouse(-4,1.3,-1.45),fov:58,wi:1,sky:.35},hide:[he]};},
   // what to remember: the camera, the telephone and the cross on the tarpaulin; on the cassette next to them there is a name
   async 6(){
-    await document.fonts.load('60px "Gate Hand"','Илья');const o=inHouse(...(window.TARP??[9.4,1.02,2.2])),own=[],lay=async(n,x,y,z,rx,ry,rz=0)=>{const g=(await new GLTFLoader().loadAsync('/assets/loop/props/'+n+'.glb')).scene;g.rotation.order='YXZ';g.rotation.set(rx,ry,rz);put(g,V(o.x+x,o.y+y,o.z+z));g.rotation.set(rx,ry,rz);g.updateMatrixWorld(true);g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});own.push(g);return g;};
+    await document.fonts.load('60px "Gate Hand"','Илья');const o=inHouse(...(window.TARP??[9.4,1.02,2.2])),own=[],lay=async(n,x,y,z,rx,ry,rz=0)=>{const g=(await loader.loadAsync('/assets/loop/props/'+n+'.glb')).scene;g.rotation.order='YXZ';g.rotation.set(rx,ry,rz);put(g,V(o.x+x,o.y+y,o.z+z));g.rotation.set(rx,ry,rz);g.updateMatrixWorld(true);g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});own.push(g);return g;};
     const top=.009;await lay('tarp',0,0,0,0,0);await lay('cam',-.29,top,-.05,0,.72);const ph=await lay('scanner',.0,top+.006,-.03,-YH,.10);await lay('cross',.25,top+.009,-.05,-YH,-.22);
     // the telephone is on: always the same time, and a line that trembles
     const c=document.createElement('canvas');c.width=330;c.height=685;const g=c.getContext('2d');g.fillStyle='#06100e';g.fillRect(0,0,330,685);g.fillStyle='#a9c9bc';g.textAlign='center';g.font='82px "Gate Mono"';g.fillText('03:12',165,170);g.strokeStyle='#7fb09c';g.lineWidth=3;g.beginPath();for(let x=24;x<306;x+=3){const k=Math.exp(-(((x-190)/46)**2));g.lineTo(x,400+Math.sin(x*.55)*k*74+Math.sin(x*1.7)*5);}g.stroke();g.font='25px "Gate Mono"';g.fillStyle='#6d9385';g.fillText('поле 0,12',165,560);

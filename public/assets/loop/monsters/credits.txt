@@ -1,0 +1,2 @@
+Monsters: the body is based on MakeHuman (makehumancommunity/mpfb2, src/mpfb/data), CC0 1.0.
+The Gaunt one and the One who stands were made for 100GATE; the scripts are in scripts/art/loop/creatures.

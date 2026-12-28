@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import {LITE,patch,pend,set} from './engine/mats.js';
+import {LITE,patch,want,set} from './engine/mats.js';
 
 const TL=new THREE.TextureLoader();
 const have={};
 /** a texture laid by the uv of a glTF model; each picture is loaded and kept once */
-export function tex(n,srgb){if(have[n])return have[n];const t=have[n]=new THREE.Texture();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.flipY=false;t.anisotropy=16;if(srgb)t.colorSpace=THREE.SRGBColorSpace;pend.push(TL.loadAsync(`assets/loop/tex/${n}.webp`).then(l=>{t.image=l.image;t.needsUpdate=true}));return t}
+export function tex(n,srgb){if(have[n])return have[n];const t=have[n]=new THREE.Texture();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.flipY=false;t.anisotropy=16;if(srgb)t.colorSpace=THREE.SRGBColorSpace;want(()=>TL.loadAsync(`assets/loop/tex/${n}.webp`).then(l=>{t.image=l.image;t.needsUpdate=true}));return t}
 /** Varnished veneer of desks and boards (tops.glb): 2048 px a metre, 1024 in the light engine. The vertex colour is the tone of the wood, its alpha the chips;
  * the wear map only says where: the fibres and scratches of the sharp texture decide the exact border of a stain or a rubbed place. */
 export function veneer(){const k=LITE?'_1k':'';

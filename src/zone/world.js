@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {U,makeNoise,buildMats,pend,patch,LITE} from './engine/mats.js';
+import {U,makeNoise,buildMats,arrived,patch,LITE} from './engine/mats.js';
 import {genTerrain,buildGround,height,smp} from './engine/terrain.js';
 import {buildVeg} from './engine/veg.js';
 import {loadSky,bakeVis,Mirror,buildWeather} from './engine/env.js';
@@ -73,7 +73,7 @@ export class ZoneWorld{
   this.items.rest();for(const d of inn.leaves)d.measure();
   const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...inn.leaves.map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,this.menu.root,ground]);
   sharpen(scene);mergeStatic(scene,mov);ctl.done('build');
-  await ctl.track('textures',Promise.all(pend));
+  await ctl.track('textures',arrived());
   ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
   ctl.start('shaders');await breathe();
   const sun=this.sun=new THREE.DirectionalLight(0xfff1dc,.3);sun.castShadow=this.shadows!==false;sun.shadow.mapSize.set(Q.sh,Q.sh);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:130});sun.shadow.bias=-.0006;sun.shadow.normalBias=.05;sun.shadow.radius=5;scene.add(sun,sun.target);

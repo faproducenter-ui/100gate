@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Два монстра 100GATE</title>
+<meta name="claude:search" content="A 3D test room for two original horror game creatures: a gaunt skull-faced monster and a half-transparent ghost under a torn shroud. The viewer turns them around, plays their animations, knocks the monster over with real physics and walks a dark corridor where the ghost appears left, right or behind. Dark, green-grey, first-person. Also called a character viewer or creature showcase, in Russian.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Mono&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#e9e6da;--dim:#9aa19a;--line:#e9e6da33;--red:#c8402e;--panel:#0b0f0ed9}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;background:#070a0a;color:var(--ink);font:17px/1.35 "PT Sans Narrow","Arial Narrow",Arial,sans-serif;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="c" aria-label="Трёхмерная сцена"></canvas>
+<style>
+header{position:fixed;left:0;right:0;top:0;padding:14px 16px 26px;display:flex;gap:10px 18px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;background:linear-gradient(#070a0ae6,#070a0a00);pointer-events:none}
+h1{margin:0;font-size:27px;line-height:1.02;font-weight:700;letter-spacing:.005em}#info{margin:5px 0 0;color:var(--dim);font-size:15px;max-width:34em}
+.tabs{display:flex;border:1px solid var(--line);pointer-events:auto;background:var(--panel)}
+button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:0 14px;cursor:pointer}button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#0b0f0e;font-weight:700}
+</style>
+<header><div><h1>Два монстра</h1><p id="info">Загружаю модели…</p></div><nav class="tabs" id="tabs" aria-label="Что показать"></nav></header>
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;padding:34px 16px max(14px,env(safe-area-inset-bottom));background:linear-gradient(#070a0a00,#070a0ae0 45%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}
+#bar button{pointer-events:auto;background:var(--panel);border:1px solid var(--line);padding:0 13px}#bar button[aria-pressed=true]{border-color:var(--ink);background:#e9e6da24}#bar button.hot{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}#bar i{flex-basis:100%;height:0}
+#load{position:fixed;left:16px;right:16px;bottom:22%;max-width:420px;margin:auto}#load div{height:3px;background:#e9e6da22}#load b{display:block;height:100%;width:0;background:var(--ink)}#load p{margin:0 0 10px;color:var(--ink)}
+#hud{position:fixed;left:16px;right:16px;top:118px;font:15px "PT Mono",monospace;text-shadow:0 1px 3px #000;pointer-events:none;display:none}#hud em{font-style:normal;color:var(--red)}#where{margin-top:4px;color:var(--ink)}
+#stick{position:fixed;width:112px;height:112px;margin:-56px;border:1.5px solid #e9e6da55;border-radius:50%;display:none;pointer-events:none}#stick s{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#e9e6da66}
+#say{position:fixed;left:16px;right:16px;bottom:158px;text-align:center;font-size:19px;text-shadow:0 2px 8px #000,0 0 2px #000;pointer-events:none}
+#tape{position:fixed;inset:0;pointer-events:none;opacity:0;background:repeating-linear-gradient(#0000 0 3px,#e9e6da22 3px 5px),linear-gradient(#0000 30%,#e9e6da55 34%,#0000 38% 62%,#e9e6da44 66%,#0000 70%)}
+@media(max-width:560px){header{padding-top:12px}h1{font-size:24px}.tabs{width:100%}.tabs button{flex:1;padding:0 6px}#bar button{padding:0 11px;font-size:16px}#hud{top:150px}}
+</style>
+<div id="load"><p>Загружаю модели</p><div><b></b></div></div><div id="hud"><div><em>●</em> REC <span id="rec">00:00:00</span></div><div id="where"></div></div><div id="say" role="status"></div><div id="stick"><s></s></div><div id="tape"></div><div id="bar"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.17.3/rapier.es.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Monster, Ghost, Haunt, Mover } from './creatures.js';
+const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), info = $('info'), say = t => { $('say').textContent = t; clearTimeout(say.t); if (t) say.t = setTimeout(() => $('say').textContent = '', 4200); };
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' }); } catch { info.textContent = 'Здесь нет WebGL, трёхмерную сцену показать нельзя.'; throw 0; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.6 : 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const cam = new THREE.PerspectiveCamera(46, 1, .05, 60); cam.rotation.order = 'YXZ';
+const fit = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
+
+// ---------- files, with honest progress
+const size = {}, got = {}; const bytes = async u => { const r = await fetch(u); if (!r.ok) throw Error(u); size[u] = +r.headers.get('content-length') || 3.4e6; const rd = r.body.getReader(), a = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; a.push(value); n += value.length; got[u] = n; const T = Object.values(size).reduce((x, y) => x + y, 0), G = Object.values(got).reduce((x, y) => x + y, 0); $('load').querySelector('b').style.width = Math.min(99, G / T * 100) + '%'; } return await new Blob(a).arrayBuffer(); };
+const GL = new GLTFLoader(), load = async u => GL.parseAsync(await bytes(u), '');
+const tex = async (u, srgb, r = 1) => { const t = await new THREE.TextureLoader().loadAsync(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+let RAPIER = null; const physics = import('rapier').then(async m => { const R = m.default?.init ? m.default : m; await R.init(); RAPIER = R; }).catch(e => console.warn('physics', e));
+const [mg, gg, wd, wn, fd, fn] = await Promise.all([load('monster.glb'), load('ghost.glb'), tex('worn_mossy_plasterwall_d.webp', 1), tex('worn_mossy_plasterwall_n.webp'), tex('worn_tile_floor_d.webp', 1), tex('worn_tile_floor_n.webp')]); await physics;
+
+// ---------- one physical world for everything
+const world = RAPIER ? new RAPIER.World({ x: 0, y: -9.81, z: 0 }) : null; if (world) world.timestep = 1 / 60;
+const solid = (x, y, z, a, b, c) => world?.createCollider(RAPIER.ColliderDesc.cuboid(a, b, c).setTranslation(x, y, z).setFriction(1).setCollisionGroups(0x0001ffff)); solid(0, -.5, 0, 40, .5, 40);
+const monster = new Monster(THREE, mg, { RAPIER, world }), ghost = new Ghost(THREE, gg);
+
+// ---------- stage for a close look
+const stage = new THREE.Scene(); stage.background = new THREE.Color(0x0a0e0e); stage.fog = new THREE.Fog(0x0a0e0e, 5, 11);
+const floorMat = new THREE.MeshStandardMaterial({ map: fd, normalMap: fn, roughness: .85 }), wallMat = new THREE.MeshStandardMaterial({ map: wd, normalMap: wn, roughness: .92 });
+const uvBox = (g, k) => { const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); Math.abs(n.getY(i)) > .5 ? u.setXY(i, x / k, z / k) : Math.abs(n.getX(i)) > .5 ? u.setXY(i, z / k, y / k) : u.setXY(i, x / k, y / k); } return g; };
+{ const g = uvBox(new THREE.CircleGeometry(12, 48).rotateX(-Math.PI / 2), 2.2), m = new THREE.Mesh(g, floorMat); m.receiveShadow = true; stage.add(m); }
+const key = new THREE.SpotLight(0xffe9cf, 95, 14, .52, .7, 1.8); key.position.set(-2.4, 3.6, 3.0); key.target.position.set(0, 1, 0); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .012; const rim = new THREE.SpotLight(0x9cc4d8, 70, 14, .6, .8, 1.8); rim.position.set(2.6, 2.7, -2.8); rim.target.position.set(0, 1, 0); rim.castShadow = true; rim.shadow.mapSize.set(1024, 1024); rim.shadow.bias = -.0005; rim.shadow.normalBias = .012; const amb = new THREE.HemisphereLight(0x9fb3b6, 0x2a2119, .38); stage.add(key, key.target, rim, rim.target, amb);
+const torch = new THREE.SpotLight(0xfff1dc, 0, 12, .42, .55, 1.6); torch.castShadow = true; torch.shadow.mapSize.set(1024, 1024); torch.shadow.bias = -.0005; torch.shadow.normalBias = .012; stage.add(torch, torch.target);
+
+// ---------- the corridor: rooms on both sides, doors to hide behind
+const hall = new THREE.Scene(); hall.background = new THREE.Color(0x030504); hall.fog = new THREE.FogExp2(0x050807, .085); const H = 2.9, walls = [];
+const W = (x0, z0, x1, z1) => walls.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); const split = (v, a, b, gaps, f) => { let s = a; for (const [p, q] of [...gaps, [b, b]]) { if (p - s > .05) f(v, s, p); s = q; } };
+const vx = (x, a, b, g = []) => split(x, a, b, g, (x, p, q) => W(x - .1, p, x + .1, q)), vz = (z, a, b, g = []) => split(z, a, b, g, (z, p, q) => W(p, z - .1, q, z + .1));
+vx(-6, -10, 10); vx(6, -10, 10); vz(-10, -6, 6); vz(10, -6, 6); vx(-1.4, -10, 10, [[-6.2, -5.1], [-.4, .7], [5.2, 6.3]]); vx(1.4, -10, 10, [[-3.2, -2.1], [2.4, 3.5], [7.6, 8.7]]); vz(-2.6, -6, -1.4, [[-4.4, -3.4]]); vz(3, -6, -1.4, [[-3.1, -2.1]]); vz(-.2, 1.4, 6, [[3.8, 4.8]]); vz(5.6, 1.4, 6, [[2.5, 3.5]]); W(-4, -7.2, -3.5, -6.7); W(3.6, 2.3, 4.1, 2.8); W(-4.3, 6.5, -3.8, 7);
+const paint = new THREE.Color(.36, .47, .41);
+for (const [a, b, c, d] of walls) { const g = uvBox(new THREE.BoxGeometry(c - a, H, d - b, 1, 1, 1).toNonIndexed().translate((a + c) / 2, H / 2, (b + d) / 2), 2.4), m = new THREE.Mesh(g, wallMat2()); m.castShadow = m.receiveShadow = true; hall.add(m); solid((a + c) / 2, H / 2, (b + d) / 2, (c - a) / 2, H / 2, (d - b) / 2); }
+function wallMat2() { if (wallMat2.m) return wallMat2.m; const m = wallMat.clone(); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=position.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH;').replace('#include <map_fragment>', '#include <map_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.33));float k=1.-smoothstep(1.42,1.435,vH+(l-.3)*.03);float worn=smoothstep(.10,.26,l);diffuseColor.rgb=mix(diffuseColor.rgb*.80,mix(diffuseColor.rgb*.45,vec3(.10,.17,.145)*(.55+l*1.5),worn),k);diffuseColor.rgb*=smoothstep(-.1,.30,vH)*.55+.45;}'); }; return wallMat2.m = m; }
+{ const f = new THREE.Mesh(uvBox(new THREE.PlaneGeometry(12, 20).rotateX(-Math.PI / 2), 2.2), floorMat); f.receiveShadow = true; const c = new THREE.Mesh(uvBox(new THREE.PlaneGeometry(12, 20).rotateX(Math.PI / 2).translate(0, H, 0), 2.6), wallMat.clone()); c.material.color.set(.35, .36, .34); c.receiveShadow = true; hall.add(f, c); }
+const lamp = new THREE.SpotLight(0xfff0d8, 46, 17, .50, .75, 1.55); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -.0006; lamp.shadow.normalBias = .02; lamp.shadow.camera.near = .12; hall.add(lamp, lamp.target, new THREE.HemisphereLight(0x8ea6a2, 0x20201a, .16)); const bulbs = [[0, 2.6, -7.5], [0, 2.6, 4.5], [3.8, 2.6, -6]].map((p, i) => { const l = new THREE.PointLight(0xffc98a, 3.2, 7.5, 1.7); l.position.set(...p); const b = new THREE.Mesh(new THREE.SphereGeometry(.028, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffdca8 })); b.position.copy(l.position); hall.add(l, b); return { l, b, i }; });
+const hits = (x, z, r) => walls.some(([a, b, c, d]) => { const dx = x - Math.max(a, Math.min(x, c)), dz = z - Math.max(b, Math.min(z, d)); return dx * dx + dz * dz < r * r; });
+const slide = (p, dx, dz, r) => { if (!hits(p.x + dx, p.z, r)) p.x += dx; if (!hits(p.x, p.z + dz, r)) p.z += dz; };
+const blocked = (a, b) => walls.some(([x0, z0, x1, z1]) => { let s = 0, e = 1; for (const [o, d, l, h] of [[a.x, b.x - a.x, x0, x1], [a.z, b.z - a.z, z0, z1]]) { if (Math.abs(d) < 1e-9) { if (o < l || o > h) return false; continue; } let p = (l - o) / d, q = (h - o) / d; if (p > q) [p, q] = [q, p]; s = Math.max(s, p); e = Math.min(e, q); if (s > e) return false; } return true; });
+const inside = (x, z) => Math.abs(x) < 5.8 && Math.abs(z) < 9.8;
+const haunt = new Haunt(THREE, ghost, { blocked, free: (x, z) => inside(x, z) && !hits(x, z, .17), floor: (x, z) => inside(x, z) ? 0 : null, near: 2.2, far: 8, calm: [1.2, 3.6], hold: [1.6, 3.8], mock: 1, on: { appear: s => where(s) } });
+
+// ---------- the way of the monster: distances to the player spread over a grid
+const C = .35, NX = Math.floor(12 / C), NZ = Math.floor(20 / C), open = new Uint8Array(NX * NZ), dist = new Int16Array(NX * NZ); for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) open[j * NX + i] = !hits(-6 + (i + .5) * C, -10 + (j + .5) * C, .30); const cell = p => Math.floor((p.z + 10) / C) * NX + Math.floor((p.x + 6) / C);
+const flood = p => { dist.fill(-1); const q = [cell(p)]; dist[q[0]] = 0; for (let h = 0; h < q.length; h++) { const k = q[h], i = k % NX; for (const [n, ok] of [[k - 1, i > 0], [k + 1, i < NX - 1], [k - NX, k >= NX], [k + NX, k < NX * (NZ - 1)]]) if (ok && open[n] && dist[n] < 0) { dist[n] = dist[k] + 1; q.push(n); } } };
+const step = p => { const k = cell(p); let b = null, bd = dist[k] < 0 ? 1e9 : dist[k]; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) { const n = k + a * NX + c; if (dist[n] >= 0 && dist[n] < bd && open[n] && open[k + a * NX] && open[k + c]) { bd = dist[n]; b = V(-6 + (n % NX + .5) * C, 0, -10 + (Math.floor(n / NX) + .5) * C); } } return b; };
+
+// ---------- state
+let mode = '', yaw = .5, pitch = .08, zoom = 3.6, view = { y: 1, d: 3.6 }, wire = false, bones = null, lampOn = false, wind = false, solidGhost = false; const P = V(0, 1.62, 8.6), look = { y: 0, p: 0 }, keys = {}, joy = { x: 0, y: 0 }; let rec = 0, bob = 0, hunt = null, flash = 0, tape = 0, helper = true, spin = true;
+const where = s => { const n = { left: 'слева', right: 'справа', behind: 'сзади', ahead: 'впереди' }[s.side]; where.s = `он ${n}, ${s.dist.toFixed(0)} м${s.half ? ', за углом' : ''}`; };
+const clipM = [['idle', 'Стоит'], ['walk', 'Идёт'], ['run', 'Бежит'], ['alert', 'Услышал'], ['scream', 'Кричит'], ['attack', 'Хватает'], ['weak', 'Боится света']], clipG = [['stand', 'Стоит'], ['peek_l', 'Выглянул влево'], ['peek_r', 'Выглянул вправо'], ['lift', 'Поднял голову'], ['reach', 'Тянется'], ['laugh', 'Смеётся']];
+let clip = { m: 'idle', g: 'stand' };
+const btn = (t, on, o = {}) => { const b = document.createElement('button'); b.textContent = t; if (o.hot) b.className = 'hot'; if ('p' in o) b.setAttribute('aria-pressed', !!o.p); b.onclick = () => { on(); bar(); }; $('bar').append(b); }, br = () => $('bar').append(document.createElement('i'));
+function bar() {
+  $('bar').replaceChildren(); if (mode === 'ghost') { for (const [k, t] of clipG) btn(t, () => { clip.g = k; ghost.play(k, { once: /lift|reach|laugh/.test(k), then: 'stand' }); if (ghost.want === 0) ghost.show(.5); }, { p: clip.g === k }); br(); btn(ghost.want ? 'Исчезнуть' : 'Появиться', () => ghost.want ? ghost.hide(.5) : ghost.show(.8), { hot: 1 }); btn('Ветер', () => { wind = !wind; ghost.cloth.wind.set(wind ? 9 : 0, 0, wind ? 4 : 0); }, { p: wind }); btn('Фонарик', () => torchOn(!lampOn), { p: lampOn }); }
+  if (mode === 'monster') { for (const [k, t] of clipM) btn(t, () => { if (monster.mode === 'fallen') monster.stand(); clip.m = k; const one = /alert|scream|attack/.test(k); monster.play(k, { once: one, then: 'idle' }); }, { p: clip.m === k }); br(); if (RAPIER) btn(monster.mode === 'fallen' ? 'Поднять' : 'Толкнуть', () => { if (monster.mode === 'fallen') monster.stand(); else { const a = yaw + Math.PI; monster.fall({ dir: V(Math.sin(a), 0, Math.cos(a)), power: 95, up: 14 }); } }, { hot: 1 }); btn('Фонарик', () => torchOn(!lampOn), { p: lampOn }); btn('Сетка', () => { wire = !wire; for (const m of monster.meshes) m.material.wireframe = wire; }, { p: wire }); btn('Кости', () => { if (bones) { bones.removeFromParent(); bones = null; } else { bones = new THREE.SkeletonHelper(monster.model); bones.material.depthTest = false; stage.add(bones); } }, { p: !!bones }); }
+  if (mode === 'hall') { btn(hunt ? 'Убрать монстра' : 'Выпустить монстра', () => hunt ? calm() : release(), { hot: !hunt }); if (hunt) { btn('Вспышка', () => { flash = 1; if (monster.mode === 'alive' && hunt && seesMonster() < 8) { hunt.s = 'weak'; hunt.t = 3; monster.play('weak', { fade: .15 }); } }); if (RAPIER) btn('Толкнуть', shove); } btn('Подсказка', () => { helper = !helper; }, { p: helper }); }
+}
+const torchOn = v => { lampOn = v; torch.intensity = v ? 1 : 0; key.intensity = v ? 0 : 95; rim.intensity = v ? 4 : 70; amb.intensity = v ? .06 : .38; };
+const seesMonster = () => { const d = V().copy(monster.root.position).sub(P); d.y = 0; const l = d.length(); const f = cam.getWorldDirection(V()); f.y = 0; return f.normalize().dot(d.normalize()) > .5 && !blocked(P, V(monster.root.position.x, 1.4, monster.root.position.z)) ? l : 99; };
+const shove = () => { if (monster.mode === 'fallen') return; const l = seesMonster(); if (l > 3.2) return say(l > 90 ? 'Смотрите на него' : 'Слишком далеко'); const f = cam.getWorldDirection(V()); monster.fall({ dir: V(f.x, 0, f.z), power: 120, up: 20 }); hunt.s = 'down'; hunt.t = 3.4; };
+const spawn = () => { let b = null; for (let i = 0; i < 300; i++) { const x = Math.random() * 11 - 5.5, z = Math.random() * 19 - 9.5; if (hits(x, z, .4) || blocked(P, V(x, 1.2, z)) === false) continue; const d = Math.hypot(x - P.x, z - P.z); if (d > 7 && (!b || Math.random() < .3)) b = [x, z]; } return b || [0, P.z > 0 ? -9 : 9]; };
+const release = () => { if (monster.mode === 'fallen') monster.stand({ time: .01 }); const [x, z] = spawn(); hall.add(monster.root); monster.root.position.set(x, 0, z); monster.mode = 'alive'; monster.play('idle', { fade: 0 }); hunt = { s: 'wander', t: 0, v: 0, to: null }; say('Он где-то здесь'); bar(); };
+const calm = () => { hunt = null; monster.root.removeFromParent(); };
+function go(m) {
+  if (m === mode) return; mode = m; for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.k === m); $('hud').style.display = m === 'hall' ? 'block' : 'none'; say(''); if (bones) { bones.removeFromParent(); bones = null; } if (monster.mode === 'fallen') monster.stand({ time: .01 }); monster.root.removeFromParent(); ghost.root.removeFromParent(); hunt = null; haunt.active = m === 'hall'; ghost.unrest = 0; torchOn(false);
+  if (m === 'hall') { hall.add(ghost.root); ghost.hide(.01); haunt.state = 'gone'; haunt.wait = 1.5; cam.fov = 68; info.textContent = 'Слева ведите пальцем, чтобы идти, справа, чтобы смотреть. На компьютере WASD и мышь.'; say('Идите и оглядывайтесь'); }
+  else { const c = m === 'ghost' ? ghost : monster; stage.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); cam.fov = 40; yaw = .5; pitch = .08; zoom = 3.7; spin = true; if (m === 'ghost') { ghost.put(0, 0, 0, 0); ghost.show(1.2); ghost.play(clip.g = 'stand', { fade: 0 }); } else monster.play(clip.m = 'idle', { fade: 0 }); info.textContent = m === 'ghost' ? `Призрак. ${count(ghost)}. Крутите пальцем, двумя пальцами ближе` : `Монстр. ${count(monster)}. Крутите пальцем, двумя пальцами ближе`; }
+  cam.updateProjectionMatrix(); bar();
+}
+const count = c => `${Math.round(c.near.geometry.index.count / 3).toLocaleString('ru')} треугольников, костей ${c.near.skeleton.bones.length}`;
+for (const [k, t] of [['ghost', 'Призрак'], ['monster', 'Монстр'], ['hall', 'Коридор']]) { const b = document.createElement('button'); b.textContent = t; b.dataset.k = k; b.onclick = () => go(k); $('tabs').append(b); }
+
+// ---------- fingers, mouse, keys
+const F = new Map(); let pinch = 0; const cv = $('c');
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); const move = mode === 'hall' && e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && ![...F.values()].some(f => f.move); F.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, move }); spin = false; if (move) { const s = $('stick'); s.style.display = 'block'; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; } });
+cv.addEventListener('pointermove', e => { const f = F.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; if (mode === 'hall') { if (f.move) { const x = (f.x - f.sx) / 48, y = (f.y - f.sy) / 48, l = Math.max(1, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l; $('stick').firstChild.style.transform = `translate(${joy.x * 40}px,${joy.y * 40}px)`; } else { look.y -= dx * .0052; look.p = Math.max(-1.2, Math.min(1.2, look.p - dy * .0045)); } return; } if (F.size === 2) { const [a, b] = [...F.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoom = Math.max(.9, Math.min(6, zoom * pinch / d)); pinch = d; } else { yaw -= dx * .0075; pitch = Math.max(-.25, Math.min(1.1, pitch + dy * .005)); } });
+const up = e => { const f = F.get(e.pointerId); if (f?.move) { joy.x = joy.y = 0; $('stick').style.display = 'none'; } F.delete(e.pointerId); pinch = 0; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); addEventListener('wheel', e => { zoom = Math.max(.9, Math.min(6, zoom * (1 + e.deltaY * .0011))); }, { passive: true }); addEventListener('keydown', e => { keys[e.code] = 1; if (/Arrow|Space/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', e => { keys[e.code] = 0; });
+
+// ---------- the hunt
+function chase(dt) {
+  const m = monster, p = m.root.position, h = hunt; h.t -= dt; h.f = (h.f || 0) - dt; if (h.f < 0) { h.f = .3; flood(P); } const to = V(P.x - p.x, 0, P.z - p.z), d = to.length(), sees = d < 11 && !blocked(V(p.x, 1.5, p.z), P); let want = 0, dir = null;
+  if (h.s === 'down') { if (h.t < 0) { m.stand({ time: 1.9 }); h.s = 'up'; h.t = 2.1; } return; } if (h.s === 'up') { if (h.t < 0) { h.s = 'see'; h.t = 2.3; m.play('scream', { once: true, then: 'run', fade: .2 }); } return; }
+  if (h.s === 'wander') { if (sees && h.t < -1) { h.s = 'hear'; h.t = 2.3; m.play('alert', { once: true, then: 'idle', fade: .15 }); } else { want = .95; const s = step(p); if (s) dir = s.sub(p); } }
+  else if (h.s === 'hear') { if (h.t < 0) { h.s = 'see'; h.t = 2.1; m.play('scream', { once: true, then: 'run', fade: .15 }); } } else if (h.s === 'see') { if (h.t < 0) h.s = 'chase'; dir = to.clone(); }
+  else if (h.s === 'weak') { if (h.t < 0) { h.s = 'chase'; m.play('idle', { fade: .3 }); } } else if (h.s === 'chase') { want = 3.1; const s = sees && d < 3 ? P.clone() : step(p); if (s) dir = s.sub(p); if (d < 1.35 && sees) { h.s = 'grab'; h.t = .72; m.play('attack', { once: true, then: 'idle', fade: .12 }); } }
+  else if (h.s === 'grab') { dir = to.clone(); want = h.t > .2 ? 1.2 : 0; if (d < .8) want = 0; if (h.t < 0) { if (d < 1.9) { tape = 1; P.set(0, 1.62, 8.6); look.y = 0; look.p = 0; const [x, z] = spawn(); p.set(x, 0, z); h.s = 'wander'; h.t = 0; m.play('idle', { fade: 0 }); say('Плёнка отматывается назад'); } else h.s = 'chase'; } }
+  if (dir) { dir.y = 0; if (dir.lengthSq() > 1e-4) { const a = Math.atan2(dir.x, dir.z); let e = a - m.root.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); m.root.rotation.y += e * (1 - Math.exp(-7 * dt)); want *= Math.max(.15, Math.cos(Math.min(1.4, Math.abs(e)))); } } h.v += (want - h.v) * (1 - Math.exp(-6 * dt)); const a = m.root.rotation.y, bx = p.x, bz = p.z; slide(p, Math.sin(a) * h.v * dt, Math.cos(a) * h.v * dt, .27); m.locomote(Math.hypot(p.x - bx, p.z - bz) / Math.max(dt, .001), dt);
+}
+
+// ---------- every frame
+const clock = new THREE.Clock(); let acc = 0; const T0 = V(); let time = 0;
+function frame(dt) {
+  time += dt; if (world) { acc = Math.min(acc + dt, .1); while (acc >= 1 / 60) { monster.limits(); world.step(); acc -= 1 / 60; } }
+  if (mode === 'hall') {
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y, s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, l = Math.max(1, Math.hypot(f, s)), v = (keys.ShiftLeft || Math.hypot(joy.x, joy.y) > .97 ? 2.9 : 1.75) * dt / l, sy = Math.sin(look.y), cy = Math.cos(look.y); const ox = P.x, oz = P.z; slide(P, (-sy * f + cy * s) * v, (-cy * f - sy * s) * v, .26); bob += Math.hypot(P.x - ox, P.z - oz) * 4.1;
+    cam.position.set(P.x, P.y + Math.sin(bob) * .018, P.z); cam.rotation.set(look.p, look.y, Math.sin(bob / 2) * .004); cam.updateMatrixWorld(); lamp.position.set(P.x + cy * .16, P.y - .20, P.z - sy * .16); lamp.target.position.copy(P).add(cam.getWorldDirection(T0).multiplyScalar(4)); flash = Math.max(0, flash - dt * 5); lamp.intensity = 46 * (.96 + .04 * Math.sin(time * 9)) + flash * 900;
+    for (const b of bulbs) { const o = Math.sin(time * 1.3 + b.i * 2.1) * Math.sin(time * 7.7 + b.i) > .72 ? .15 : 1; b.l.intensity = 3.2 * o; b.b.material.color.setScalar(o).multiply(new THREE.Color(0xffdca8)); }
+    haunt.update(dt, cam); if (hunt) { chase(dt); monster.update(dt, { target: P, camera: cam, attention: hunt.s === 'wander' ? 0 : 1 }); } rec += dt; const t = Math.floor(rec), z = n => String(n).padStart(2, '0'); $('rec').textContent = `${z(t / 3600 | 0)}:${z((t / 60 | 0) % 60)}:${z(t % 60)}`; $('where').textContent = helper && haunt.state === 'there' ? where.s : ''; tape = Math.max(0, tape - dt * .9); $('tape').style.opacity = tape; renderer.render(hall, cam);
+  } else {
+    if (spin && !F.size) yaw += dt * .22; const c = mode === 'ghost' ? ghost : monster; let cy = mode === 'ghost' ? .90 : 1.0; const fp = mode === 'monster' && monster.mode === 'fallen'; if (fp) cy = .45; const z = zoom * Math.max(1, .74 / cam.aspect); view.d += (z - view.d) * Math.min(1, dt * 8); view.y += (cy + (zoom < 2.4 && !fp ? (2.4 - zoom) * (mode === 'ghost' ? .36 : .50) : 0) - view.y) * Math.min(1, dt * 5); const pv = fp ? V().setFromMatrixPosition(monster.bones.pelvis.matrixWorld) : c.root.position; T0.x += (pv.x - T0.x) * Math.min(1, dt * 6); T0.z += (pv.z - T0.z) * Math.min(1, dt * 6); const cp = Math.cos(pitch);
+    cam.position.set(T0.x + Math.sin(yaw) * cp * view.d, Math.max(.08, view.y + Math.sin(pitch) * view.d), T0.z + Math.cos(yaw) * cp * view.d); cam.lookAt(T0.x, view.y, T0.z); torch.position.copy(cam.position).add(V(0, .1, 0)); torch.target.position.set(T0.x, view.y, T0.z); if (lampOn) torch.intensity = 5.2 * view.d ** 1.6; if (mode === 'ghost') ghost.update(dt, { target: cam.position, camera: null }); else monster.update(dt, { target: cam.position, camera: null, attention: /idle|walk|run/.test(monster.name) ? .8 : .3 }); renderer.render(stage, cam);
+  }
+}
+window.__t = { frame, go, monster, ghost, haunt, cam, renderer, P, look, THREE, RAPIER, world, Mover, get hunt() { return hunt; }, release, shove, walls, blocked, hits, set zoom(v) { zoom = v; }, set yaw(v) { yaw = v; spin = false; }, set pitch(v) { pitch = v; }, torchOn, stage, hall };
+$('load').remove(); go('ghost'); if (!RAPIER) say('Физика падения здесь не запустилась, остальное работает'); if (!window.__manual) { const loop = () => { frame(Math.min(clock.getDelta(), .1)); requestAnimationFrame(loop); }; loop(); }
+</script></body></html>

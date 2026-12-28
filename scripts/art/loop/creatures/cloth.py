@@ -1,0 +1,7 @@
+exec(open('cl_base.py').read())
+exec(open('cl_tro.py').read())
+pickle.dump(out,open('cloth_t.pkl','wb'))
+exec(open('cl_rob.py').read())
+pickle.dump(out,open('cloth_t.pkl','wb'))
+exec(open('cl_shr.py').read())
+pickle.dump(out,open('cloth.pkl','wb'));print('all',round(time.time()-t0))
