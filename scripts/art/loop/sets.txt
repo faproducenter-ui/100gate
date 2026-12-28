@@ -24,3 +24,7 @@
 #hatch in
 #hatch out
 #hatch wreck
+shift1 porch
+shift1 keybox
+shift1 thermos
+shift1 counter

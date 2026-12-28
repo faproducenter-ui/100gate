@@ -1,0 +1,29 @@
+# Draft voices are spoken on GitHub, not on the author's computer. The result is an artifact: it is cut and mixed by scripts/audio/shift1.py.
+name: voices
+on:
+  push:
+    branches: [loop-100]
+    paths: ['scripts/audio/lines.py', 'scripts/audio/speak.py', '.github/workflows/voices.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: voices, cancel-in-progress: true }
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, matrix: { role: [ilya, dispatcher, kovalchuk] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts/audio }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq sox libsndfile1 ffmpeg
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts faster-whisper soundfile
+      - run: python scripts/audio/speak.py ${{ matrix.role }} out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'voice-${{ matrix.role }}', path: out, retention-days: 5 }
