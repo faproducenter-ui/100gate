@@ -19,3 +19,5 @@
 #carry scanner
 #carry cross
 #carry tarp
+car body
+car engine

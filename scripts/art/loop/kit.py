@@ -191,10 +191,11 @@ def active(o,also=()):
     o.select_set(True);bpy.context.view_layer.objects.active=o
 def img(name,size,data):
     i=bpy.data.images.new(name,size,size,alpha=False);i.colorspace_settings.name='Non-Color' if data else 'sRGB';i.generated_color=(.5,.5,1,1) if name.endswith('_n') else (0,0,0,1);return i
-def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None,shadows=()):
+def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=None,pivots=None,shadows=(),shade=.25,around=(),far=None,also=()):
     """bakes the parts into one atlas and writes public/assets/loop/props/<name>.glb with a node per part name"""
     # BAKE_SIZE, BAKE_OUT: a small quick trial that touches nothing of the game
     size=int(os.environ.get('BAKE_SIZE',size));trial=os.environ.get('BAKE_OUT')
+    # shade: how far the shading of the whole reaches; around: meshes that only cast shade; far: {node: triangles}, a light copy node_far for a distance; also: finished objects that go into the same file
     s=bpy.context.scene;out=out or trial or os.path.join(ROOT,'public/assets/loop/props');os.makedirs(out,exist_ok=True);import numpy as np
     los=[p.lo for p in parts]
     for o in los:
@@ -205,7 +206,7 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
     # the same density everywhere (more for what is looked at closely), then one tight pack
     active(los[0],los);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.select_all(action='SELECT');bpy.ops.uv.average_islands_scale();bpy.ops.object.mode_set(mode='OBJECT')
     for p in parts:
-        w=(weights or {}).get(p.node,1)
+        w=(weights or {}).get(p.node,1)*getattr(p,'w',1)
         if w!=1:
             for l in p.lo.data.uv_layers.active.data:l.uv*=w
     active(los[0],los);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.select_all(action='SELECT');bpy.ops.uv.pack_islands(margin=6/size,rotate=True);bpy.ops.object.mode_set(mode='OBJECT')
@@ -233,7 +234,9 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
     one=together(los)
     for p in parts:p.lo.location.x-=apart.index(p.node)*4
     for o in los:o.hide_render=True
-    s.world.light_settings.distance=.25;s.cycles.samples=48;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
+    for o in around:o.hide_render=False
+    s.world.light_settings.distance=shade;s.cycles.samples=48;bake('AO',bk['ao'],one);s.cycles.samples=samples;bpy.data.objects.remove(one)
+    for o in around:bpy.data.objects.remove(o)
     # a part that came out black is a mistake of the bake, not a shadow
     ao=np.empty(size*size*4,np.float32);bk['ao'].pixels.foreach_get(ao);ao=ao.reshape(size,size,4)[:,:,0]
     for k in apart:
@@ -276,12 +279,14 @@ def build(name,parts,size=1024,cage=.004,ray=.012,out=None,samples=8,weights=Non
         o=bpy.context.view_layer.objects.active;o.name=k;o.data.name=k;o.hide_render=False;pv=(pivots or {}).get(k)
         if pv:o.data.transform(Matrix.Translation(-Vector(pv)));o.location=pv
         final.append(o)
+    for k,n in (far or {}).items():
+        o=next(x for x in final if x.name==k);c=o.copy();c.data=o.data.copy();c.name=c.data.name=k+'_far';link(c);o.data.calc_loop_triangles();d=c.modifiers.new('d','DECIMATE');d.ratio=min(1,n/len(o.data.loop_triangles));d.use_collapse_triangulate=True;active(c);bpy.ops.object.modifier_apply(modifier='d');c.hide_render=True;final.append(c)
     col=bpy.data.collections.new('detailed');s.collection.children.link(col)
     for h in his:
         for c in list(h.users_collection):c.objects.unlink(h)
         col.objects.link(h)
     col.hide_render=True;bpy.context.view_layer.layer_collection.children[col.name].hide_viewport=True
-    final+=[contact(final,name,*q) for q in shadows]
+    final+=[contact(final,name,*q) for q in shadows]+list(also)
     active(final[0],final);f=os.path.join(out,name+'.glb');bpy.ops.export_scene.gltf(filepath=f,use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_image_format='WEBP',export_image_quality=86,export_tangents=False)
     blend=os.path.join(trial or os.path.join(ROOT,'art/loop'),name+'.blend');os.makedirs(os.path.dirname(blend),exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=blend,compress=True)
     tris=sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in final);print(f'BUILT {name}: {tris} triangles, {len(final)} nodes, {os.path.getsize(f)//1024} KB');return final
