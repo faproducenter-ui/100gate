@@ -19,7 +19,7 @@ export class ZoneWorld{
   readonly inn:{fuse:T.Object3D;lever:T.Object3D;guardNote?:T.Object3D;readonly lights:Lamp[];doors:Record<'switch'|'control',Door>;/** every door of the house, those two as well */leaves:Door[];onDoor?:(d:Door,s:DoorSound)=>void};
   readonly A:{/** pushes the wheel */kick(v:number):void;mgr:{o:T.Object3D;push(k:number):void};/** Ilya's car at the tree */wreck:{root:T.Group;part:Record<'door'|'doorr'|'trunk'|'wiper'|'steer',T.Group>&{lamp_r?:T.Mesh;dash?:T.Mesh};steam:number}};
   /** which of the four weathers, and how long it stays */wi:number;auto:number;weather(dt:number):void;
-  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
+  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;readonly P:{readonly dyn:(Thing&{b:any})[]};/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
   level(l:Lamp):number;lampTo(l:Lamp,on:boolean,now?:boolean):void;lit(p:T.Vector3):number;roomOf(p:T.Vector3):string;under():boolean;free(x:number,z:number):boolean;ground0(x:number,z:number):number;jump():void;
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};

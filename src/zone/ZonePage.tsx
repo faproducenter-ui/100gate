@@ -31,7 +31,7 @@ const LOOK=.0021,LOOK_TOUCH=.0042;
 const SHRINK=[1,.86,.74,.62];
 type Mode='loading'|'title'|'film'|'play'|'error';
 type View={mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;/** the end of the film: his own camera runs already */filmRec:boolean;/** the story in one breath, for those who skipped the film */card:string;
-  /** what the bracelet counts; 0: not shown */pulse:number;fear:number;/** the order is before the eyes */sheet:boolean;breathing:boolean;tea:number;/** the gates that are ready are behind him */over:boolean;/** a game from before the shifts lies on this device */oldSave:boolean;/** both hands are full */loaded:boolean};
+  /** what the bracelet counts; 0: not shown */pulse:number;fear:number;/** the order is before the eyes */sheet:boolean;breathing:boolean;/** the gate he has just come to, large for two seconds */number:number;tea:number;/** the gates that are ready are behind him */over:boolean;/** a game from before the shifts lies on this device */oldSave:boolean;/** both hands are full */loaded:boolean};
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const fresh=()=>newZoneSave(START);
@@ -49,7 +49,7 @@ let greeted=false;
 function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null),face=useRef<HTMLDivElement>(null);
   const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{});
-  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:'',pulse:0,fear:0,sheet:false,breathing:false,tea:0,over:false,oldSave:false,loaded:false}));
+  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:'',pulse:0,fear:0,sheet:false,breathing:false,number:0,tea:0,over:false,oldSave:false,loaded:false}));
 
   useEffect(()=>{
     const surface=canvas.current!,coarse=isTouch();
@@ -71,7 +71,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     void Promise.all(['500 16px "Gate Sans"','700 16px "Gate Sans"','16px "Gate Mono"'].map(f=>document.fonts.load(f,'Aя1'))).then(()=>{desk.dirty=true;}).catch(()=>{});
     let sideClock=0;
     // the shifts (loop/shift.ts): pulse, order, breath, the first gates
-    let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,over=false,breathing=false,shownPulse=0,pulseClock=0;
+    let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,big=0,bigTill=0,over=false,breathing=false,shownPulse=0,pulseClock=0;
     const holdOf=(id:string)=>!id||id==='pc'?SPOTS[id]?.hold??0:id in SHIFT_SPOTS?run?.holdFor(id)??0:SPOTS[id]!.hold??0;
 
     const persist=()=>{
@@ -82,7 +82,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
     const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(holdOf(aimed)||1):0,carrying:!!world?.held,loaded:!!run?.carrying,pc:pcOn,end:ended?ending(save):null,seen,
-      caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
+      number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
     const inform=(s:string)=>{notice=tr(s);noticeTill=clock+4.6;};
     const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
     const paused=()=>mode!=='play'||!!panel||!!doc||ended||over||platformPaused()||coarse&&innerHeight>innerWidth;
@@ -130,6 +130,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(s==='handle')say('latch',m?.85:1.15,{rate:m?.72:1.25,lp:m?3000:6000,loose:.6});
       else if(s==='latch')say('open',m?1.1:1.1,{rate:m?.8:1,loose:.6});
       else if(s==='move'){if(m)snd.creak(p,1.9*settings.effects,120,1.2);else for(const [at,v] of [[0,1],[.26,.8],[.55,.55]] as const)say('creak',2.4*v,{rate:.8,at,loose:.5});}
+      else if(s==='slam'){say('shut',3,{rate:m?.66:.9,loose:.3});say('slam',m?1.4:.8,{rate:m?.85:1.15,lp:4200,loose:.4});}
       else if(s==='shut'){say('shut',m?2:2.1,{rate:m?.72:1,loose:.5});if(m)say('slam',1,{rate:.9,lp:2600,loose:.5});}
       else say(m?'mhit':'whit',s==='bump'?.9:.4,{rate:.7,lp:1800});
     };
@@ -176,6 +177,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(s?.sw){const k=Math.cos(w.pl.yaw-s.sw.o.rotation.y);s.sw.v+=(k>0?1:-1)*1.9;snd?.creak(s.sw.o.position,.6,430,1.1);return;}
       if(s?.mg){w.A.mgr.push(1.3);snd?.creak(w.A.mgr.o.position,.8,300,1.8);return;}
       const l=w.look();
+      if(run?.pushed){run.brace=true;emit();return;}
+      if(l?.door&&!steel(l.door)&&l.door.isOpen&&(keys.has(settings.keys.sprint)||touch.run)){l.door.slam();emit();return;}
       if(l?.door&&steel(l.door)){if(!l.door.isOpen){ui.cue('locked',settings);inform(l.door.id==='lockA'?'Заперто. Сначала наряд: он на крючке справа.':'Заперто.');}emit();return;}
       if(l?.door){if(l.door.toggle()&&l.door.pulls(w.pl.pos))w.pl.tug();emit();return;}
       if(!l?.e)return;
@@ -286,7 +289,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(e.code===k.jump){e.preventDefault();if(!e.repeat&&!pcWant)world!.pl.input.jump=true;return;}
       if(Object.values(k).includes(e.code)||e.code.startsWith('Arrow')){e.preventDefault();keys.add(e.code);}
     };
-    const keyup=(e:KeyboardEvent)=>{keys.delete(e.code);if(e.code===settings.keys.order&&run?.sheet){run.raise(false);emit();}if(e.code===settings.keys.breathe)breathing=false;if(e.code===settings.keys.interact){holding=false;if(pcWant&&!pcOn&&pcK<.6&&!pcAuto){pcWant=false;}}};
+    const keyup=(e:KeyboardEvent)=>{keys.delete(e.code);if(e.code===settings.keys.order&&run?.sheet){run.raise(false);emit();}if(e.code===settings.keys.breathe)breathing=false;if(e.code===settings.keys.interact){holding=false;if(run)run.brace=false;if(pcWant&&!pcOn&&pcK<.6&&!pcAuto){pcWant=false;}}};
     const mouse=(e:MouseEvent)=>{
       const w=world;if(!w||mode!=='play'||panel||doc)return;
       if(pcOn){if(locked){const s=OH/(surface.clientHeight*.86)*settings.sensitivity;desk.move(e.movementX*s,e.movementY*s);}else if(!coarse)onGlass(e.clientX,e.clientY);return;}
@@ -309,7 +312,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(!locked&&!ownUnlock){if(mode==='film')endFilm();else if(mode==='play'){if(pcWant)quitPc();else if(!panel&&!doc&&!ended)dispatch.current({type:'panel',panel:'pause'});}}
       if(!locked)ownUnlock=false;emit();
     };
-    const blur=()=>{keys.clear();holding=breathing=false;if(run)run.sheet=false;persist();};
+    const blur=()=>{keys.clear();holding=breathing=false;if(run)run.sheet=run.brace=false;persist();};
     const visibility=()=>{hush(document.hidden||platformPaused());if(document.hidden)blur();prev=performance.now();};
     const offPause=onPlatformPause(on=>{keys.clear();hush(on);prev=performance.now();});
 
@@ -332,7 +335,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(w.held)thing={label:'Положить',verb:''};
       else if(!aimed&&!pcWant){
         const s=w.swing(),l=s?null:seen;
-        if(s)thing={label:s.mg?'Карусель':'Качели',verb:'толкнуть'};else if(leaf)thing=steel(leaf)?leaf.isOpen?undefined:{label:'Дверь',verb:'дёрнуть'}:{label:'Дверь',verb:leaf.isOpen?'закрыть':'открыть'};else if(l?.e)thing=l.e.mass<30?{label:'',verb:'взять'}:{label:'',verb:'толкнуть'};
+        if(s)thing={label:s.mg?'Карусель':'Качели',verb:'толкнуть'};else if(leaf&&run?.pushed===leaf.id)thing={label:'Дверь',verb:'держать'};else if(leaf)thing=steel(leaf)?leaf.isOpen?undefined:{label:'Дверь',verb:'дёрнуть'}:{label:'Дверь',verb:leaf.isOpen?'закрыть':'открыть'};else if(l?.e)thing=l.e.mass<30?{label:'',verb:'взять'}:{label:'',verb:'толкнуть'};
       }
       if(was!==aimed+'|'+(thing?.label??'')+(thing?.verb??'')||frames%30===0)emit();
     };
@@ -356,6 +359,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(notice&&clock>noticeTill){notice='';emit();}
       if(goal&&clock>goalTill){goal='';emit();}
       if(said&&clock>saidTill){said='';emit();}
+      if(big&&clock>bigTill){big=0;emit();}
       const play=!paused();tellPlatform(play);
       // the menu lies on one kept frame: the world is neither moved nor drawn under it
       if(panel&&still||covered){hear(dt,play);return;}
@@ -459,7 +463,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         if(disposed||id!==attempt){next.dispose();return;}
         world=next;prepareMenu();void document.fonts.load('60px "Gate Stencil"','ВОРТАСЛЯМЕКЩИ').then(()=>next!.place.words()).catch(()=>{});
         run=new ShiftRun({w:next,clips:()=>clips,loud:()=>settings.volume*settings.effects*1.5,soft:()=>settings.soft,shift:()=>save.shift,put:s=>{save={...save,shift:s};},inform:s=>{inform(s);notice=notice.replace(/\bV\b/g,coarse?tr('Дышать'):keyLabel(settings.keys.breathe)).replace(/\bR\b/g,coarse?tr('Наряд'):keyLabel(settings.keys.order));emit();},caption:(s,time)=>{said=tr(s);saidTill=clock+time;emit();},
-          doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
+          doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),number:n=>{big=n;bigTill=clock+2;emit();},stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
         next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
         if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;}}});
@@ -518,6 +522,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           {touch&&<Corner act={act}/>}
           {!view.locked&&<Hints className="ui-lock" list={[[tr('ЛКМ'),tr('управлять взглядом')]]}/>}</>}
         {hud&&view.pc&&(touch?<button type="button" className="ui-pc-leave" onClick={()=>leavePc.current()}>{tr('Отойти')}</button>:!view.notice&&<Hints className="ui-pc" list={[[tr('ЛКМ'),tr('нажать')],[keyLabel(K.interact),tr('отойти')]]}/>)}
+        {hud&&!!view.number&&<p className="ui-number" aria-live="polite"><small>{tr('Ворота')}</small>{String(view.number).padStart(3,'0')}</p>}
         {hud&&!view.sheet&&<div className="ui-low">{!!view.caption&&<p className="ui-said" key={view.caption}>{view.caption}</p>}{!!view.notice&&<p className="ui-notice" role="status" key={view.notice}>{view.notice}</p>}{!view.pc&&!!view.goal&&!view.notice&&!view.caption&&<p className="ui-goal" key={view.goal} data-testid="zone-goal">{view.goal}</p>}</div>}
       </div>}
       {view.doc&&<Note doc={view.doc} k={keyLabel(K.interact)} close={()=>closeDoc.current()} scale={settings.textScale}/>}

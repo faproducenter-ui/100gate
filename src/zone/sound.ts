@@ -1,3 +1,4 @@
+import clips from '../loop/clips.json';
 import type {Settings} from './settings';
 import {loadBank,shot,type Shot} from './bank';
 import {Vcr,type VcrKey} from '../loop/vcr';
@@ -15,8 +16,8 @@ export class IsoSound {
       this.master=ctx.createGain();this.master.gain.value=0;this.master.connect(ctx.destination);
       this.room=ctx.createGain();this.room.gain.value=0;this.room.connect(this.master);
       this.hum=ctx.createGain();this.hum.gain.value=0;this.hum.connect(this.room);
-      // the transformer behind the wall: mains hum and its overtones
-      for(const [f,v] of [[50,.5],[100,1],[200,.22],[300,.10]] as const){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g).connect(this.hum);o.start();}
+      // the transformer behind the wall: a recorded coil (scripts/audio/shift1.py), eight seconds that go round
+      void fetch('./assets/loop/audio/shift-1.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{const [a,len]=clips.hum[0]!,s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=a!+.05;s.loopEnd=a!+len!-.05;s.connect(this.hum!);s.start(0,a!+.05);}).catch(()=>{});
       this.texture=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
       const n=this.texture.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1;
       void loadBank(ctx);this.deck=new Vcr(ctx,this.master);

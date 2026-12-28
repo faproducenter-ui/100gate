@@ -13,7 +13,7 @@ import type {Doc} from '../zone/story';
 /** What the page lends to the shift. */
 export type Host={w:ZoneWorld;clips:()=>Clips|undefined;/** loudness of the effects */loud:()=>number;/** setting "softer" */soft:()=>boolean;
   shift:()=>Shift;put:(s:Shift)=>void;/** a line under the picture */inform:(s:string)=>void;/** words that are heard */caption:(s:string,time:number)=>void;doc:(d:Doc)=>void;persist:()=>void;
-  /** the end of what is ready: the shift stops at this gate */stop:()=>void;/** the lamp of his camera goes out: both hands are taken */dark:()=>void;/** the clock of the recording goes back */rewind:(seconds:number)=>void};
+  /** the end of what is ready: the shift stops at this gate */stop:()=>void;/** the lamp of his camera goes out: both hands are taken */dark:()=>void;/** the clock of the recording goes back */rewind:(seconds:number)=>void;/** the number of the gate, large */number:(n:number)=>void};
 export type Move={moving:boolean;running:boolean;breathe:boolean;torch:number;play:boolean};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),house=(x:number,y:number,z:number)=>V(54-z,y+.12,4+x),hx=(p:{z:number})=>p.z-4,hz=(p:{x:number})=>54-p.x;
 /** the darkness of the corridor comes from its far end, seconds between two lamps */
@@ -24,7 +24,8 @@ export class ShiftRun{
   n:Nerves=newNerves();
   /** the paper is before his eyes */sheet=false;/** 0..1 */lid=0;/** 0..1, seconds of the tape being wound back */back=0;
   private t=0;private since=99;private safe=0;private idle=0;private hinted=0;private beat=0;private at='';private todo:{t:number;f:()=>void}[]=[];private path:{t:number;p:T.Vector3;yaw:number;pitch:number}[]=[];
-  /** what follows him in the dark corridor of gate 3, metres along the house */private walker?:{x:number;next:number;t:number};
+  /** what follows him in the dark corridor of gate 3, metres along the house */private walker?:{x:number;next:number;t:number;/** seconds at a shut door; how long it has been held against him */door?:number;held?:number;gone?:boolean;/** seconds in the open doorway */in?:number};
+  /** the door that is being pushed: E holds it */pushed='';/** he leans on it */brace=false;private changed=false;
   private outside:'no'|'going'|'dark'='no';private stepsBehind=0;private prints=0;private wheel=false;private lastSteps:T.Vector3[]=[];private moved=0;private taught=new Set<string>();private motion={moving:false,running:false};private opened=0;private pressed=0;
   constructor(private readonly h:Host){}
   get s(){return this.h.shift();}
@@ -42,7 +43,7 @@ export class ShiftRun{
 
   /** The world as the save says, at once. */
   enter(){
-    const {w}=this.h,s=this.s,p=this.p,D=p.doors;this.n=newNerves(s.fear,s.strength,s.tea);this.todo=[];this.path=[];this.walker=undefined;this.outside='no';this.sheet=false;this.lid=this.back=0;this.idle=0;this.at=step(s);this.stepsBehind=0;this.safe=SCARE.caught;this.t=0;this.since=30;w.dimTo=0;
+    const {w}=this.h,s=this.s,p=this.p,D=p.doors;this.n=newNerves(s.fear,s.strength,s.tea);this.todo=[];this.path=[];this.walker=undefined;this.pushed='';this.brace=this.changed=false;this.outside='no';this.sheet=false;this.lid=this.back=0;this.idle=0;this.at=step(s);this.stepsBehind=0;this.safe=SCARE.caught;this.t=0;this.since=30;w.dimTo=0;
     for(const d of [D.gateA,D.lockA,D.gateB,D.lockB])d.set(0);w.pl.pace=Infinity;w.pl.mayRun=true;
     // a thing he carried lies before him again
     if(s.accu.at==='hand')this.h.put({...s,accu:{at:'ground',x:w.pl.pos.x-Math.sin(w.pl.yaw)*.7,z:w.pl.pos.z-Math.cos(w.pl.yaw)*.7}});
@@ -150,11 +151,12 @@ export class ShiftRun{
     // --- fear, pulse, strength, breath
     const lit=w.lit(c)+m.torch*.6,dark=here==='hall'&&Math.abs(hz(c)+1.8)<1.1&&lit<.22||here==='switch'&&lit<.2,wk=this.walker,dist=wk?Math.abs(wk.x-hx(c)):null,near=dist!==null&&dist<FEAR.nearAt?dist:null;
     const covered=w.pl.cr&&w.under(),hidden=!!wk&&(covered||here!=='hall');
-    const {n,events}=tick(this.n,dt,{dark,quiet:this.since>8&&!wk,room:here==='locka'||here==='lockb'?'lock':here==='guard'&&lit>.3?'duty':'',running:m.running,moving:m.moving,heavy:this.carrying,door:false,chase:!!wk&&near!==null,monster:near,breathe:m.breathe,hidden,soft:this.h.soft()});
+    const {n,events}=tick(this.n,dt,{dark,quiet:this.since>8&&!wk,room:here==='locka'||here==='lockb'?'lock':here==='guard'&&lit>.3?'duty':'',running:m.running,moving:m.moving,heavy:this.carrying,door:this.brace&&!!this.pushed,chase:!!wk&&near!==null,monster:near,breathe:m.breathe,hidden,soft:this.h.soft()});
     this.n=n;for(const e of events)this.nerve(e);
     w.pl.mayRun=canRun(n,this.carrying);w.pl.pace=!canWalk(n)?0:this.carrying?SPEED.heavy:n.spent>0?SPEED.spent:Infinity;
     // what is left of the day in the corridor: little where lamps burn, nothing where they have gone out
     w.dimTo=here!=='hall'?0:this.outside==='dark'?1:s.n===2&&!has(s,'lamps')?.78:.42;
+    if(!this.taught.has('calm')&&this.carrying&&this.pulse>108){this.taught.add('calm');this.h.inform('Сердце колотится. Поставьте аккумулятор и отдышитесь: держите V.');}
     if(this.carrying&&n.strength<=0){this.down();this.h.inform('Руки разжались. Передохнуть и поднять снова.');}
     this.beat-=dt;if(level(n.fear)>=1||m.running||n.spent>0){if(this.beat<=0){const b=pulse(n,m.running?1:0);this.beat=60/b;this.cue('beat',Math.min(.9,.12+n.fear*.008),{rate:Math.min(1.5,b/88),loose:.3});}}
     this.pant(dt,m);
@@ -175,6 +177,7 @@ export class ShiftRun{
     else if(e==='broke'){this.cue('gasp',.6);this.h.inform('Вдох срывается. Ещё раз.');}
     else if(e==='gasp'){this.cue('gasp',.9);if(this.walker)this.walker.x+=Math.sign(hx(this.h.w.cam.position)-this.walker.x)*2;}
     else if(e==='breathed'){
+      this.change();
       if(this.taught.size&&!this.taught.has('heard')&&this.n.fear>30){this.taught.add('heard');this.say('v_breath_1','Тихо. Тихо… Дыши.',3);}
       if(this.n.breath.n>=3&&this.outside==='dark'&&this.s.n===3&&!has(this.s,'gate')&&!this.walker)this.bringLight();}
     else if(e==='stupor')this.cue('gasp',1);else if(e==='spent')this.cue('gasp',.7,{rate:.9});
@@ -222,10 +225,35 @@ export class ShiftRun{
     if(!this.walker&&here==='hall'&&x>-9&&!has(s,'gate')&&this.safe<=0&&!s.scares.includes('lit')){this.walker={x:Math.max(-23.4,x-15),next:0,t:0};this.chairTo(Math.min(16,x+11));this.cue('vibr',.5,{lp:700},house(-22,1.4,-1.8));}
     const wk=this.walker;if(!wk)return;wk.t+=dt;const quiet=here!=='hall'&&breathHeard(this.n)<4&&w.pl.cr;
     // it goes past a room where nobody is heard, to the far end, and is gone
-    if(quiet)wk.x+=FOLLOW*dt;else if(here==='hall')wk.x+=Math.sign(x-wk.x)*FOLLOW*dt;else wk.x+=Math.sign(x-wk.x)*FOLLOW*.8*dt;
-    wk.next-=dt;if(wk.next<=0){wk.next=.62;this.cue('boot',1.25,{rate:.86},house(wk.x,.2,-1.8));}
-    if(quiet&&wk.x>x+7){this.walker=undefined;this.since=0;this.h.inform('Шаги ушли к воротам и стихли.');return;}
-    if(this.safe<=0&&Math.abs(wk.x-x)<(here==='hall'?1.15:.8)&&!quiet)this.catch();
+    const leaf=here==='hall'?undefined:w.leafOf[here],to=leaf?hx(leaf.o.position):x,room=!!leaf&&Math.abs(wk.x-to)<.35;
+    if(quiet||wk.gone){if(wk.door===undefined||wk.gone)wk.x+=FOLLOW*dt;}else if(!room)wk.x+=Math.sign(to-wk.x)*Math.min(Math.abs(to-wk.x),FOLLOW*(leaf?.8:1)*dt);
+    // the door stands open: it comes in
+    wk.in=room&&!quiet&&!wk.gone&&leaf!.angle>.3?(wk.in??0)+dt:0;
+    wk.next-=dt;if(wk.next<=0&&(wk.gone||!room)){wk.next=.62;this.cue('boot',1.25,{rate:.86},house(wk.x,.2,-1.8));}
+    if(this.atDoor(dt,here,quiet))return;
+    if((quiet||wk.gone)&&Math.abs(wk.x-x)>7){this.walker=undefined;this.since=0;this.h.inform('Шаги ушли к воротам и стихли.');return;}
+    if(this.safe<=0&&!quiet&&!wk.gone&&(leaf?wk.in>1.2:Math.abs(wk.x-x)<1.15))this.catch();
+  }
+  /** He has shut the door of the room behind him: it comes to it, listens, tries the handle and pushes. Three seconds of his weight, or silence, and it goes on. */
+  private atDoor(dt:number,here:string,quiet:boolean){
+    const wk=this.walker!,d=here==='hall'?undefined:this.h.w.leafOf[here];
+    if(wk.gone)return false;if(!d||d.angle>.02&&!d.moving){this.pushed='';wk.door=undefined;return false;}
+    const at=hx(d.o.position);if(Math.abs(wk.x-at)>.35){if(!quiet)return false;}
+    if(Math.abs(wk.x-at)>.35)return false;
+    if(wk.door===undefined){wk.door=0;wk.held=0;this.frighten(FEAR.oddity);}
+    const t0=wk.door;wk.door+=dt;const beat=Math.floor(wk.door/.9)!==Math.floor(t0/.9),leave=(s:string)=>{wk.gone=true;this.pushed='';this.brace=false;d.jerk(0);this.since=0;this.h.inform(s);return true;};
+    if(wk.door<1.6)return true;
+    if(quiet)return wk.door>3.4?leave('За дверью послушали и ушли.'):true;
+    if(!this.pushed){this.pushed=d.id;this.h.inform('Дверь толкают. Прижаться и держать: E.');}
+    const hold=this.brace&&this.n.strength>0&&this.h.w.cam.position.distanceTo(d.place(V()))<1.7;d.jerk(Math.max(0,Math.sin(wk.door*21))*(hold?.6:1));if(beat){this.cue('rattle',.9,{rate:.8},d.place(V()));this.cue('blow',.7,{lp:900},d.place(V()));}
+    if(hold){wk.held!+=dt;if(wk.held!>3)return leave('Отпустили. Шаги уходят.');}else if(wk.door-wk.held!>4.2){this.pushed='';wk.door=undefined;d.open();this.frighten(FEAR.seen);}
+    return true;
+  }
+  /** While his eyes are shut something in the room has moved: one time of four, once in a loop, never outside and never while something real is going on. */
+  private change(){
+    const {w}=this.h,s=this.s,c=w.cam.position;if(this.changed||s.n<2||this.outside!=='no'||w.here.startsWith('lock')||Math.random()>.25)return;
+    const near=w.P.dyn.filter(e=>e.mass<9&&e.mass>2&&w.roomOf(e.o.position)===w.here&&Math.hypot(e.o.position.x-c.x,e.o.position.z-c.z)>1.5&&Math.hypot(e.o.position.x-c.x,e.o.position.z-c.z)<7).sort((a,b)=>a.o.position.distanceTo(c)-b.o.position.distanceTo(c))[0];if(!near)return;
+    this.changed=true;const o=near.o.position,f=Math.atan2(c.x-o.x,c.z-o.z);near.b.setRotation(new T.Quaternion().setFromAxisAngle(V(0,1,0),f),true);near.b.setLinvel({x:0,y:0,z:0},true);near.b.setAngvel({x:0,y:0,z:0},true);
   }
   /** three quiet breaths: he opens his eyes, the lamps burn, and a chair from the canteen stands in the corridor and faces him */
   private bringLight(){const {w}=this.h;this.outside='no';this.saw('lit');this.halls(true,true);w.dimTo=0;const x=hx(w.cam.position);this.chairTo(w.here==='canteen'?-14.2:Math.min(15,x+5.5));this.later(.2,()=>this.cue('clamp',.4,{rate:.7,lp:1500}));this.h.persist();}
@@ -244,12 +272,12 @@ export class ShiftRun{
   }
   /** a new gate: the number turns, the voice says where to go, everything behind the inner door is put right */
   private next(){
-    this.keep();const s=pass(this.s),{w}=this.h,p=this.p;this.h.put(s);p.setNumber(s.n);this.path=[];this.walker=undefined;this.outside='no';w.dimTo=0;p.doors.lockA.set(0);p.doors.gateB.set(0);this.lamp('porch',false,true);this.halls(s.n>2,true);if(s.n>1)this.lamp('t-8.5:2.4',true,true);this.idle=0;this.safe=SCARE.caught;this.show();this.h.persist();
+    this.keep();const s=pass(this.s),{w}=this.h,p=this.p;this.h.put(s);p.setNumber(s.n);this.path=[];this.walker=undefined;this.pushed='';this.changed=false;this.outside='no';w.dimTo=0;if(ORDERS[s.n])this.later(.5,()=>this.h.number(s.n));p.doors.lockA.set(0);p.doors.gateB.set(0);this.lamp('porch',false,true);this.halls(s.n>2,true);if(s.n>1)this.lamp('t-8.5:2.4',true,true);this.idle=0;this.safe=SCARE.caught;this.show();this.h.persist();
     const o=ORDERS[s.n];this.later(1.5,()=>{if(o)this.say(o.say.voice,o.say.text,4);else this.h.stop();});
   }
 
   // ---- caught
-  private catch(){this.cue('gasp',1);this.cue('blow',1,{at:.05});this.back=.001;this.walker=undefined;this.sheet=false;}
+  private catch(){this.cue('gasp',1);this.cue('blow',1,{at:.05});this.back=.001;this.walker=undefined;this.pushed='';this.brace=false;this.sheet=false;}
   /** how the tape looks: 0..1 */get chew(){return this.back>0?Math.min(1,this.back/.35):0;}
   private wind(dt:number){
     const {w}=this.h,was=this.back;this.back+=dt;const k=(this.back-.6)/1.1;

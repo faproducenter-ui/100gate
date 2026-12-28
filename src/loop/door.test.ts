@@ -19,6 +19,10 @@ describe('a door',()=>{
     expect(m.a).toBeCloseTo(DOOR_OPEN,3);expect(t).toBeGreaterThan(.7);expect(t).toBeLessThan(1);expect(m.isOpen).toBe(true);
     m.press();for(let i=0;i<90;i++)m.step(DT);expect(m.a).toBe(0);expect(said).toEqual(['handle','latch','move','stop','move','shut']);
   });
+  it('is slammed three times as fast, with one bang, and still not on the one in the opening',()=>{
+    const said:DoorSound[]=[],m=new DoorMotion(leaf,DOOR_OPEN,s=>said.push(s));m.set(DOOR_OPEN);m.slam();let t=0;while(m.goal&&t<3){m.step(DT);t+=DT;}expect(t).toBeLessThan(.42);expect(said).toEqual(['slam']);
+    const n=new DoorMotion(leaf);n.set(DOOR_OPEN);n.slam();const r=live(n,{x:.5,z:0},1);expect(n.a).toBeGreaterThan(.2);expect(r.least).toBeGreaterThan(-.004);
+  });
   it('gently moves back the one who pulls it, from every distance, and never touches him',()=>{
     for(const d of [.33,.4,.6,.9,1.6])for(const x of [.2,.45,.75,.95]){
       const m=new DoorMotion(leaf);m.press();const r=live(m,{x,z:d},2);

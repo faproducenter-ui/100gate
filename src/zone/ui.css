@@ -71,3 +71,6 @@
 .ui-face{position:absolute;inset:0;--lid:0;--edge:0;overflow:hidden}.ui-face b{position:absolute;inset:0;opacity:var(--edge);background:radial-gradient(ellipse at 50% 50%,transparent 38%,rgba(4,5,4,.92) 88%)}.ui-face i{position:absolute;left:-5%;right:-5%;height:62%;background:#050403;box-shadow:0 0 60px 30px #050403}.ui-face i:first-of-type{top:0;transform:translateY(calc((var(--lid) - 1)*118%))}.ui-face i:last-of-type{bottom:0;transform:translateY(calc((1 - var(--lid))*118%))}
 .ui-said{font-style:normal;font-size:1.1em}.ui-said::before{content:"— "}
 .ui-old{position:absolute;right:max(5vw,env(safe-area-inset-right));top:max(6vh,env(safe-area-inset-top));width:min(25em,40vw);text-shadow:var(--shade);line-height:1.35;z-index:1}
+/* the number of the gate, two seconds after the lock */
+.ui-number{position:absolute;left:0;right:0;top:24%;margin:0;text-align:center;font:400 9em/1 "Gate Stencil",sans-serif;letter-spacing:.06em;color:#d8d0b8;opacity:.9;animation:ui-number 2s linear both}.ui-number small{display:block;font-size:.2em;letter-spacing:.3em;text-transform:uppercase;color:#8d8673}
+@keyframes ui-number{0%{opacity:0}12%{opacity:.9}80%{opacity:.9}to{opacity:0}}

@@ -18,7 +18,7 @@ const relock=async()=>{await run(2);await page.waitForFunction(()=>window.zone.s
 /** to a place in the world; `look`: a thing that has to be looked at from there */
 const go=async(p,{near=.35,id,walk=false}={})=>{const bad=[];let doors=0,downs=0;
   for(let t=0;t<16;t++){
-    const r=await page.evaluate(([p,near,id,bad])=>{const P=id?(([x,y,z])=>({x,y,z}))(T.spot(id)):p;const r=T.way(P,(a,y,c)=>{const d=Math.hypot(a-P.x,c-P.z);return id?d<near&&d>.45&&T.see(P,a,y,c):d<near},new Set(bad));if(r)window.L=r.l;return r&&{k:r.k,len:r.l.length*.25}},[p,near,id,bad]);
+    const r=await page.evaluate(([p,near,id,bad])=>{const P=id?(([x,y,z])=>({x,y,z}))(T.spot(id)):p;const W=window.zone.w,q=W.cam.position.clone(),R=W.roomOf(q.set(P.x,P.y,P.z));const r=T.way(P,(a,y,c)=>{const d=Math.hypot(a-P.x,c-P.z);return id?d<near&&d>.45&&T.see(P,a,y,c)&&W.roomOf(q.set(a,y+1,c))===R:d<near},new Set(bad));if(r)window.L=r.l;return r&&{k:r.k,len:r.l.length*.25}},[p,near,id,bad]);
     if(!r)await fail('no way to '+(id??JSON.stringify(p)));
     if(how==='run'&&!walk)await page.keyboard.down('ShiftLeft');await page.keyboard.down('KeyW');const f=await page.evaluate(()=>T.follow(L));await page.keyboard.up('KeyW');await page.keyboard.up('ShiftLeft');await run(8);
     if(f.door){await page.evaluate(at=>T.look(at),f.at);await tap('KeyE');await run(100);if(++doors>7)await fail('cannot pass the door '+f.door);continue;}

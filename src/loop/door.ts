@@ -10,10 +10,10 @@ const V=4,A=18,BRAKE=11,PUSH=1,HANDLE=.1;
 export type Leaf={/** first and last edge along the leaf */x0:number;x1:number;/** back (corridor) and front (room) face */z0:number;z1:number};
 /** the person: place, radius, and where he wants to go, m/s */
 export type Body={x:number;z:number;r:number;vx:number;vz:number};
-export type DoorSound='handle'|'latch'|'move'|'shut'|'stop'|'bump';
+export type DoorSound='handle'|'latch'|'move'|'shut'|'stop'|'bump'|'slam';
 
 export class DoorMotion{
-  a=0;v=0;/** where it was asked to go; undefined: it rests where it is */goal?:'open'|'shut';
+  a=0;v=0;/** thrown shut with all his strength */fast=false;/** where it was asked to go; undefined: it rests where it is */goal?:'open'|'shut';
   private wait=0;private p=0;private stopped=false;
   constructor(readonly leaf:Leaf,public limit=DOOR_OPEN,private say:(s:DoorSound)=>void=()=>{}){}
   /** open wide enough to walk through: then the next press shuts it */
@@ -21,8 +21,10 @@ export class DoorMotion{
   /** 0..1, the turn of the handle */
   get handle(){return this.wait>0?1-this.wait/HANDLE:this.goal&&this.a<.35?1-this.a/.35:0;}
   press(){if(this.isOpen)this.shut();else this.open();return this.isOpen;}
-  open(){if(this.goal==='open'||!this.goal&&this.a>=this.limit-.01)return;if(this.a<.01){this.wait=HANDLE;this.say('handle');}else this.say('move');this.goal='open';this.v=0;this.stopped=false;}
-  shut(){if(this.goal==='shut'||!this.goal&&this.a<=0)return;this.goal='shut';this.v=0;this.wait=0;this.say('move');}
+  open(){if(this.goal==='open'||!this.goal&&this.a>=this.limit-.01)return;if(this.a<.01){this.wait=HANDLE;this.say('handle');}else this.say('move');this.goal='open';this.v=0;this.stopped=this.fast=false;}
+  /** Shift+E */
+  slam(){if(!this.goal&&this.a<=0||this.goal==='shut'&&this.fast)return;this.goal='shut';this.fast=true;this.v=2.2;this.wait=0;}
+  shut(){if(this.goal==='shut'||!this.goal&&this.a<=0)return;this.goal='shut';this.fast=false;this.v=0;this.wait=0;this.say('move');}
   /** at once, without a sound: from a save */
   set(a:number){this.a=Math.max(0,Math.min(this.limit,a));this.v=0;this.wait=0;this.goal=undefined;}
   /** from the nearest point of the leaf at the angle `a` to the point, and which way that is */
@@ -44,7 +46,7 @@ export class DoorMotion{
     if(!this.goal){this.v=0;return;}
     if(this.wait>0){this.wait-=dt;if(this.wait<=0){this.say('latch');this.say('move');}return;}
     const to=this.goal==='open'?this.limit:0,sign=to>this.a?1:-1,rest=Math.abs(to-this.a);
-    this.v=Math.min(V,this.v+A*dt,Math.max(.12,Math.sqrt(2*BRAKE*rest)));let da=Math.min(rest,this.v*dt),push:{x:number;z:number}|undefined;
+    this.v=this.fast&&sign<0?Math.min(V*2.1,this.v+A*2.2*dt):Math.min(V,this.v+A*dt,Math.max(.12,Math.sqrt(2*BRAKE*rest)));let da=Math.min(rest,this.v*dt),push:{x:number;z:number}|undefined;
     const ok=(k:number)=>(!body||this.near(this.a+sign*k,body.x,body.z).d>=body.r)&&free(this.a+sign*k);
     if(body&&this.goal==='open'){
       // it leans on him and he steps back; the faster the longer it goes on, never faster than a slow walk
@@ -56,7 +58,7 @@ export class DoorMotion{
       da=lo;if(!push)this.v=da/dt;
     }
     this.a+=sign*da;
-    if(Math.abs(to-this.a)<1e-4){this.a=to;this.v=0;const was=this.goal;this.goal=undefined;if(was==='shut')this.say('shut');else if(!this.stopped)this.say(this.limit<DOOR_OPEN-.02?'bump':'stop');}
+    if(Math.abs(to-this.a)<1e-4){this.a=to;this.v=0;const was=this.goal;this.goal=undefined;if(was==='shut')this.say(this.fast?'slam':'shut');else if(!this.stopped)this.say(this.limit<DOOR_OPEN-.02?'bump':'stop');}
     return push;
   }
 }
@@ -83,6 +85,9 @@ export class Door{
   /** `by`: whoever does it, the player or something else */
   open(_by?:unknown){this.m.open();}
   shut(_by?:unknown){this.m.shut();}
+  slam(){this.m.slam();}
+  /** somebody leans on it from the other side: the leaf jumps in its lock, 0..1 */
+  jerk(k:number){if(!this.m.goal&&this.m.a<=0){const y=this.spec.yaw-k*.022;this.o.rotation.y=y;this.shown=-1;}}
   toggle(){return this.m.press();}
   /** does he who stands there pull it towards himself? */
   pulls(p:{x:number;z:number}){const y=this.spec.yaw;return (p.x-this.o.position.x)*Math.sin(y)+(p.z-this.o.position.z)*Math.cos(y)>0;}
