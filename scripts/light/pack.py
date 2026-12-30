@@ -3,7 +3,7 @@ import sys, gzip, json, os, glob
 import numpy as np
 from PIL import Image
 src, inp, out = sys.argv[1:4]; Q = int(sys.argv[4]) if len(sys.argv) > 4 else 0
-os.makedirs(out, exist_ok=True); raw = gzip.open(src).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4+n])
+os.makedirs(out, exist_ok=True); os.makedirs("src/loop/light", exist_ok=True); raw = gzip.open(src).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4+n])
 L = {}
 for k in ('sky', 'sky_out', 'sky_in', 'lamp_a', 'lamp_b', 'lamp_c', 'lamp_in'):
     z = np.load(f'{inp}/{k}.npz'); assert str(z['hash']) == H['hash'], f'layer {k} was counted for other walls'; L[k] = (z['lm'].astype('f4'), z['air'].astype('f4'))
