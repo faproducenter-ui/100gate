@@ -28,8 +28,8 @@ const engine=()=>LITE?import('./engine/lite.js'):import('./engine/post.js');
 /** What each quality setting draws. `sc` is the size of the 3D picture before the temporal upscaling. */
 const QS={
  low:{desk:1,out:1,sc:.58,ao:0,refl:0,sh:1024,grit:1200,ring:2200,ringR:14,ring2:5000,ringR2:44,spr:128,grass:2500,gd:18,trees:90,bush:80,shrub:60,litter:2500,belt:200,lodk:.6,vis:80,lamps:2,rain:3500},
- medium:{desk:1.4,out:1,sc:.67,ao:1,refl:.35,sh:1536,grit:2500,ring:4000,ringR:18,ring2:10000,ringR2:54,spr:160,grass:4000,gd:24,trees:130,bush:120,shrub:90,litter:5000,belt:330,lodk:.8,vis:120,lamps:3,rain:5000},
- high:{desk:1.6,out:1.5,sc:.85,ao:2,refl:.5,sh:2048,grit:4500,ring:6400,ringR:20,ring2:18000,ringR2:64,spr:192,grass:6500,gd:30,trees:160,bush:160,shrub:120,litter:8000,belt:450,lodk:1,vis:150,lamps:4,rain:8000}};
+ medium:{beam:[8,4],desk:1.4,out:1,sc:.67,ao:1,refl:.35,sh:1536,grit:2500,ring:4000,ringR:18,ring2:10000,ringR2:54,spr:160,grass:4000,gd:24,trees:130,bush:120,shrub:90,litter:5000,belt:330,lodk:.8,vis:120,lamps:3,rain:5000},
+ high:{beam:[14,3],desk:1.6,out:1.5,sc:.85,ao:2,refl:.5,sh:2048,grit:4500,ring:6400,ringR:20,ring2:18000,ringR2:64,spr:192,grass:6500,gd:30,trees:160,bush:160,shrub:120,litter:8000,belt:450,lodk:1,vis:150,lamps:4,rain:8000}};
 /** the light engine: no occlusion pass, no mirror, fewer plants, the picture nearer to the size of the screen because nothing is gathered over time */
 if(LITE){Object.assign(QS.low,{sc:.62,msaa:2,ring:1300,ring2:2800,grass:1500,trees:70,bush:60,shrub:44,litter:1300,belt:140,rain:2200});Object.assign(QS.medium,{sc:.80,msaa:2,ao:0,refl:0,ring:2600,ring2:6500,grass:2800,litter:3200,belt:240});Object.assign(QS.high,{sc:1,out:1.25,msaa:4,ao:0,refl:.35,ring:4200,ring2:11000,grass:4500,litter:5000,belt:330})}
 /** Overcast dusk that slowly changes: mist, drizzle, rain. */
@@ -57,7 +57,7 @@ export class ZoneWorld{
   ctl.start('build');await breathe();
   M.steel??=M.metal;
   const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
-  const house=this.house=buildInstitute(M,scene);if(!LITE)this.baked=new Baked(r);
+  const house=this.house=buildInstitute(M,scene);if(!LITE)this.baked=new Baked(r,quality==='low');
   for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
   {const l=letters('ЗАРЯ',3.4,'#c9c8bd');l.position.set(-24,27.9,-86.3);scene.add(l)}
   ctl.progress('build',.2);await breathe();
@@ -78,7 +78,10 @@ export class ZoneWorld{
   this.items.rest();for(const d of inn.leaves)d.measure();
   const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...inn.leaves.map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,...this.place.movable,this.menu.root,ground]);
   if(import.meta.env.DEV&&globalThis.__light){await arrived();globalThis.__light=(await import('../loop/light/gather.js')).gather(scene,mov,house)}
-  sharpen(scene);mergeStatic(scene,mov);ctl.done('build');
+  sharpen(scene);mergeStatic(scene,mov);
+  // a material no part of which is in the counted rooms does not ask about them (FAR in mats.js); what can be carried or walks may come there
+  if(!LITE){const box=new THREE.Box3(V(48.2,-.2,5.8),V(57,3.8,25.4)),s=new THREE.Sphere,near=new Set,all=new Set;scene.updateMatrixWorld(true);scene.traverse(o=>{if(!o.isMesh)return;let q=false;for(let p=o;p;p=p.parent)if(mov.has(p)){q=true;break}if(!q){const g=o.isInstancedMesh?o:o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();q=!o.frustumCulled&&!o.isInstancedMesh||box.intersectsSphere(s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld))}for(const m of[o.material].flat()){all.add(m);if(q)near.add(m)}});for(const m of all)if(!near.has(m)&&m.defines&&m.isMeshStandardMaterial){m.defines.FAR='';m.needsUpdate=true}
+   this.walls=[];scene.traverse(o=>{if(o.isMesh&&o.renderOrder<0&&o.name!=='sky')this.walls.push([o,o.renderOrder])})}ctl.done('build');
   await ctl.track('textures',arrived());
   ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
   ctl.start('shaders');await breathe();
@@ -154,6 +157,7 @@ export class ZoneWorld{
  glare(p){const q=this.baked?.lit(p),s=U.uSky.value;return q?q[0]*(s.r+s.g+s.b)/3*U.uDim.value+q[1]*.95:0}
  /** soft dark patches under what can be pushed, under him and under the thin one: the fourteen nearest */
  patches(c){const L=(this._loose??=this.small.filter(e=>this.P.dyn.some(d=>d.o===e.o)).map(e=>({e,p:V(),d:0})));const out=U.uCap.value;let n=0;if(this.baked?.lit(c)){for(const l of L){l.p.copy(l.e.low).applyMatrix4(l.e.o.matrixWorld);l.d=l.p.distanceToSquared(c)}L.sort((a,b)=>a.d-b.d);out[n++].set(c.x,Math.max(.4,c.y-1.05),c.z,.26);const t=this.beasts?.thin.root;if(t?.visible)out[n++].set(t.position.x,t.position.y+.45,t.position.z,.34);for(const l of L){if(n>=(this.quality==='low'?7:14)||l.d>49||!l.e.o.visible)break;out[n++].set(l.p.x,l.p.y,l.p.z,Math.min(.40,l.e.r*.62))}}U.uCapN.value=n}
+ capNow(){return U.uCap.value.slice(0,U.uCapN.value)}
  /** the same by the name of the lamp */
  tube(id){const l=(this._tubes??=new Map(this.inn.lights.map(l=>[l.id,l]))).get(id);return l?this.level(l):0}
  /** how bright a lamp burns now: the current of the whole house, or its own switch */
@@ -186,8 +190,10 @@ export class ZoneWorld{
  render(dt,view){const {r,scene,cam,pl}=this,cut=view.cut||this.cutNow,first=this.first||this.cutNow;this.first=this.cutNow=false;this.t+=dt;const t=this.t;U.uTime.value=t;this.auto-=dt;if(this.auto<0){this.auto=80+Math.random()*80;const o=NEXT[this.wi];this.wi=o[Math.random()*o.length|0]}this.weather(first?0:dt);
   if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
   const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
+  // indoors the walls are drawn first of all, outdoors in their turn
+  if(this.walls&&this.wallsIn!==ins){this.wallsIn=ins;for(const[o,n]of this.walls)o.renderOrder=ins?n:0}
   this.here=this.roomOf(c);{const D=this.place.doors,k=this.here==='locka'?1-clamp((D.gateA.angle+D.lockA.angle)/.12):this.here==='lockb'?1-clamp((D.gateB.angle+D.lockB.angle)/.12):0;U.uLock.value=k;this.dim=cut?this.dimTo:lerp(this.dim,this.dimTo,1-Math.exp(-dt*1.6));U.uDim.value=1-.90*this.dim;this.fogDim=ins?1-.72*this.dim:1}
-  this.electric(dt);this.baked?.update(ease(clamp(this.leafOf.lecture.angle/1.4)),id=>this.tube(id),first);this.beasts?.shade(first?1:dt);const far=view.torch?this.look(15):null;if(view.torch){const d=Math.min(2.4,far?far.h.timeOfImpact:2.4),g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
+  this.electric(dt);this.baked?.update(ease(clamp(this.leafOf.lecture.angle/1.4)),id=>this.tube(id),first);this.beasts?.shade(first?1:dt);const far=view.torch?this.look(15):null;if(view.torch){const d=Math.min(2.4,far?far.h.timeOfImpact:2.4),g=Math.min(1,Math.pow((d+.12)/2.2,1.7));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
   // pale skin right before the lamp would burn out: the iris closes on him as well
   {const b=this.beasts?.thin.root;let k=1;if(b?.visible){const d=Math.hypot(b.position.x-c.x,b.position.z-c.z);k=lerp(.16,1,clamp((d-.8)/4.2))}this.pale=lerp(this.pale??1,k,1-Math.exp(-dt*9))}
   this.fl.intensity=30*(view.torch??0)*this.stop*this.pale;
@@ -197,9 +203,11 @@ export class ZoneWorld{
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
   const want=view.fov??70+(pl.run&&pl.speed>3?4:0);if(Math.abs(cam.fov-want)>.02){cam.fov=view.fov!==undefined?want:cam.fov+(want-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
-  this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();this.sun.shadow.needsUpdate=r.shadowMap.needsUpdate=true}if(!LITE&&this.fl.intensity>.01)this.fl.shadow.needsUpdate=r.shadowMap.needsUpdate=true;
-  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),L=q?this.glare(c)+this.fl.intensity*.004:.33,want=clamp(Math.pow(.33/(L+.035),.34),.82,1.75);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)))}
-  this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0042:.0026));r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
+  this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();this.sun.shadow.needsUpdate=r.shadowMap.needsUpdate=true}if(!LITE&&this.fl.intensity>.01){
+   // drawn again when the lamp has moved; for what moves by itself in the beam every fourth picture is enough; the picture and its place always fit together
+   const m=(this._sm??=new THREE.Matrix4),e=this.fl.matrixWorld.elements,g=this.fl.target.matrixWorld.elements,o=m.elements;let d=0;for(let i=0;i<3;i++)d+=Math.abs(e[12+i]-o[i])+Math.abs(g[12+i]-o[4+i]);if(first||view.cut||this.n%(d>.0008?this.quality==='high'?1:2:4)===0){for(let i=0;i<3;i++){o[i]=e[12+i];o[4+i]=g[12+i]}this.fl.shadow.needsUpdate=r.shadowMap.needsUpdate=true}}
+  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),D=far?far.h.timeOfImpact+.3:15,L=q?this.glare(c)+this.fl.intensity/(D*D+1)*.06:.33,want=clamp(Math.pow(.33/(L+.035),.34),.82,1.95);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)))}
+  this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0011:.0010));{const u=U.uBmP.value,l=this.fl;l.getWorldPosition(this._lp??=V());u.set(this._lp.x,this._lp.y,this._lp.z,Math.min(1,l.intensity/20));const d=this._ld??=V();l.target.getWorldPosition(d).sub(this._lp).normalize();U.uBmD.value.set(d.x,d.y,d.z,Math.cos(l.angle))}r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
   if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}

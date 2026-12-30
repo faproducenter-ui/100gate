@@ -9,7 +9,8 @@ export const U={uTime:{value:0},uWet:{value:.5},uLevel:{value:.0},uRain:{value:0
  uLm:{value:null},uLs:{value:null},uPv:{value:null},uLOn:{value:0},uZa:{value:new THREE.Vector3},uZb:{value:new THREE.Vector3},uZ0:{value:new THREE.Matrix3},uZ1:{value:new THREE.Matrix3},uTube:{value:new THREE.Color(.86,1,.88)},
  /* what the camera lamp throws back from the place it falls on */uBnc:{value:new THREE.Vector3},uBncC:{value:new THREE.Color(0,0,0)},
  /* the room the pictures of reflections were taken in: its middle, half its size; w: is there one */uBoxC:{value:new THREE.Vector4},uBoxH:{value:new THREE.Vector3()},
- /* loose things and living ones: a soft dark patch on the floor under each (middle, size) */uCap:{value:Array.from({length:14},()=>new THREE.Vector4)},uCapN:{value:0}};
+ /* loose things and living ones: a soft dark patch on the floor under each (middle, size) */uCap:{value:Array.from({length:14},()=>new THREE.Vector4)},uCapN:{value:0},
+ /* where the camera lamp is and which way it shines (w: how strongly): grains of dust are seen only there */uBmP:{value:new THREE.Vector4},uBmD:{value:new THREE.Vector4(0,0,-1,.77)}};
 export const HSPAN=150;
 export function makeNoise(){const n=256,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,u=x/n,v=y/n;
   d[i]=255*fbm(u*8,v*8,5,8);d[i+1]=255*fbm(u*16+40,v*16+80,4,16);d[i+2]=255*fbm(u*64,v*64,2,64);d[i+3]=255*fbm(u*4+20,v*4+4,6,4)}
@@ -64,9 +65,25 @@ export function patch(m,o={}){
   f=f.replace('#include <lights_pars_begin>',THREE.ShaderChunk.lights_pars_begin.replace('return smoothstep( coneCosine, penumbraCosine, angleCosine );','float core=smoothstep(coneCosine,penumbraCosine,angleCosine),side=smoothstep(.25,1.,angleCosine); float ring=1.+.03*sin(angleCosine*angleCosine*190.)*core*(1.-core)*4.; return ring*(core*core*(1.3-.3*core)+.35*core*core*core*core*core*core)+.022*side*side;'));
   if(!LITE)f=f.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );','reflectVec = boxed( inverseTransformDirection( reflectVec, viewMatrix ) );'));
   // the lamps of the house give their spread light through the map; what is left of them here is the gleam
-  if(!LITE)f=f.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo\([^;]+;)([\s\S]*?)(RE_Direct\([^;]+;)/,'$1$2 { vec3 dd=reflectedLight.directDiffuse,ds=reflectedLight.directSpecular; $3 if(abs(pointLight.distance-9.5)<.01){ reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd,LW); reflectedLight.directSpecular=mix(reflectedLight.directSpecular,mix(ds,reflectedLight.directSpecular,LG),LW); } }'));
+  if(!LITE)f=f.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo\([^;]+;)([\s\S]*?)(RE_Direct\([^;]+;)/,'$1$2 { vec3 dd=reflectedLight.directDiffuse,ds=reflectedLight.directSpecular; $3 if(abs(pointLight.distance-9.5)<.01){ reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd,LW); reflectedLight.directSpecular=mix(reflectedLight.directSpecular,mix(ds,reflectedLight.directSpecular,LG),LW); } }')
+   // the sun does not come into the counted rooms past their maps; the shadow of the camera lamp is read five times in a turning ring, the gathering over time makes it smooth
+   .replace('( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap','( directLight.visible && receiveShadow && LW<.999 ) ? getShadow( directionalShadowMap')
+   .replace(/getShadow\( spotShadowMap\[ i \][^?]*?vSpotLightCoord\[ i \] \)/,'lampShadow( spotShadowMap[ i ], spotLightShadow.shadowMapSize, spotLightShadow.shadowBias, spotLightShadow.shadowRadius, vSpotLightCoord[ i ] )')
+   .replace('RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\n\t}\n\t#pragma unroll_loop_end\n\n#endif\n\n#if ( NUM_RECT','directLight.color*=1.-LW; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\n\t}\n\t#pragma unroll_loop_end\n\n#endif\n\n#if ( NUM_RECT'))
+   .replace('#include <shadowmap_pars_fragment>',`${/* a plain reading inside a condition is done on Windows whether it is needed or not */THREE.ShaderChunk.shadowmap_pars_fragment.replace('texture2D( depths, uv )','textureLod( depths, uv, 0. )')}
+#if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+float lampShadow(sampler2D m,vec2 size,float bias,float rad,vec4 k){ vec3 c=k.xyz/k.w; c.z+=bias; if(k.w<=0.||c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;
+ float a=6.28318*fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uFrame,vec2(.06711056,.00583715)))),s=0.; for(int i=0;i<5;i++){ float r=sqrt((float(i)+.5)*.2)*rad; s+=texture2DCompare(m,c.xy+vec2(cos(a),sin(a))*r/size,c.z); a+=2.39996; } return s*.2; }
+#endif
+`);
   const por=(o.porous??.45).toFixed(3), wk=(o.wetK??1).toFixed(3);
-  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; ${LITE?'':`float LW=inZone(vWp),LG=1.; vec4 PS=vec4(0.),PL=vec4(0.); ${o.lm?'vec4 L0=vec4(0.),L1=vec4(0.); if(LW>0.){L0=texture(uLm,vUl);L1=texture(uLs,vUl);LG=clamp(L0.y*2.5,0.,1.);}':'if(LW>0.){pvAt(vWp+normalize(vWn)*.08,PS,PL);LG=clamp(PL.x*1.2,0.,1.);}'} `}vec4 V0=vec4(0.),V1=vec4(0.); ${LITE?'':'if(LW<.999)'}{ V0=visAt(vWp+vWn*.62,0.); V1=visAt(vWp+vWn*1.2,2.6); } V0=mix(V0,vec4(.055,0.,.014,0.),uLock); V1=mix(V1,vec4(.055,0.,.014,0.),uLock); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
+  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; ${LITE?'':`
+#ifdef FAR
+ float LW=0.;
+#else
+ float LW=inZone(vWp);
+#endif
+ float LG=1.; vec4 PS=vec4(0.),PL=vec4(0.); ${o.lm?'vec4 L0=vec4(0.),L1=vec4(0.); if(LW>0.){L0=textureLod(uLm,vUl,0.);L1=textureLod(uLs,vUl,0.);LG=clamp(L0.y*2.5,0.,1.);}':'if(LW>0.){pvAt(vWp+normalize(vWn)*.08,PS,PL);LG=clamp(PL.x*1.2,0.,1.);}'} `}vec4 V0=vec4(0.),V1=vec4(0.); ${LITE?'':'if(LW<.999)'}{ V0=visAt(vWp+vWn*.62,0.); V1=visAt(vWp+vWn*1.2,2.6); } V0=mix(V0,vec4(.055,0.,.014,0.),uLock); V1=mix(V1,vec4(.055,0.,.014,0.),uLock); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
   f=f.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n if(gRough>=0.)roughnessFactor=gRough; ${o.rough||''} roughnessFactor=mix(roughnessFactor,roughnessFactor*.42+.04,wetG*(.45+.55*clamp(WN.y,0.,1.)));`);
   f=f.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>\n if(gMetal>=0.)metalnessFactor=gMetal;`);
   f=f.replace('#include <normal_fragment_maps>',`\n${o.foliage?'normal=normalize((viewMatrix*vec4(normalize(vWn),0.)).xyz);':''}${o.normal||''}`);
@@ -82,9 +99,9 @@ ${LITE?'':`    vec3 LE=vec3(0.); if(LW>0.){ ${o.lm?`
       vec3 b=max(vec3(u+v*.8165,u-v*.40825+w*.70711,u-v*.40825-w*.70711),0.); b*=b; b/=max(b.x+b.y+b.z,1e-3);
       float es=3.*L0.x*dot(b,vec3(L1.xy,1.-L1.x-L1.y)),el=3.*L0.y*dot(b,vec3(L1.zw,1.-L1.z-L1.w)); LE=uSky*uDim*es*mix(vec3(1.),vec3(.88,1.06,.95),L0.z)+uTube*el*mix(vec3(1.),vec3(.86,1.08,.92),L0.w);`:`
       LE=uSky*uDim*max(0.,.5*PS.x+dot(PS.yzw,nw))+uTube*max(0.,.5*PL.x+dot(PL.yzw,nw));`}
-      iblIrradiance=mix(iblIrradiance,PI*LE*gao,LW); }
+      LE+=vec3(.013,.016,.017)${o.lm?'':'*2.2'}; /* black is never flat: the outline of things stays */ iblIrradiance=mix(iblIrradiance,PI*LE*gao,LW); }
     { vec3 q=uBnc-vWp; float d2=dot(q,q); iblIrradiance+=uBncC*max(0.,(dot(nw,q)/sqrt(d2+.01)+.25)/1.25)/(.6+d2); }`}
-    vec3 rw=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); float so=clamp(.5*V0.x+dot(V0.yzw,rw)*1.05,0.,1.); so=mix(so,so*so,.35); radiance*=(so*gao+.02*V1.x)*uSpec*mix(.35,1.,smoothstep(-.35,.15,rw.y))${LITE?'':'*(1.-LW)+LW*uSpec*min(dot(LE,vec3(.33))*uBoxC.w,1.6)*gao'}; ${o.foliage?'radiance*=.3;':''}${o.spec||''} }`);
+    vec3 rw=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); float so=clamp(.5*V0.x+dot(V0.yzw,rw)*1.05,0.,1.); so=mix(so,so*so,.35); radiance*=(so*gao+.02*V1.x)*uSpec*mix(.35,1.,smoothstep(-.35,.15,rw.y))${LITE?'':'*(1.-LW)+LW*uSpec*min(dot(LE,vec3(.33))*uBoxC.w,6.)*gao'}; ${o.foliage?'radiance*=.3;':''}${o.spec||''} }`);
   f=f.replace('#include <fog_fragment>','').replace('#include <opaque_fragment>',`#include <opaque_fragment>\n gl_FragColor.rgb=fogApply(gl_FragColor.rgb,vWp,cameraPosition);`);
   s.fragmentShader=f; m.userData.shader=s;};
  const k=JSON.stringify([o.color,o.rough,o.normal,o.vert,o.head,o.wind,o.flex,o.foliage,o.porous,o.wetK,o.ao,o.spec,o.a2c,o.hard,o.noVC,o.texSize,o.lm]); m.customProgramCacheKey=()=>k; m.fog=false; return m}
@@ -113,9 +130,26 @@ export function buildMats(){
  M.inner=patch(std({...pp}),{uniforms:{tB:{value:dp.map},uTint:{value:new THREE.Color(.125,.185,.15)}},head:'uniform sampler2D tB; uniform vec3 uTint; varying vec2 vUm;',vhead:'varying vec2 vUm;',vert:'vUm=uv;',color:`vec2 P2=vUm+vWp.xz*.13;`+NZ+`
   float L=dot(diffuseColor.rgb,vec3(.3,.5,.2)); float red=clamp((diffuseColor.r-diffuseColor.g)*6.,0.,1.); vec3 tint=mix(uTint,vec3(.13,.17,.20),step(3.55,vWp.y)); vec3 paint=tint*(.55+L*3.2); vec3 bare=vec3(.33,.31,.27)*(.5+L*2.4); vec3 low=mix(bare,paint,red);
   vec3 wh=mix(vec3(.50,.49,.44),texture(tB,vMapUv*.8+.4).rgb,smoothstep(.45,.62,nA.r))*(.75+.4*nB.r); float ln=1.55+.006*sin(vUm.x*9.); vec3 c=mix(low,wh,smoothstep(ln-.004,ln+.004,vUm.y)); c=mix(c,vec3(.10,.16,.19),smoothstep(.02,.012,abs(vUm.y-ln-.02))*step(.42,nB.g)*.8);
-  float dm=smoothstep(.55,.8,texture(uNoise,vec2(vUm.x*.35,vUm.y*.05)).g*.6+nA.g*.5); c*=mix(1.,.42,dm); c*=mix(.55,1.,smoothstep(0.,.5,vUm.y)); diffuseColor.rgb=abs(WN.y)>.5?wh*.8:c; gRough=mix(.85,.5,red*step(vUm.y,ln));`,wetK:.35});
+  float dm=smoothstep(.55,.8,texture(uNoise,vec2(vUm.x*.35,vUm.y*.05)).g*.6+nA.g*.5); c*=mix(1.,.42,dm); c*=mix(.55,1.,smoothstep(0.,.5,vUm.y));
+#ifdef LM
+  // water runs from under the sills
+  if(vWp.x<48.75&&vUm.y<.9){ float z=mod(vWp.z-10.,3.)-1.5,r1=texture(uNoise,vec2(vWp.z*1.1,vWp.y*.035)).r,r2=texture(uNoise,vec2(vWp.z*3.7,vWp.y*.06)).g,q=smoothstep(.47,.66,r1*.6+r2*.45)*smoothstep(1.28,1.05,abs(z))*smoothstep(.0,.75,vUm.y+.25*r2); c=mix(c,c*vec3(.34,.30,.24)+vec3(.012,.007,.003),q*.85); }
+#endif
+ diffuseColor.rgb=abs(WN.y)>.5?wh*.8:c; gRough=mix(.85,.5,red*step(vUm.y,ln));`,wetK:.35});
  M.ceil=patch(std({...dp}),{color:`vec2 P2=vWp.xz;`+NZ+`diffuseColor.rgb=mix(vec3(.52,.51,.47)*(.7+.5*nB.r),diffuseColor.rgb*.8,smoothstep(.42,.56,nA.r)); diffuseColor.rgb*=mix(1.,.38,smoothstep(.56,.75,nA.g));`,wetK:.3});
- M.floor=patch(std({...fl}),{uniforms:{tB:{value:deb.map}},head:'uniform sampler2D tB;',color:`vec2 P2=vWp.xz;`+NZ+`vec3 d=texture(tB,vMapUv*1.3).rgb; float k=smoothstep(.42,.6,nA.r*.6+nB.g*.4); diffuseColor.rgb=mix(diffuseColor.rgb*.8,d*.62,k); diffuseColor.rgb*=mix(.55,1.,nB.r); gRough=mix(.75,.95,k);`,normal:'',wetK:.5});
+ M.floor=patch(std({...fl}),{uniforms:{tB:{value:deb.map}},head:'uniform sampler2D tB;',color:`vec2 P2=vWp.xz;`+NZ+`vec3 d=texture(tB,vMapUv*1.3).rgb; float k=smoothstep(.42,.6,nA.r*.6+nB.g*.4); diffuseColor.rgb=mix(diffuseColor.rgb*.8,d*.62,k); diffuseColor.rgb*=mix(.55,1.,nB.r); gRough=mix(.75,.95,k);
+#ifdef LM
+ // the lecture room: dust lies along the walls, the way from the door to the window is trodden, rain has come in under the middle window
+ float gPud=0.; if(vWp.x<54.7){ vec2 p=vWp.xz; float dw=min(min(p.x-48.6,54.62-p.x),min(p.y-9.08,18.92-p.y)),n1=(nA.r-.5)*.8+(nB.r-.5)*.25;
+  vec2 a=vec2(54.8,10.6),b=vec2(52.9,11.2),c=vec2(50.5,13.6),e=b-a,g=c-b; float w1=length(p-a-e*clamp(dot(p-a,e)/dot(e,e),0.,1.)),w2=length(p-b-g*clamp(dot(p-b,g)/dot(g,g),0.,1.)),way=smoothstep(.62,.16,min(w1,w2)+n1*.45);
+  float dust=(smoothstep(.95,.05,dw+n1*.6)*.75+.22*nA.g)*(1.-way); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.175,.165,.14)*(.7+.6*nB.b),dust*.62); diffuseColor.rgb*=mix(1.,.70,way);
+  float pd=length((p-vec2(49.45,14.6))*vec2(1.,.60))+n1*.75,damp=smoothstep(1.35,.55,pd); gPud=smoothstep(.72,.58,pd); diffuseColor.rgb*=1.-.58*damp; gRough=mix(mix(gRough,.55,damp),.05,gPud); diffuseColor.rgb*=1.35; }
+#endif
+`,normal:`
+#ifdef LM
+ normal=normalize(mix(normal,nonPerturbedNormal,gPud*.96));
+#endif
+`,wetK:.5});
  M.deck=patch(std({...set('rusty_metal_04',2.6)}),{color:`vec2 P2=vWp.xz;`+NZ+`vec2 g=abs(fract(vWp.xz/2.)-.5); float s=smoothstep(.485,.496,max(g.x,g.y)); diffuseColor.rgb*=.55; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.045,.022),smoothstep(.45,.6,nA.r)*.7); float mo=smoothstep(.50,.62,nA.g*.55+nB.r*.45+s*.12); diffuseColor.rgb=mix(diffuseColor.rgb*(1.-s*.7),vec3(.075,.085,.028)*(.5+nB.b*1.2),mo); gRough=mix(.55,.95,mo); wetG=min(1.,wetG*(1.+smoothstep(.55,.3,nA.b)));`});
  M.glass=new THREE.MeshStandardMaterial({color:0x9fb0ae,roughness:.12,metalness:0,transparent:true,opacity:.34,side:2,depthWrite:false}); patch(M.glass,{color:`vec2 P2=vWp.xy+vWp.z;`+NZ+`diffuseColor.rgb=mix(vec3(.10,.12,.12),vec3(.3,.29,.25),nB.r); diffuseColor.a=mix(.16,.8,smoothstep(.35,.8,nA.g*.6+nB.r*.4)); gRough=mix(.06,.7,smoothstep(.4,.7,nB.r));`,porous:0});
  M.darkglass=patch(std({color:0x0b0e0f,roughness:.15}),{color:`diffuseColor.rgb*=.6+.8*fract(vIid*17.); gRough=.1+.3*fract(vIid*7.);`,porous:0});

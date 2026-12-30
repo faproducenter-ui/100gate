@@ -98,9 +98,9 @@ export function buildInstitute(M,scene){
  pl.box(-15,-7,top+.1,top+2.9,-7.5,-1.5,0,true);con.box(-15.3,-6.7,top+2.9,top+3.06,-7.8,-1.2,0,true);
  con.box(-L-.3,L+.3,-.4,.10,B-.32,F+.32,0,true);con.box(-4.1,1.1,-.3,.06,F+.3,F+2.6,0,true);con.box(-4.2,1.2,3.0,3.18,F+.2,F+2.5,0,true);for(const x of[-4.0,.78])pl.box(x,x+.22,.05,3.0,F+2.1,F+2.32,0,true);
  // where the light is counted beforehand: these sides of the walls leave the common pile and carry their place on the map
- const lm=out.light=LITE?null:chart({plaster:pl,inner:inn,floor:fl,ceil:cl,concrete:con});if(lm)for(const {key,zone,geo} of lm.parts){const g=geo.build();g.setAttribute('uvl',new THREE.Float32BufferAttribute(geo.l,2));const me=new THREE.Mesh(g,lit(M[key],zone));me.applyMatrix4(HOUSE);me.castShadow=me.receiveShadow=true;me.name='lit';me.userData.zone=zone;scene.add(me)}
+ const lm=out.light=LITE?null:chart({plaster:pl,inner:inn,floor:fl,ceil:cl,concrete:con});if(lm)for(const {key,zone,geo} of lm.parts){const g=geo.build();g.setAttribute('uvl',new THREE.Float32BufferAttribute(geo.l,2));const me=new THREE.Mesh(g,lit(M[key],zone));me.applyMatrix4(HOUSE);me.castShadow=me.receiveShadow=true;me.name='lit';me.userData.zone=zone;/* first of all: what they hide is then not painted for nothing */me.renderOrder=-2;scene.add(me)}
  const add=(g,m,sh=true,surf='inside')=>{const me=new THREE.Mesh(g.build(),m);me.applyMatrix4(HOUSE);me.castShadow=sh;me.receiveShadow=true;scene.add(me);addBoxes(g.boxes,HOUSE,surf);return me};
- add(pl,M.plaster);add(inn,M.inner);add(fl,M.floor);add(cl,M.ceil);add(con,M.concrete);add(fr,M.frame);const gm=add(gl,M.glass,false);gm.renderOrder=2;gm.userData.noVis=true;
+ for(const [g,m] of[[pl,M.plaster],[inn,M.inner],[fl,M.floor],[cl,M.ceil],[con,M.concrete]])add(g,m).renderOrder=-1;add(fr,M.frame);const gm=add(gl,M.glass,false);gm.renderOrder=2;gm.userData.noVis=true;
  {const g=new THREE.CylinderGeometry(.022,.022,1,8).rotateX(Math.PI/2);for(const [m,ln] of out.rails){const r=new THREE.Mesh(g,M.steel);r.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeScale(1,1,ln)));r.castShadow=true;scene.add(r)}}
  return out}
 

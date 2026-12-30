@@ -71,3 +71,7 @@ Recorded sounds used in the opening (public domain, no attribution required; lis
 
 - Модели «Тощий» и «Стоящий» (`public/assets/loop/monsters`): сделаны для 100gate на основе тела MakeHuman (CC0).
 - Звуки `shift-1.mp3` и `beasts-1.mp3`: записи из наборов Sonniss GDC Game Audio Bundle 2016–2019 (royalty free): Eiravaein Works, Airborne Sound, InspectorJ, Glitchedtones, Articulated Sounds, Lukas Tvrdon, Joshua Reinhardt, Red Libraries, Matt Script, Sergey Eybog и другие. Сердцебиение: OpenGameArt, CC0. Обрезаны и сведены скриптами `scripts/audio/shift1.py` и `beasts.py`.
+
+## Свет лекционной и коридора
+
+Карты света и сетки точек (`public/assets/loop/light/`) посчитаны для 100gate в Blender 4.5 (Cycles) из геометрии самой игры. Скрипты расчёта `scripts/light/count.py` используют bpy и распространяются по GPL-3.0-or-later; на картинки и карты света лицензия не распространяется. Пыль, лужа и потёки сделаны кодом.
