@@ -31,7 +31,7 @@ export class Baked{
   // where each point lies in the block, and how far along the corridor it is
   this.at=[];this.far=[];for(const g of GRID)for(let k=0;k<g.n[2];k++)for(let j=0;j<g.n[1];j++)for(let i=0;i<g.n[0];i++){this.at.push(g.at+i+(j+k*by*2)*bx);this.far.push(g.lo[2]+g.size[2]*k/(g.n[2]-1)-4);}
   this.now=new Float32Array(this.at.length*8);
-  want(()=>fetch(`assets/loop/light/air-${maps.tag}.bin`).then(q=>{if(!q.ok)throw new Error('light: '+q.status);return q.arrayBuffer();}).then(b=>{const h=new Uint16Array(b);this.v=new Float32Array(h.length);for(let i=0;i<h.length;i++)this.v[i]=T.DataUtils.fromHalfFloat(h[i])*(i<h.length/3?GAIN[0]:GAIN[1]);}));
+  want(()=>fetch(`assets/loop/light/air-${maps.tag}.bin?2`).then(q=>{if(!q.ok)throw new Error('light: '+q.status);return q.arrayBuffer();}).then(b=>{const h=new Uint16Array(b);this.v=new Float32Array(h.length);for(let i=0;i<h.length;i++)this.v[i]=T.DataUtils.fromHalfFloat(h[i])*(i<h.length/3?GAIN[0]:GAIN[1]);}));
   U.uLm.value=rt.textures[0];U.uLs.value=rt.textures[1];U.uPv.value=this.air;U.uZa.value.set(48.3,-.05,6);U.uZb.value.set(56.92,3.6,25.2);
   [U.uZ0,U.uZ1].forEach((u,i)=>{const g=GRID[i];u.value.fromArray([...g.lo,...g.size,...g.n]);});U.uBoxC.value.w=2.5;}
  /** door 0..1, lamps by their names 0..1 */
