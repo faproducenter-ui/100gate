@@ -120,7 +120,8 @@ def valid(w, hh):
         x, y = np.meshgrid(np.arange(c['x'], c['x']+c['w']), np.arange(c['y'], c['y']+c['h'])); a, b = (x-c['x']-m['pad'])/H['px'], (y-c['y']-m['pad'])/H['px']
         if c['turn']: a, b = b, a
         p = np.zeros(x.shape+(3,)); p[..., c['ax'][0]] = a+c['lo'][0]; p[..., c['ax'][1]] = b+c['lo'][1]; p[..., c['k']] = c['at']+c['n']*.01
-        ok = (a > -.6/H['px']) & (b > -.6/H['px']) & (a < c['hi'][0]-c['lo'][0]+.6/H['px']) & (b < c['hi'][1]-c['lo'][1]+.6/H['px'])
+        # the outermost row lies on the very edge, where the light of the next room creeps in: it is taken from the row beside it
+        e = .4/H['px']; ok = (a > e) & (b > e) & (a < c['hi'][0]-c['lo'][0]-e) & (b < c['hi'][1]-c['lo'][1]-e)
         for s in sol: ok &= ~((p[..., 0] > s[0]) & (p[..., 0] < s[1]) & (p[..., 1] > s[2]) & (p[..., 1] < s[3]) & (p[..., 2] > s[4]) & (p[..., 2] < s[5]))
         v[y, x] = ok
     return v if (w, hh) == (m['w'], m['h']) else v[(np.arange(hh)*m['h']//hh)[:, None], np.arange(w)*m['w']//w]
@@ -133,6 +134,7 @@ def fill(a, ok, n=12):
             for dx in (-1, 0, 1): s += np.roll(a, (dy, dx), (0, 1)); k += np.roll(w, (dy, dx), (0, 1))
         new = (w == 0) & (k > 0); a[new] = s[new]/k[new][:, None]; w[new] = 1
     return a
+def whole(a): return fill(a, OK & (a[..., 3] > .5))
 def clean(a):
     # the denoiser of Blender lives in its compositor
     hh, w = a.shape[:2]; d = bpy.data.scenes.new('d'); d.camera = bpy.data.objects.new('c', bpy.data.cameras.new('c')); d.collection.objects.link(d.camera); d.render.resolution_x, d.render.resolution_y, d.render.resolution_percentage = w, hh, 100
@@ -152,7 +154,7 @@ for name in layers.split(','):
     door.hide_render = bool(opened); hole.hide_render = how != 2; win.hide_render = how != 2 or not sky
     for q in shell: q.hide_render = how != 1
     air.hide_render = skin.hide_render = False
-    lm = np.stack([clean(fill(bake(skin, W, HH, b, SPP), OK)) for b in BENT]).astype('f2')[..., :3]; t1 = time.time()
+    lm = np.stack([clean(whole(bake(skin, W, HH, b, SPP))) for b in BENT]).astype('f2')[..., :3]; t1 = time.time()
     pv = bake(air, PW, PH, fn, SPP*4).astype('f2')
     np.savez_compressed(f'{out}/{name}.npz', lm=lm, air=pv[..., :3].reshape(-1, 3)[:count], hash=H['hash'])
     print('LAYER', name, 'mean', float(lm[..., :3].mean()), 'max', float(lm[..., :3].max()), 'seconds', round(t1-t0), round(time.time()-t1), flush=True)
