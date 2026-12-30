@@ -177,7 +177,7 @@ export function pickSpot(s:ZoneSave,at:Record<string,Vec>,eye:Vec,dir:Vec,clear:
   return best||undefined;
 }
 /** charge used per second */
-export const DRAIN={idle:.012,light:.11};
+export const DRAIN={idle:.010,light:.065};
 export function drain(s:ZoneSave,dt:number):ZoneSave{
   const charge=Math.max(0,s.charge-dt*(s.light?DRAIN.light:DRAIN.idle));
   return {...s,charge,light:s.light&&charge>0};

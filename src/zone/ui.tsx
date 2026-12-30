@@ -70,7 +70,7 @@ const SIGNS:Record<string,string>={
   battery:'M9 3h4v3H9zM16 3h4v3h-4zM6 7h17v7H6zM6 15h17v10H6z',
   lamp:'M2 10h12v8H2zM15 9l5-3v16l-5-3zM22 13h5v2h-5zM21 7l4-3 1 2-4 3zM21 21l4 3 1-2-4-3z',
   run:'M3 5h5l7 9-7 9H3l7-9zM14 5h5l7 9-7 9h-5l7-9z',jump:'M14 3l9 9h-5v2h-8v-2H5zM10 16h8v3h-8zM10 21h8v3h-8z',crouch:'M5 4h5l4 5 4-5h5l-9 10zM5 14h5l4 5 4-5h5l-9 10z',
-  sheet:'M6 2h16v24H6zM9 7v2h10V7zM9 12v2h10v-2zM9 17v2h6v-2z',lungs:'M13 2h2v10h-2zM11 8v15l-7 3-1-5 4-10zM17 8v15l7 3 1-5-4-10z',
+  sheet:'M6 2h16v24H6zM9 7v2h10V7zM9 12v2h10v-2zM9 17v2h6v-2z',film:'M3 8h15v13H3zM19 12l7-4v13l-7-4zM5 4h7v3H5z',lungs:'M13 2h2v10h-2zM11 8v15l-7 3-1-5 4-10zM17 8v15l7 3 1-5-4-10z',
   pause:'M7 5h5v18H7zM16 5h5v18h-5z',bag:'M9 2h10v4h-3V5h-4v1H9zM5 7h8v8H5zM15 7h8v8h-8zM5 17h18v8H5z',full:'M3 3h8v3H6v5H3zM17 3h8v8h-3V6h-5zM3 17h3v5h5v3H3zM22 17h3v8h-8v-3h5z',
 };
 const Icon=({id}:{id:string})=><svg viewBox="0 0 28 28" aria-hidden="true"><path d={SIGNS[id]}/></svg>;
@@ -104,6 +104,7 @@ export function TouchControls({act,light,hint,spare,paper,sheet,lungs,breathing}
   return <div className="ui-touch" data-testid="iso-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     {knob?<div className="ui-stick" style={{left:knob.x,top:knob.y}}><b><i style={{transform:`translate(${knob.dx}px,${knob.dy}px)`}}/></b></div>:<div className="ui-stick idle"><b><i/></b></div>}
     <button type="button" className="ui-touch-use" data-show={!!hint} aria-label={hint||tr('Взаимодействовать')} onClick={()=>act({type:'interact'})}><Icon id="hand"/><span>{hint||'—'}</span></button>
+    <button type="button" className="ui-touch-film" aria-label={tr('Камера')} onPointerDown={()=>act({type:'film',on:true})} onPointerUp={()=>act({type:'film',on:false})} onPointerCancel={()=>act({type:'film',on:false})}><Icon id="film"/></button>
     <div className="ui-touch-pad">
       {spare&&<button type="button" aria-label={tr('Сменить батарею')} onClick={()=>act({type:'battery'})}><Icon id="battery"/></button>}
       {(lungs||breathing)&&<button type="button" aria-label={tr('Дышать')} aria-pressed={breathing} onPointerDown={()=>act({type:'breathe',on:true})} onPointerUp={()=>act({type:'breathe',on:false})} onPointerCancel={()=>act({type:'breathe',on:false})}><Icon id="lungs"/></button>}

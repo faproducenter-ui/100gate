@@ -19,6 +19,8 @@ import {buildPlace,LOCK,lockOf,LOCKS} from '../loop/place.js';
 import {Beasts} from '../loop/monsters/beasts';
 import {Baked} from '../loop/light/baked.js';
 import {Rooms} from '../loop/light/rooms.js';
+import {DUSK} from '../loop/tuning';
+import {Camcorder} from '../loop/camcorder';
 
 /** Two engines draw the same world. The site has the full one (engine/post.js: occlusion, temporal upscaling, bloom); the build for Yandex Games has
  * a light one (engine/lite.js: one multisampled picture and one finishing pass), and the full one is not even in its files. */
@@ -48,7 +50,7 @@ export function guessQuality(gl,coarse){const d=gl.getExtension('WEBGL_debug_ren
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),ease=k=>k*k*(3-2*k);
 export class ZoneWorld{
  constructor(canvas){this.canvas=canvas;this.stop=1;const r=this.r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});r.setPixelRatio(1);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;
-  this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;/* 0 a dull day, 1 late dusk: the same maps of light under a darker sky */this.dusk=0;this.adapt=1;this.dir=V();this.tmp=V();this.on={}}
+  this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;/* 0 a dull day, 1 late dusk: the same maps of light under a darker sky */this.dusk=DUSK;this.adapt=1;this.dir=V();this.tmp=V();this.on={}}
  /** Builds everything. ctl: the loading screen's controller. */
  async load(quality,ctl){
   const post=engine(),Q=this.Q=QS[quality]??QS.low,{r,scene,cam}=this,breathe=()=>new Promise(q=>setTimeout(q,0));this.quality=quality;
@@ -104,7 +106,8 @@ export class ZoneWorld{
   // one hidden picture of each kind, so that nothing is built in the middle of the game
   // the rooms as they are reflected in themselves: taken with the lamps of the corridor half on, so that both kinds of light are in the picture
   if(this.baked){this.baked.update(1,()=>.5,true);const R=this.rooms=new Rooms(this);R.take(p=>this.glare(p));this.baked.update(0,()=>0,true)}
-  this.first=true;this.render(.016,{});if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
+  if(!LITE){this.hand=this.post.hand=new Camcorder(r,quality==='high'?4:2);await this.hand.ready;this.hand.want=true;this.hand.k=.99}
+  this.first=true;this.render(.016,{});if(this.hand){this.hand.want=false;this.hand.k=0}if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
  indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
  resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
  size(){if(!this.post||!this.w)return;const D=Math.min(devicePixelRatio||1,Math.max(this.Q.out,720/this.h));this.post.size(this.w,this.h,D,this.inScale(this.h*D));this.mir.size(this.w*D*(this.Q.refl||.1),this.h*D*(this.Q.refl||.1))}
@@ -112,7 +115,7 @@ export class ZoneWorld{
  /** a phone's picture is only 390 points high: never fewer than 500 lines while the device keeps up */
  inScale(lines){return Math.max(this.Q.sc,Math.min(1,500/lines))*this.scale}
  setScale(k){if(Math.abs(k-this.scale)<.005)return;this.scale=k;this.post.inner(...this.post.o,this.inScale(this.post.o[1]))}
- weather(dt){const T=WEATHER[this.wi],W=this.W,k=dt?1-Math.exp(-dt/9):1,s=dt?1-Math.exp(-dt/18):1;for(const n of['fog','rain','wet','lvl','wind','sun','cl'])W[n]=lerp(W[n],T[n],n=='lvl'||n=='wet'?s:k);for(let i=0;i<3;i++){W.sky[i]=lerp(W.sky[i],T.sky[i],k);W.fc[i]=lerp(W.fc[i],T.fc[i],k)}U.uFogD.value=W.fog;U.uRain.value=W.rain;U.uWet.value=W.wet;U.uLevel.value=W.lvl;U.uWind.value=W.wind;U.uSky.value.fromArray(W.sky);U.uFogC.value.fromArray(W.fc);if(this.dusk>0){const q=this._dk??=new THREE.Color;q.setRGB(.13,.155,.20).lerp(this._one??=new THREE.Color(1,1,1),1-this.dusk);U.uSky.value.multiply(q);U.uFogC.value.multiply(q)}U.uSpec.value=W.sky[1]/.6*(1-.8*this.dusk);this.sky.material.uniforms.uCl.value=W.cl;this.sun.intensity=W.sun*(1-this.dusk)}
+ weather(dt){const T=WEATHER[this.wi],W=this.W,k=dt?1-Math.exp(-dt/9):1,s=dt?1-Math.exp(-dt/18):1;for(const n of['fog','rain','wet','lvl','wind','sun','cl'])W[n]=lerp(W[n],T[n],n=='lvl'||n=='wet'?s:k);for(let i=0;i<3;i++){W.sky[i]=lerp(W.sky[i],T.sky[i],k);W.fc[i]=lerp(W.fc[i],T.fc[i],k)}U.uFogD.value=W.fog;U.uRain.value=W.rain;U.uWet.value=W.wet;U.uLevel.value=W.lvl;U.uWind.value=W.wind;U.uSky.value.fromArray(W.sky);U.uFogC.value.fromArray(W.fc);if(this.dusk>0){const q=this._dk??=new THREE.Color;const one=this._one??=new THREE.Color(1,1,1);q.setRGB(.135,.152,.160).lerp(one,1-this.dusk);U.uSky.value.multiply(q);q.setRGB(.062,.073,.080).lerp(one,1-this.dusk);U.uFogC.value.multiply(q)}U.uSpec.value=W.sky[1]/.6*(1-.8*this.dusk);this.sky.material.uniforms.uCl.value=W.cl;this.sun.intensity=W.sun*(1-this.dusk)}
  /** the street lamps, three groups, each on one of the line boxes; `lights` are the points the pool of lights may move to */
  buildStreet(scene,A){const S=this.street={bulbs:[],lights:[],k:[0,0,0],on:[false,false,false],t:[9,9,9],mats:[0,1,2].map(()=>new THREE.MeshBasicMaterial({color:0x101010}))},g=new THREE.PlaneGeometry(.46,.18).rotateX(Math.PI/2);
   A.lampHeads.forEach(([p,ry],i)=>{const f=[1,1,0,1,2,0,1,2,0,1][i],b=new THREE.Mesh(g,S.mats[f]);b.position.copy(p);b.rotation.y=ry;b.userData.noVis=true;scene.add(b);S.bulbs.push(b);S.lights.push({at:V(p.x,p.y-.35,p.z),f})});
@@ -196,21 +199,22 @@ export class ZoneWorld{
   this.electric(dt);this.baked?.update(ease(clamp(this.leafOf.lecture.angle/1.4)),id=>this.tube(id),first);this.beasts?.shade(first?1:dt);const far=view.torch?this.look(15):null;if(view.torch){const d=Math.min(2.4,far?far.h.timeOfImpact:2.4),g=Math.min(1,Math.pow((d+.12)/2.2,1.7));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
   // pale skin right before the lamp would burn out: the iris closes on him as well
   {const b=this.beasts?.thin.root;let k=1;if(b?.visible){const d=Math.hypot(b.position.x-c.x,b.position.z-c.z);k=lerp(.16,1,clamp((d-.8)/4.2))}this.pale=lerp(this.pale??1,k,1-Math.exp(-dt*9))}
-  this.fl.intensity=30*(view.torch??0)*this.stop*this.pale;
+  this.fl.intensity=30*(view.torch??0)*this.stop*this.pale*(ins?1:1+1.1*this.dusk);this.fl.decay=ins?1.6:1.6-.42*this.dusk;this.fl.distance=ins?28:28+20*this.dusk;
   // the place it falls on throws a little of it back into the room
   if(far){const d=far.h.timeOfImpact,q=this.tmp.copy(this.dir).multiplyScalar(Math.max(.1,d-.2)).add(c),y=q.y%FH-Y0,a=!ins?[.10,.10,.07]:far.e?[.24,.23,.21]:y<.25?[.14,.13,.115]:y>3?[.27,.26,.235]:y<1.55?[.10,.155,.125]:[.40,.385,.34],k=this.fl.intensity*.40/Math.PI;U.uBnc.value.lerp(q,cut||U.uBnc.value.distanceToSquared(q)>4?1:1-Math.exp(-dt*12));U.uBncC.value.lerp(this._bn??=new THREE.Color,1);this._bn.setRGB(a[0]*k,a[1]*k*.94,a[2]*k*.82)}else U.uBncC.value.setRGB(0,0,0);
   this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
-  const want=view.fov??70+(pl.run&&pl.speed>3?4:0);if(Math.abs(cam.fov-want)>.02){cam.fov=view.fov!==undefined?want:cam.fov+(want-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
+  const fish=view.fish??0,want=view.fov??70+30*fish+(pl.run&&pl.speed>3?4:0);if(Math.abs(cam.fov-want)>.02){cam.fov=view.fov!==undefined?want:cam.fov+(want-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
   this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();this.sun.shadow.needsUpdate=r.shadowMap.needsUpdate=true}if(!LITE&&this.fl.intensity>.01){
    // drawn again when the lamp has moved; for what moves by itself in the beam every fourth picture is enough; the picture and its place always fit together
    const m=(this._sm??=new THREE.Matrix4),e=this.fl.matrixWorld.elements,g=this.fl.target.matrixWorld.elements,o=m.elements;let d=0;for(let i=0;i<3;i++)d+=Math.abs(e[12+i]-o[i])+Math.abs(g[12+i]-o[4+i]);if(first||view.cut||this.n%(d>.0008?this.quality==='high'?1:2:4)===0){for(let i=0;i<3;i++){o[i]=e[12+i];o[4+i]=g[12+i]}this.fl.shadow.needsUpdate=r.shadowMap.needsUpdate=true}}
-  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),D=far?far.h.timeOfImpact+.3:15,L=q?this.glare(c)+this.fl.intensity/(D*D+1)*.06:.33,want=clamp(Math.pow(.33/(L+.035),.34),.82,1.95);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)))}
-  this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0011:.0010));{const u=U.uBmP.value,l=this.fl;l.getWorldPosition(this._lp??=V());u.set(this._lp.x,this._lp.y,this._lp.z,Math.min(1,l.intensity/20));const d=this._ld??=V();l.target.getWorldPosition(d).sub(this._lp).normalize();U.uBmD.value.set(d.x,d.y,d.z,Math.cos(l.angle))}r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
+  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),D=far?far.h.timeOfImpact+.3:15,back=this.fl.intensity/(D*D+1)*.06,L=q?this.glare(c)+this.fl.intensity/(D*D+1)*.06:.33*lerp(1,.22+.78*clamp(this.lit(c)/1.5),this.dusk),want=clamp(Math.pow(.33/(L+.035),.34),.82,1.95);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)));
+   if(this.hand){const s=U.uSky.value,o=this._hl??=new THREE.Color;if(ins){const k=q?this.glare(c)+.004:.010+.20*clamp(this.lit(c)/1.5);o.setRGB(k*.95,k,k*.93)}else o.copy(s).multiplyScalar(.35);this.hand.update(dt,{yaw:pl.yaw,pitch:pl.pitch,speed:pl.speed||0},o,Math.min(.5,back))}}
+  this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0011:lerp(.0010,.00009,this.dusk)));{const u=U.uBmP.value,l=this.fl;l.getWorldPosition(this._lp??=V());u.set(this._lp.x,this._lp.y,this._lp.z,Math.min(1,l.intensity/20));const d=this._ld??=V();l.target.getWorldPosition(d).sub(this._lp).normalize();U.uBmD.value.set(d.x,d.y,d.z,Math.cos(l.angle))}r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
-  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
- dispose(){this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
+  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uFish').value=fish;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
+ dispose(){this.hand?.dispose();this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
 }
 export {FLOOR,SCREEN,DESK,GATE,inHouse,height};

@@ -25,6 +25,7 @@
 .ui>*:not(.pm) .ui-pc-leave{position:absolute;right:var(--r);top:var(--t);z-index:3;min-height:48px;padding:0 1em;border:1px solid currentColor;background:rgba(11,15,12,.55)}
 
 /* the signs of an old video camera */
+.ui-cam,.ui-cross{opacity:calc(1 - var(--cam,0)*1.6)}
 .ui-cam span{position:absolute;top:var(--t);display:flex;align-items:center;gap:.55em;font-size:calc(1.05em/var(--ui-text));text-shadow:2px 2px 0 rgba(11,15,12,.85)}
 .ui-cam-rec{left:var(--l)}.ui-cam-rec i{width:.62em;height:.62em;background:#c23a26;box-shadow:2px 2px 0 rgba(11,15,12,.85);animation:ui-rec 2s steps(1) infinite}
 .ui-cam-bat{right:var(--r)}.ui-cam-bat b{position:relative;display:flex;gap:2px;padding:2px;border:2px solid currentColor;box-shadow:2px 2px 0 rgba(11,15,12,.85)}.ui-cam-bat b::after{content:"";position:absolute;right:-5px;top:25%;bottom:25%;width:3px;background:currentColor}.ui-cam-bat i{width:.36em;height:.62em}.ui-cam-bat i[data-on=true]{background:currentColor}.ui-cam-bat[data-low=true]{color:#c9583f}
@@ -51,7 +52,8 @@
 .ui-stick.idle{left:calc(var(--l) + 74px);bottom:calc(var(--b) + 16px);margin:0 0 0 -46px;opacity:.55}
 .ui-stick b{position:absolute;inset:0;transform:rotate(-45deg)}.ui-stick i{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;background:rgba(216,208,184,.6)}
 .ui-touch-pad{position:absolute;right:var(--r);bottom:var(--b);display:flex;flex-direction:column-reverse;gap:8px}
-.ui .ui-touch-pad button,.ui .ui-corner button{display:grid;place-items:center;width:50px;height:50px;border:1px solid rgba(216,208,184,.5);background:rgba(11,15,12,.4)}.ui .ui-touch-pad button[aria-pressed=true]{background:var(--rust);border-color:var(--bone)}
+.ui .ui-touch-film{position:absolute;left:calc(var(--l) + 38px);bottom:calc(var(--b) + 138px);touch-action:none}
+.ui .ui-touch-pad button,.ui button.ui-touch-film,.ui .ui-corner button{display:grid;place-items:center;width:50px;height:50px;border:1px solid rgba(216,208,184,.5);background:rgba(11,15,12,.4)}.ui .ui-touch-pad button[aria-pressed=true]{background:var(--rust);border-color:var(--bone)}
 .ui>.ui-touch button.ui-touch-use,.ui .ui-touch button.ui-touch-use{position:absolute;right:calc(var(--r) + 66px);bottom:calc(var(--b) + 14px);display:none;align-items:center;gap:10px;min-height:62px;padding:0 18px;border:1px solid var(--bone);background:rgba(11,15,12,.6)}
 .ui .ui-touch button.ui-touch-use[data-show=true]{display:inline-flex}.ui-touch-use span{max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ui-corner{position:absolute;z-index:3;right:var(--r);top:calc(var(--t) + 2em);display:flex;gap:8px}
@@ -59,7 +61,7 @@
 /* the lower part of a phone belongs to the thumbs: messages go to the top */
 @media (pointer:coarse){.ui-low{bottom:auto;top:calc(var(--t,14px) + 4px);width:min(44vw,40em)}}
 @media (pointer:coarse) and (orientation:portrait){.ui-rotate{display:grid}}
-@media (max-height:480px){.ui-touch-pad{gap:6px}.ui .ui-touch-pad button{width:48px;height:48px}}
+@media (max-height:480px){.ui-touch-pad{gap:6px}.ui .ui-touch-pad button,.ui .ui-touch-film{width:48px;height:48px}}
 @keyframes ui-in{from{opacity:0}to{opacity:1}}
 @keyframes ui-out{to{opacity:0}}
 @keyframes ui-rec{0%,72%{opacity:1}73%,100%{opacity:.2}}

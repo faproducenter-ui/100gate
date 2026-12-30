@@ -18,6 +18,7 @@ export class Feed{constructor(w){this.w=w;this.rt=new THREE.WebGLRenderTarget(32
   const k=this.cam;k.fov=c.fov;k.position.set(...c.from);k.lookAt(...c.to);k.rotateZ(Math.sin(w.t*.7)*.0015);k.updateProjectionMatrix();k.updateMatrixWorld();
   const m=this.man;m.visible=v.man&&(w.t%19)>1.4;if(m.visible){m.position.set(this.place[0],0,this.place[1]);m.rotation.y=this.place[2]}
   const r=w.r,fl=w.fl.intensity,ex=r.toneMappingExposure,ring=w.veg.ring.value.clone(),back=k.position;w.fl.intensity=0;w.sky.position.copy(back);w.veg.update(k);w.cull.update(k,7,true);const small=w.small.map(e=>e.o.visible);w.small.forEach(e=>{e.o.visible=back.distanceTo(e.o.position.lengthSq()?e.o.position:e.c)<e.r*60});
-  r.setRenderTarget(this.rt);r.clear();r.render(w.scene,k);r.setRenderTarget(null);
+  // its tube sees more at night than an eye does
+  const U=w.wx.dust.material.uniforms,sky=U.uSky.value.clone(),fog=U.uFogC.value.clone();U.uSky.value.multiplyScalar(1+3.2*w.dusk);U.uFogC.value.multiplyScalar(1+5*w.dusk);r.setRenderTarget(this.rt);r.clear();r.render(w.scene,k);r.setRenderTarget(null);U.uSky.value.copy(sky);U.uFogC.value.copy(fog);
   m.visible=false;w.small.forEach((e,i)=>{e.o.visible=small[i]});w.fl.intensity=fl;w.sky.position.copy(w.cam.position);w.veg.ring.value.copy(ring);w.veg.update(w.cam);w.cull.update(w.cam,7,true);r.toneMappingExposure=ex}
  dispose(){this.rt.dispose()}}

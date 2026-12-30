@@ -4,13 +4,14 @@ import type {TitleMenu} from './titleMenu';
 import type {Door,DoorSound} from '../loop/door';
 import type {Lamp,Place} from '../loop/place';
 import type {Beasts} from '../loop/monsters/beasts';
+import type {Camcorder} from '../loop/camcorder';
 
 /** What the page uses of the world (world.js and what it builds). */
 export type Thing={o:T.Object3D;mass:number;metal?:number;last:number};
 export type Look={e?:Thing;/** a leaf within reach of the hand */door?:Door;h:{timeOfImpact:number}};
 export type Screen={canvas:HTMLCanvasElement;tex:T.CanvasTexture;mat:T.ShaderMaterial};
 export type Callbacks={step:(run:boolean,crouch?:boolean)=>void;land:(v:number)=>void;jump:()=>void;hit:(a:Thing,f:number)=>void};
-export type Picture={torch?:number;shot?:(cam:T.PerspectiveCamera,t:number)=>void;pose?:(cam:T.PerspectiveCamera,t:number)=>void;fov?:number;feed?:{id:string;man:boolean};fade?:number;vhs?:number;cut?:boolean};
+export type Picture={torch?:number;shot?:(cam:T.PerspectiveCamera,t:number)=>void;pose?:(cam:T.PerspectiveCamera,t:number)=>void;fov?:number;/** how much the glass bends the edges, 0 .. FISH */fish?:number;feed?:{id:string;man:boolean};fade?:number;vhs?:number;cut?:boolean};
 export class ZoneWorld{
   constructor(canvas:HTMLCanvasElement);
   readonly r:T.WebGLRenderer;readonly scene:T.Scene;readonly cam:T.PerspectiveCamera;readonly t:number;
@@ -20,7 +21,7 @@ export class ZoneWorld{
   readonly inn:{fuse:T.Object3D;lever:T.Object3D;guardNote?:T.Object3D;readonly lights:Lamp[];doors:Record<'switch'|'control',Door>;/** every door of the house, those two as well */leaves:Door[];onDoor?:(d:Door,s:DoorSound)=>void};
   readonly A:{/** pushes the wheel */kick(v:number):void;mgr:{o:T.Object3D;push(k:number):void};/** Ilya's car at the tree */wreck:{root:T.Group;part:Record<'door'|'doorr'|'trunk'|'wiper'|'steer',T.Group>&{lamp_r?:T.Mesh;dash?:T.Mesh};steam:number}};
   /** which of the four weathers, and how long it stays */wi:number;auto:number;weather(dt:number):void;
-  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;/** the physics: world, engine, loose things, doors by the handle of their shape */readonly P:{readonly dyn:(Thing&{b:any})[];readonly w:any;readonly R:any;readonly doors:ReadonlyMap<number,Door>};/** the thin one and the ghost; not in the light engine */readonly beasts?:Beasts;indoors(p:T.Vector3):boolean;/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
+  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;/** the physics: world, engine, loose things, doors by the handle of their shape */readonly P:{readonly dyn:(Thing&{b:any})[];readonly w:any;readonly R:any;readonly doors:ReadonlyMap<number,Door>};/** the thin one and the ghost; not in the light engine */readonly beasts?:Beasts;/** the camera in his hand; not in the light engine */readonly hand?:Camcorder;/** 0 day .. 1 dark */dusk:number;indoors(p:T.Vector3):boolean;/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
   level(l:Lamp):number;lampTo(l:Lamp,on:boolean,now?:boolean):void;lit(p:T.Vector3):number;roomOf(p:T.Vector3):string;under():boolean;free(x:number,z:number):boolean;ground0(x:number,z:number):number;jump():void;
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};

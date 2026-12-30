@@ -8,6 +8,7 @@ import {travel} from '../film/gesture';
 import {LoadingController,type TaskSpec} from '../boot/loading';
 import {LoadingScreen} from '../boot/screen';
 import {nextStart,runStart,type StartPlan} from '../loop/start';
+import {bent,FISH} from '../loop/glass';
 import {breakAd,gameplay as tellPlatform,onPlatformPause,platformLang,platformPaused,toggleFullscreen,YANDEX} from '../platform';
 import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
 import {SHIFT_SPOTS} from '../loop/gates';
@@ -71,7 +72,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     void Promise.all(['500 16px "Gate Sans"','700 16px "Gate Sans"','16px "Gate Mono"'].map(f=>document.fonts.load(f,'Aя1'))).then(()=>{desk.dirty=true;}).catch(()=>{});
     let sideClock=0;
     // the shifts (loop/shift.ts): pulse, order, breath, the first gates
-    let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,big=0,bigTill=0,over=false,breathing=false,shownPulse=0,pulseClock=0;
+    let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,big=0,bigTill=0,over=false,breathing=false,filming=false,shownPulse=0,pulseClock=0;
     const holdOf=(id:string)=>!id||id==='pc'?SPOTS[id]?.hold??0:id in SHIFT_SPOTS?run?.holdFor(id)??0:SPOTS[id]!.hold??0;
 
     const persist=()=>{
@@ -252,6 +253,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         case 'torch':lamp();return;
         case 'order':if(!paused()&&run&&!run.old){run.raise(a.on??!run.sheet);emit();}return;
         case 'breathe':breathing=a.on;emit();return;
+        case 'film':filming=a.on;emit();return;
         case 'tea':if(run&&!run.old&&mode==='play'){run.drink();persist();emit();}return;
         case 'battery':battery();return;
         case 'throw':world?.release(true);return;
@@ -285,16 +287,17 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(e.code===k.light){e.preventDefault();if(!e.repeat)lamp();return;}
       if(e.code===k.order){e.preventDefault();if(!e.repeat){run?.raise(true);emit();}return;}
       if(e.code===k.breathe){e.preventDefault();if(!pcWant)breathing=true;return;}
+      if(e.code===k.film){e.preventDefault();filming=true;return;}
       if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)battery();return;}
       if(e.code===k.jump){e.preventDefault();if(!e.repeat&&!pcWant)world!.pl.input.jump=true;return;}
       if(Object.values(k).includes(e.code)||e.code.startsWith('Arrow')){e.preventDefault();keys.add(e.code);}
     };
-    const keyup=(e:KeyboardEvent)=>{keys.delete(e.code);if(e.code===settings.keys.order&&run?.sheet){run.raise(false);emit();}if(e.code===settings.keys.breathe)breathing=false;if(e.code===settings.keys.interact){holding=false;if(run)run.brace=false;if(pcWant&&!pcOn&&pcK<.6&&!pcAuto){pcWant=false;}}};
+    const keyup=(e:KeyboardEvent)=>{keys.delete(e.code);if(e.code===settings.keys.order&&run?.sheet){run.raise(false);emit();}if(e.code===settings.keys.breathe)breathing=false;if(e.code===settings.keys.film)filming=false;if(e.code===settings.keys.interact){holding=false;if(run)run.brace=false;if(pcWant&&!pcOn&&pcK<.6&&!pcAuto){pcWant=false;}}};
     const mouse=(e:MouseEvent)=>{
       const w=world;if(!w||mode!=='play'||panel||doc)return;
       if(pcOn){if(locked){const s=OH/(surface.clientHeight*.86)*settings.sensitivity;desk.move(e.movementX*s,e.movementY*s);}else if(!coarse)onGlass(e.clientX,e.clientY);return;}
       if(!locked||pcWant||ended)return;
-      const k=LOOK*settings.sensitivity;w.pl.yaw-=e.movementX*k;w.pl.pitch=tilt(w.pl.pitch-e.movementY*k*(settings.invert?-1:1));
+      const k=LOOK*settings.sensitivity*(1-.4*(w.hand?.k??0));w.pl.yaw-=e.movementX*k;w.pl.pitch=tilt(w.pl.pitch-e.movementY*k*(settings.invert?-1:1));
     };
     const down=(e:PointerEvent)=>{
       wake();
@@ -303,16 +306,19 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(pcOn){if(e.button)return;if(!locked&&!onGlass(e.clientX,e.clientY)){if(!coarse)lock();return;}desk.press();if(coarse)surface.setPointerCapture(e.pointerId);return;}
       if(coarse)return;
       if(!locked){lock();return;}
+      if(e.button===2)return;
       if(e.button===0){if(world?.held){world.release(true);emit();}else if(!aimed||!holdOf(aimed))use();}
     };
     const drag=(e:PointerEvent)=>{if(coarse&&pcOn)onGlass(e.clientX,e.clientY);};
     const up=()=>{if(pcOn)desk.release();};
+    // the pointer events do not tell of a second button while the first is down, these do
+    const second=(e:MouseEvent)=>{if(e.button===2)filming=e.type==='mousedown'&&locked;};
     const lockChange=()=>{
       locked=document.pointerLockElement===surface;
       if(!locked&&!ownUnlock){if(mode==='film')endFilm();else if(mode==='play'){if(pcWant)quitPc();else if(!panel&&!doc&&!ended)dispatch.current({type:'panel',panel:'pause'});}}
-      if(!locked)ownUnlock=false;emit();
+      if(!locked)ownUnlock=filming=false;emit();
     };
-    const blur=()=>{keys.clear();holding=breathing=false;if(run)run.sheet=run.brace=false;persist();};
+    const blur=()=>{keys.clear();holding=breathing=filming=false;if(run)run.sheet=run.brace=false;persist();};
     const visibility=()=>{hush(document.hidden||platformPaused());if(document.hidden)blur();prev=performance.now();};
     const offPause=onPlatformPause(on=>{keys.clear();hush(on);prev=performance.now();});
 
@@ -343,7 +349,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       const w=world!,list:Mark[]=[],c=w.cam;
       if(!pcWant&&!coarse)for(const [id,def] of Object.entries(SPOTS)){
         const p=w.items.spots[id];if(!p||!def.when(save))continue;const d=p.distanceTo(c.position);if(d>def.reach+1.3)continue;
-        pt.copy(p).project(c);if(pt.z>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1)continue;const x=(pt.x+1)/2,y=(1-pt.y)/2;
+        pt.copy(p).project(c);if(pt.z>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1)continue;const [bx,by]=bent(pt.x,pt.y,c.aspect);if(Math.abs(bx)>1||Math.abs(by)>1)continue;const x=(bx+1)/2,y=(1-by)/2;
         if(id!==aimed&&!def.far&&!w.clear(pt.copy(p)))continue;list.push({id,label:def.label,verb:/^door:(switch|control)$/.test(id)&&w.inn.doors[id.slice(5) as DoorId].isOpen?'закрыть':def.verb,x,y,aimed:id===aimed,hold:!!holdOf(id)});
       }
       if(list.length||marks.length){marks=list;emit();}
@@ -380,7 +386,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       pl.input.f=free?Math.max(-1,Math.min(1,on(k.up)+on('ArrowUp')-on(k.down)-on('ArrowDown')-touch.z)):0;pl.input.s=free?Math.max(-1,Math.min(1,on(k.right)+on('ArrowRight')-on(k.left)-on('ArrowLeft')+touch.x)):0;
       if(run&&mode==='play')run.tick(dt,{moving:Math.hypot(pl.input.f,pl.input.s)>.1&&pl.pace>0,running:pl.run&&pl.speed>2.4,breathe:breathing&&free&&!w.held,torch,play});
       if(run?.back)pl.input.f=pl.input.s=0;
-      pl.input.run=!!on(k.sprint)||touch.run;pl.input.crouch=free&&(!!on(k.crouch)||touch.crouch);if(!free)pl.input.jump=false;
+      pl.input.run=(!!on(k.sprint)||touch.run)&&!w.hand?.want;pl.input.crouch=free&&(!!on(k.crouch)||touch.crouch);if(!free)pl.input.jump=false;
       const a=w.physics(mode==='title'||mode==='play'&&!play?0:dt,cb);pl.view(a,dt,settings.motion?clock:0);
       // --- holding a key on a thing
       if(holding&&play&&aimed&&aimed!=='pc'){holdT+=dt;if(aimed==='lever')w.inn.lever.rotation.x=LEVER_OFF+(LEVER_ON-LEVER_OFF)*.35*Math.min(1,holdT/SPOTS.lever!.hold!);if(aimed in SHIFT_SPOTS)run?.holding(aimed,holdT/holdOf(aimed));if(holdT>=holdOf(aimed)){const id=aimed;holding=false;if(id in SHIFT_SPOTS){run?.use(id);emit();}else apply(useSpot(save,id));}else emit();}
@@ -415,6 +421,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         sideClock-=dt;if(sideClock<=0){sideClock=.4;for(const id of ['log','state','term'] as const){const s=w.screens[id];drawSide(id,s.canvas.getContext('2d')!,clock,desk.s);s.tex.needsUpdate=true;}}
         const ms=w.con.mouse,h=ms.userData.home as T.Vector3;ms.position.set(h.x+(desk.x/OW-.5)*.09,h.y,h.z+(desk.y/OH-.5)*.07);
       }
+      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet;h.motion=settings.motion;h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?h.k.toFixed(2):'0');}
       const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:undefined;
       const pose=(cam:T.PerspectiveCamera,t:number)=>{
         if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}
@@ -431,7 +438,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       };
       const fade=mode==='title'?(1-titleOut*.9)*fadeIn:mode==='film'?morning?.fade??0:card?0:outK?1-outK:fadeIn;
       const v=desk.view;
-      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:mode==='film'?morning?.fov??60:fov,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright*(mode==='play'&&run?1-.985*run.lid:1),vhs:mode==='play'?run?.chew??0:0,cut:mode==='film'&&!!morning?.cut});
+      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:mode==='film'?morning?.fov??60:fov,fish:mode==='play'?FISH*(1-e):0,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright*(mode==='play'&&run?1-.985*run.lid:1),vhs:mode==='play'?run?.chew??0:0,cut:mode==='film'&&!!morning?.cut});
       if(panel&&frames>=stillAt){
         // read in the same turn it was drawn, before the browser takes the picture away
         const k=Math.min(1,1920/Math.max(1,surface.width)),c=document.createElement('canvas');c.width=Math.round(surface.width*k);c.height=Math.round(surface.height*k);c.getContext('2d')!.drawImage(surface,0,0,c.width,c.height);
@@ -477,7 +484,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     // the page is a game, not a document: no selection, no pinch or double-tap zoom, no context menu
     const block=(e:Event)=>e.preventDefault(),multi=(e:TouchEvent)=>{if(e.touches.length>1)e.preventDefault();},BLOCK=['contextmenu','selectstart','gesturestart','gesturechange','gestureend','dblclick','dragstart'];
     for(const t of BLOCK)document.addEventListener(t,block,{passive:false});document.addEventListener('touchmove',multi,{passive:false});
-    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);window.addEventListener('pointerup',up);
+    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('mousedown',second);window.addEventListener('mouseup',second);window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);window.addEventListener('pointerup',up);
     document.addEventListener('mousemove',mouse);document.addEventListener('pointerlockchange',lockChange);document.addEventListener('visibilitychange',visibility);
     surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',drag);
     // a phone may take the graphics memory away while the game is in the background: build the scene again and go on from the save
@@ -486,7 +493,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     return ()=>{
       persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
       for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
-      window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
+      window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('mousedown',second);window.removeEventListener('mouseup',second);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
       document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);
       surface.removeEventListener('pointerdown',down);surface.removeEventListener('pointermove',drag);
     };

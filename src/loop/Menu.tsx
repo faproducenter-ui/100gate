@@ -104,8 +104,8 @@ function Options({settings:s,act}:{settings:Settings;act:Act}){
 }
 
 type Bind=keyof Settings['keys'];
-const BINDS:readonly (readonly [Bind,string])[]=[['up','Вперёд'],['down','Назад'],['left','Влево'],['right','Вправо'],['sprint','Бег'],['crouch','Присесть'],['jump','Прыжок'],['interact','Взять, открыть, подойти'],['light','Лампа'],['order','Наряд к глазам (держать)'],['breathe','Закрыть глаза и дышать (держать)']];
-const FIXED:readonly (readonly [string,string])[]=[['B','Сменить батарею'],['Tab','Сумка'],['Esc','Пауза'],['ЛКМ','Бросить предмет в руках']];
+const BINDS:readonly (readonly [Bind,string])[]=[['up','Вперёд'],['down','Назад'],['left','Влево'],['right','Вправо'],['sprint','Бег'],['crouch','Присесть'],['jump','Прыжок'],['interact','Взять, открыть, подойти'],['light','Лампа'],['order','Наряд к глазам (держать)'],['breathe','Закрыть глаза и дышать (держать)'],['film','Камеру к глазам (держать)']];
+const FIXED:readonly (readonly [string,string])[]=[['B','Сменить батарею'],['Tab','Сумка'],['Esc','Пауза'],['ПКМ','Камеру к глазам (держать)'],['ЛКМ','Бросить предмет в руках']];
 const FINGERS:readonly (readonly [string,string])[]=[['Левый палец','Двигает героя: коснитесь левой половины экрана и ведите'],['Правый палец','Поворачивает взгляд'],['Кнопка с рукой','Появляется рядом с тем, что можно взять, открыть или включить'],['Кнопки справа','Лампа, бег, прыжок, присесть, смена батареи']];
 /** Every key of the game; the ones in a frame can be changed. A key that is taken says at once by what. */
 function Controls({settings:s,act}:{settings:Settings;act:Act}){
