@@ -1,2 +1,4 @@
 Fonts (assets/loop/menu), SIL Open Font License 1.1, subset: PT Mono, Copyright (c) 2011 ParaType Ltd., Reserved Font Name "PT Mono";
 Marck Script, Copyright (c) 2011 Denis Masharov, Marck Fogel, Reserved Font Name "Marck Script"; Neucha, Copyright (c) 2008-2010 Jovanny Lemonad.
+Sound: recordings of the Sonniss GDC Game Audio Bundles 2016-2019 (royalty free) and CC0 recordings of OpenGameArt; the authors are listed in CREDITS.md of the project.
+The bodies of the two who walk the institute are made upon MakeHuman (CC0).

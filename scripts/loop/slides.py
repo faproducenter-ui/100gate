@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image,ImageFilter
 src,out=sys.argv[1:3];W,H=1920,1080;total=0
 # where the hidden thing may be, in parts of the picture: lamps blink in the rest of it
-AREA={4:(.25,.05,.75,.62)}
+AREA={3:(.35,.485,.415,.71),4:(.25,.05,.75,.62),5:(.405,.44,.448,.70)}
 # the tarpaulin is pale: darker and harder than the rest, and the light falls off to the corners
 MOOD={6:(1.15,1.75)}
 def grade(p):

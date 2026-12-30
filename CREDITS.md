@@ -19,7 +19,7 @@
 - «Смотритель» — оригинальная текстурированная GLB-модель, созданная через Tripo API по описанию проекта. Upstream task: `22af18a1-02e8-4564-a02a-53dc306b6072`.
 - Дверь `01-L1-0006` — библиотека редактируемых 3D-ресурсов Kimi. Лицензия Three.js: `public/assets/door/THREE-LICENSE.txt`.
 - Настольная лампа `01-L1-0269` — библиотека редактируемых 3D-ресурсов Kimi. Лицензия Three.js: `public/assets/lamp/THREE-LICENSE.txt`.
-- Остальная геометрия, интерьерные материалы, текстуры, интерфейс и синтезированный звук создаются кодом проекта.
+- Остальная геометрия, интерьерные материалы, текстуры и интерфейс создаются кодом проекта; звуки сделаны из записей, перечисленных ниже.
 - Изображения заброшенных интерьеров использовались только как визуальные референсы и не включены в игру.
 
 ## Isolated replacement-character review
@@ -49,7 +49,7 @@ The files in `public/assets/iso/trailer/` are optimised copies (resized WebP tex
 
 ## Opening sequence sounds (CC0, OpenGameArt)
 
-Recorded sounds used in the opening (public domain, no attribution required; listed here out of courtesy). They are converted to MP3 and layered with synthesized sound in `public/assets/iso/trailer-audio/`:
+Recorded sounds used in the opening (public domain, no attribution required; listed here out of courtesy). They are converted to MP3 in `public/assets/iso/trailer-audio/` and mixed with the recordings named below into `public/assets/loop/audio/film-1.mp3` by `scripts/audio/trailer.py`; nothing in the mix is synthesized:
 
 - Rain (loopable): https://opengameart.org/content/rain-loopable
 - Racing car engine sound loops (slowed and low-passed for the cabin): https://opengameart.org/content/racing-car-engine-sound-loops
@@ -71,6 +71,9 @@ Recorded sounds used in the opening (public domain, no attribution required; lis
 
 - Модели «Тощий» и «Стоящий» (`public/assets/loop/monsters`): сделаны для 100gate на основе тела MakeHuman (CC0).
 - Звуки `shift-1.mp3` и `beasts-1.mp3`: записи из наборов Sonniss GDC Game Audio Bundle 2016–2019 (royalty free): Eiravaein Works, Airborne Sound, InspectorJ, Glitchedtones, Articulated Sounds, Lukas Tvrdon, Joshua Reinhardt, Red Libraries, Matt Script, Sergey Eybog и другие. Сердцебиение: OpenGameArt, CC0. Обрезаны и сведены скриптами `scripts/audio/shift1.py` и `beasts.py`.
+
+- Звук трейлера `film-1.mp3`: те же наборы Sonniss (royalty free): Borg Sound, SoundBits, 3maze, Pole Position Production, Hzandbits, Detunized, SoundHolder, Tovusound, Faunethic, Eiravaein Works, MatiasMacSD и записи CC0 из раздела выше. Голоса черновые, синтезированы открытой моделью и будут заменены.
+- Звуки прибора и креста `device-1.mp3`: Sonniss GDC Game Audio Bundle: CFry, Fox Audio Post-Production, Eiravaein Works, Airborne Sound, Gamemaster Audio, UberDuo, MatiasMacSD. Сведены скриптом `scripts/audio/device.py`.
 
 ## Свет лекционной и коридора
 

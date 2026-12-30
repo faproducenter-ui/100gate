@@ -13,7 +13,8 @@ export function stage(){w=window.zone.w;window.requestAnimationFrame=()=>0;w.aut
 const lamp=(c,i,p,d=12,k=1.6)=>{const l=new THREE.PointLight(c,i,d,k);l.position.copy(p);w.scene.add(l);lit.push(l);return l;};
 const put=(o,p,ry=0)=>{o.position.copy(p);o.rotation.y=ry;w.scene.add(o);o.updateMatrixWorld(true);o.traverse(m=>{m.frustumCulled=false;});return o;};
 /** sky: how much of the daylight is left; wi: the weather */
-function shoot({eye,at,fov,sky=1,wi=0,frames=30}){
+function shoot({eye,at,fov,sky=1,wi=0,frames=30,dusk=0}){
+  w.dusk=dusk;   // the slides are lit by the lamp of the projector: the place itself stands in the last daylight, not in the night of the shift
   w.wi=wi;w.scene.traverse(o=>{if(o.isMesh&&o.material&&!o.userData.seen){o.userData.seen=1;for(const m of[o.material].flat())m.needsUpdate=true;}});
   for(let i=0;i<frames;i++){for(let k=0;k<(i?1:60);k++)w.weather(5);U.uSky.value.multiplyScalar(sky);const W=w.weather,sun=w.sun.intensity;w.sun.intensity*=sky;w.weather=()=>{};
     w.render(1/60,{shot:c=>{c.position.copy(eye);c.lookAt(at);},fov,cut:i===0});w.weather=W;w.sun.intensity=sun;}
@@ -26,7 +27,7 @@ const S={
   async 2(){w.setGate(false,true);for(const g of w.gateParts.leaves){g.position.y+=.17;g.updateMatrixWorld(true);}const he=(await dress({bag:false,color:0x1c1a17})).group;put(he,V(GATE.x+1.25,.03,GATE.z-.42),.1);const L=lamp(0xa8c8c0,2.2,V(GATE.x+2.6,1.5,GATE.z-4.5),10);
     return{v:{eye:V(GATE.x-.6,.72,GATE.z+6.4),at:V(GATE.x+.35,1.65,GATE.z),fov:62,wi:0,sky:.5},hide:[he]};},
   // the lecture hall; somebody sits at the far desk
-  async 3(){const he=(await dress({bag:false,sit:true,color:0x0d100f})).group;const p=(window.SEAT??[8.55,3.8]);put(he,inHouse(p[0],.12,p[1]),window.SEATRY??Math.PI+.12);lamp(0xa9c6bd,1.1,inHouse(5.6,2.6,4.6),9);
+  async 3(){const he=(await dress({bag:false,sit:true,color:0x0d100f})).group;const p=(window.SEAT??[8.55,3.8]);put(he,inHouse(p[0],.12,p[1]),window.SEATRY??Math.PI+.12);lamp(0xa9c6bd,1.1,inHouse(5.6,2.6,4.6),9);lamp(0xa9c6bd,.7,inHouse(9.6,2.6,3.4),8);
     return{v:{eye:inHouse(13.8,1.5,4.6),at:inHouse(5.5,1.35,1.2),fov:60,wi:1,sky:1},hide:[he]};},
   // the operator's desk: tapes, a dead monitor; two stand in its glass
   async 4(){
@@ -42,8 +43,8 @@ const S={
     lamp(0xb4cfc4,1.0,V(m.x-1.3,m.y+.9,m.z+1.5),6);lamp(0xffd9a8,.22,V(m.x+.9,m.y+.4,m.z+.9),3);
     return{v:{eye:V(m.x+.16,m.y+.13,m.z+1.05),at:V(m.x-.03,m.y-.13,m.z+.05),fov:50,wi:1,sky:.6,frames:120},hide:[pl],drop:own,info:src.position.toArray()};},
   // the corridor; one door is ajar and somebody looks out
-  async 5(){const d=w.inn.leaves.find(d=>d.id==='0:6.1');d.set(.95);const he=(await dress({bag:false,color:0x0f1312})).group;const p=window.PEEK??[5.42,-.76];put(he,inHouse(p[0],.12,p[1]),window.PEEKRY??-.25);lamp(0xa8c8c0,1.2,inHouse(-20,1.8,-1.8),24,1.1);lamp(0x9fbab2,.5,inHouse(9.6,2.9,-1.9),7);
-    return{v:{eye:inHouse(11.6,1.55,-2.05),at:inHouse(-4,1.3,-1.45),fov:58,wi:1,sky:.35},hide:[he]};},
+  async 5(){const d=w.inn.leaves.find(d=>d.id==='0:6.1');d.set(.95);const he=(await dress({bag:false,color:0x0f1312})).group;const p=window.PEEK??[5.42,-.76];put(he,inHouse(p[0],.12,p[1]),window.PEEKRY??-.25);lamp(0xa8c8c0,1.2,inHouse(-20,1.8,-1.8),24,1.1);lamp(0x9fbab2,.9,inHouse(9.0,2.7,-1.9),9);
+    return{v:{eye:inHouse(11.6,1.55,-2.05),at:inHouse(-4,1.3,-1.45),fov:58,wi:1,sky:.8},hide:[he]};},
   // what to remember: the camera, the telephone and the cross on the tarpaulin; on the cassette next to them there is a name
   async 6(){
     await document.fonts.load('60px "Gate Hand"','Илья');const o=inHouse(...(window.TARP??[9.4,1.02,2.2])),own=[],lay=async(n,x,y,z,rx,ry,rz=0)=>{const g=(await loader.loadAsync('/assets/loop/props/'+n+'.glb')).scene;g.rotation.order='YXZ';g.rotation.set(rx,ry,rz);put(g,V(o.x+x,o.y+y,o.z+z));g.rotation.set(rx,ry,rz);g.updateMatrixWorld(true);g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});own.push(g);return g;};
