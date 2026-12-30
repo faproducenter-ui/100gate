@@ -17,6 +17,8 @@ import {Feed} from './feed.js';
 import {TitleMenu} from './titleMenu';
 import {buildPlace,LOCK,lockOf,LOCKS} from '../loop/place.js';
 import {Beasts} from '../loop/monsters/beasts';
+import {Baked} from '../loop/light/baked.js';
+import {Rooms} from '../loop/light/rooms.js';
 
 /** Two engines draw the same world. The site has the full one (engine/post.js: occlusion, temporal upscaling, bloom); the build for Yandex Games has
  * a light one (engine/lite.js: one multisampled picture and one finishing pass), and the full one is not even in its files. */
@@ -46,7 +48,7 @@ export function guessQuality(gl,coarse){const d=gl.getExtension('WEBGL_debug_ren
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),ease=k=>k*k*(3-2*k);
 export class ZoneWorld{
  constructor(canvas){this.canvas=canvas;this.stop=1;const r=this.r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});r.setPixelRatio(1);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.toneMapping=THREE.NoToneMapping;r.info.autoReset=false;
-  this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;this.dir=V();this.tmp=V();this.on={}}
+  this.scene=new THREE.Scene;this.cam=new THREE.PerspectiveCamera(70,1,.05,460);this.cam.rotation.order='YXZ';this.t=0;this.acc=0;this.n=0;this.power=0;this.gate=0;this.gateTo=0;this.desk=0;this.ex=1;this.shT=0;this.lampT=0;this.wi=0;this.W=structuredClone(WEATHER[0]);this.auto=95;this.scale=1;this.fov=70;this.feedT=0;/* 0 a dull day, 1 late dusk: the same maps of light under a darker sky */this.dusk=0;this.adapt=1;this.dir=V();this.tmp=V();this.on={}}
  /** Builds everything. ctl: the loading screen's controller. */
  async load(quality,ctl){
   const post=engine(),Q=this.Q=QS[quality]??QS.low,{r,scene,cam}=this,breathe=()=>new Promise(q=>setTimeout(q,0));this.quality=quality;
@@ -55,7 +57,7 @@ export class ZoneWorld{
   ctl.start('build');await breathe();
   M.steel??=M.metal;
   const ground=this.ground=buildGround();scene.add(ground);{const og=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),patch(new THREE.MeshStandardMaterial({color:0x3a3c26,roughness:1}),{}));og.position.y=-.5;og.userData.noVis=true;scene.add(og)}
-  const house=this.house=buildInstitute(M,scene);
+  const house=this.house=buildInstitute(M,scene);if(!LITE)this.baked=new Baked(r);
   for(const b of[{x:-24,z:-92,ry:0,w:64,fl:9},{x:48,z:-98,ry:0,w:42,fl:9},{x:-96,z:2,ry:Math.PI/2,w:70,fl:9},{x:-62,z:88,ry:.1,w:52,fl:5},{x:46,z:92,ry:0,w:60,fl:9},{x:4,z:-140,ry:0,w:26,fl:16,d:16}])buildBlock(M,scene,b);
   {const l=letters('ЗАРЯ',3.4,'#c9c8bd');l.position.set(-24,27.9,-86.3);scene.add(l)}
   ctl.progress('build',.2);await breathe();
@@ -75,12 +77,15 @@ export class ZoneWorld{
   P.w.step(P.ev);
   this.items.rest();for(const d of inn.leaves)d.measure();
   const mov=this.mov=new Set([...A.moving,...P.dyn.map(d=>d.o),...this.gateParts.leaves,this.gateParts.lamp,...inn.leaves.map(d=>d.o),inn.fuse,inn.lever,...inn.needles,inn.beacon,con.mouse,...con.screens.map(m=>m.root),con.bulb,...this.street.bulbs,...this.items.movable,...this.place.movable,this.menu.root,ground]);
+  if(import.meta.env.DEV&&globalThis.__light){await arrived();globalThis.__light=(await import('../loop/light/gather.js')).gather(scene,mov,house)}
   sharpen(scene);mergeStatic(scene,mov);ctl.done('build');
   await ctl.track('textures',arrived());
   ctl.start('light');const wx=this.wx=buildWeather(scene,r,Q.rain);await bakeVis(r,scene,k=>ctl.progress('light',k),Q.vis);wx.bind();ctl.done('light');
   ctl.start('shaders');await breathe();
   const sun=this.sun=new THREE.DirectionalLight(0xfff1dc,.3);sun.castShadow=this.shadows!==false;sun.shadow.mapSize.set(Q.sh,Q.sh);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:130});sun.shadow.bias=-.0006;sun.shadow.normalBias=.05;sun.shadow.radius=5;scene.add(sun,sun.target);
-  const fl=this.fl=new THREE.SpotLight(0xfff0d8,0,28,.70,1,1.6);cam.add(fl);fl.position.set(.10,-.16,.02);fl.target.position.set(0,-.02,-6);cam.add(fl.target);scene.add(cam);
+  const fl=this.fl=new THREE.SpotLight(0xfff0d8,0,28,.70,1,1.6);cam.add(fl);fl.position.set(.20,-.22,.02);fl.target.position.set(0,-.02,-6);cam.add(fl.target);scene.add(cam);
+  // things before the lamp throw shadows; it stands away from the eye, or every shadow would hide behind its own thing
+  sun.shadow.autoUpdate=false;if(!LITE){fl.castShadow=true;const s=fl.shadow;s.autoUpdate=false;s.mapSize.setScalar(quality==='low'?512:1024);s.bias=-.0012;s.normalBias=.012;s.radius=2.2;s.camera.near=.12;const plain=Object.getPrototypeOf(Object.getPrototypeOf(s)).updateMatrices;s.updateMatrices=function(l){const c=this.camera;if(c.far!==15){c.fov=l.angle*2*180/Math.PI;c.far=15;c.updateProjectionMatrix()}plain.call(this,l)}}
   // a fixed handful of lamps that move to the nearest burning tubes: the number of lights, and so the shaders, never change
   this.lamps=Array.from({length:Q.lamps},()=>{const l=new THREE.PointLight(0xdfeadf,0,9.5,1.5);l.userData={at:null,k:0};scene.add(l);return l});
   this.glow=new THREE.PointLight(0xbfe0d2,0,4.2,1.7);this.glow.position.set(SCREEN.x,SCREEN.y+.12,SCREEN.z+.55);scene.add(this.glow);
@@ -88,12 +93,14 @@ export class ZoneWorld{
   this.feed=new Feed(this);
   const pl=this.pl=new Walker(P,cam,V(START.x,0,START.z));pl.home=[START.x,0,START.z,START.yaw];pl.place(...pl.home);
   this.post=(await post).makePost(r,scene,cam,Q);this.f=this.post.f;this.resize(this.canvas.clientWidth||innerWidth,this.canvas.clientHeight||innerHeight);this.weather(0);pl.view(1,.016,0);
-  this.small=[];{const bs=new THREE.Box3,sp=new THREE.Sphere,lp=V();const reg=o=>{bs.setFromObject(o).getBoundingSphere(sp);if(sp.radius<4&&sp.radius>0){lp.copy(sp.center).applyMatrix4(HOUSE_INV);this.small.push({o,c:sp.center.clone(),r:sp.radius,ins:this.indoors(sp.center)})}};for(const d of P.dyn)reg(d.o);scene.children.forEach(o=>{if(!mov.has(o)&&!o.isInstancedMesh&&!o.isLight&&!o.isCamera&&o!==this.sky&&o.name!='merged'&&!o.material?.isShaderMaterial&&!o.geometry?.isInstancedBufferGeometry)reg(o)})}
+  this.small=[];{const bs=new THREE.Box3,sp=new THREE.Sphere,lp=V();const reg=o=>{bs.setFromObject(o).getBoundingSphere(sp);if(sp.radius<4&&sp.radius>0){lp.copy(sp.center).applyMatrix4(HOUSE_INV);this.small.push({o,c:sp.center.clone(),r:sp.radius,ins:this.indoors(sp.center),low:o.worldToLocal(sp.center.clone())})}};for(const d of P.dyn)reg(d.o);scene.children.forEach(o=>{if(!mov.has(o)&&!o.isInstancedMesh&&!o.isLight&&!o.isCamera&&o!==this.sky&&o.name!='merged'&&!o.material?.isShaderMaterial&&!o.geometry?.isInstancedBufferGeometry)reg(o)})}
   this.cull=new Culler;this.cull.collect(scene,mov);freeze(scene,new Set([...mov,cam,this.sky,wx.rain,sun,sun.target,...this.lamps,this.glow]));
   // the two who are not on the list of the shift: they are never merged, frozen or left out of the first picture
   this.beasts=LITE?undefined:new Beasts(this,kit.beasts,(m,fill)=>patch(m,{porous:.12,uniforms:{uFill:fill},head:'uniform float uFill;',spec:'iblIrradiance+=uFill*vec3(.95,1.,.96);'}),quality==='low');if(this.beasts)for(const o of this.beasts.objects){scene.add(o);o.visible=true;o.position.set(cam.position.x,-30,cam.position.z)}
   veg.update(cam);ctl.progress('shaders',.1);r.setRenderTarget(this.post.rt);{const c=r.compileAsync(scene,cam);r.setRenderTarget(null);await c}ctl.progress('shaders',.8);await breathe();
   // one hidden picture of each kind, so that nothing is built in the middle of the game
+  // the rooms as they are reflected in themselves: taken with the lamps of the corridor half on, so that both kinds of light are in the picture
+  if(this.baked){this.baked.update(1,()=>.5,true);const R=this.rooms=new Rooms(this);R.take(p=>this.glare(p));this.baked.update(0,()=>0,true)}
   this.first=true;this.render(.016,{});if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
  indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
  resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
@@ -102,7 +109,7 @@ export class ZoneWorld{
  /** a phone's picture is only 390 points high: never fewer than 500 lines while the device keeps up */
  inScale(lines){return Math.max(this.Q.sc,Math.min(1,500/lines))*this.scale}
  setScale(k){if(Math.abs(k-this.scale)<.005)return;this.scale=k;this.post.inner(...this.post.o,this.inScale(this.post.o[1]))}
- weather(dt){const T=WEATHER[this.wi],W=this.W,k=dt?1-Math.exp(-dt/9):1,s=dt?1-Math.exp(-dt/18):1;for(const n of['fog','rain','wet','lvl','wind','sun','cl'])W[n]=lerp(W[n],T[n],n=='lvl'||n=='wet'?s:k);for(let i=0;i<3;i++){W.sky[i]=lerp(W.sky[i],T.sky[i],k);W.fc[i]=lerp(W.fc[i],T.fc[i],k)}U.uFogD.value=W.fog;U.uRain.value=W.rain;U.uWet.value=W.wet;U.uLevel.value=W.lvl;U.uWind.value=W.wind;U.uSky.value.fromArray(W.sky);U.uFogC.value.fromArray(W.fc);U.uSpec.value=W.sky[1]/.6;this.sky.material.uniforms.uCl.value=W.cl;this.sun.intensity=W.sun}
+ weather(dt){const T=WEATHER[this.wi],W=this.W,k=dt?1-Math.exp(-dt/9):1,s=dt?1-Math.exp(-dt/18):1;for(const n of['fog','rain','wet','lvl','wind','sun','cl'])W[n]=lerp(W[n],T[n],n=='lvl'||n=='wet'?s:k);for(let i=0;i<3;i++){W.sky[i]=lerp(W.sky[i],T.sky[i],k);W.fc[i]=lerp(W.fc[i],T.fc[i],k)}U.uFogD.value=W.fog;U.uRain.value=W.rain;U.uWet.value=W.wet;U.uLevel.value=W.lvl;U.uWind.value=W.wind;U.uSky.value.fromArray(W.sky);U.uFogC.value.fromArray(W.fc);if(this.dusk>0){const q=this._dk??=new THREE.Color;q.setRGB(.13,.155,.20).lerp(this._one??=new THREE.Color(1,1,1),1-this.dusk);U.uSky.value.multiply(q);U.uFogC.value.multiply(q)}U.uSpec.value=W.sky[1]/.6*(1-.8*this.dusk);this.sky.material.uniforms.uCl.value=W.cl;this.sun.intensity=W.sun*(1-this.dusk)}
  /** the street lamps, three groups, each on one of the line boxes; `lights` are the points the pool of lights may move to */
  buildStreet(scene,A){const S=this.street={bulbs:[],lights:[],k:[0,0,0],on:[false,false,false],t:[9,9,9],mats:[0,1,2].map(()=>new THREE.MeshBasicMaterial({color:0x101010}))},g=new THREE.PlaneGeometry(.46,.18).rotateX(Math.PI/2);
   A.lampHeads.forEach(([p,ry],i)=>{const f=[1,1,0,1,2,0,1,2,0,1][i],b=new THREE.Mesh(g,S.mats[f]);b.position.copy(p);b.rotation.y=ry;b.userData.noVis=true;scene.add(b);S.bulbs.push(b);S.lights.push({at:V(p.x,p.y-.35,p.z),f})});
@@ -143,6 +150,12 @@ export class ZoneWorld{
   this.lampT-=dt;const c=this.cam.position;if(this.lampT<0){this.lampT=.25;const up=c.y>FLOOR-.2,out=!this.inside,near=(this.near||out)?[...(out&&p>.02?this.street.lights.filter(l=>this.street.on[l.f]):[]),...this.place.lights.filter(l=>l.to>0||l.v>.01),...L.lights.filter(l=>(p>.02||l.to>0||l.v>.01)&&(out||(l.at.y>FLOOR)==up))].filter(l=>l.f!==undefined||this.seen(l)>.01).map(l=>({l,d:l.at.distanceToSquared(c)})).sort((a,b)=>a.d-b.d).slice(0,this.lamps.length).map(q=>q.l):[];const free=near.filter(l=>!this.lamps.some(q=>q.userData.at===l));for(const q of this.lamps)if(!near.includes(q.userData.at))q.userData.next=free.shift()??null;else q.userData.next=undefined}
   for(const q of this.lamps){const u=q.userData,go=u.next!==undefined;u.k=clamp(u.k+(go?-1:1)*dt*5);if(go&&u.k<=0){u.at=u.next;u.next=undefined;if(u.at)q.position.copy(u.at.at)}const a=u.at,st=a?.f!==undefined;q.distance=st?17:a?.dist??9.5;q.color.setHex(st?0xffd9a0:a?.hex??0xdfeadf);q.intensity=!a?0:ease(u.k)*(st?p*(a.w??34)*this.street.k[a.f]:(a.w??7.5)*this.level(a)*this.seen(a))}this.lightStreet(dt)
   this.glow.intensity=warm*1.5*this.near}
+ /** how bright it is in the air of a room whose light is counted */
+ glare(p){const q=this.baked?.lit(p),s=U.uSky.value;return q?q[0]*(s.r+s.g+s.b)/3*U.uDim.value+q[1]*.95:0}
+ /** soft dark patches under what can be pushed, under him and under the thin one: the fourteen nearest */
+ patches(c){const L=(this._loose??=this.small.filter(e=>this.P.dyn.some(d=>d.o===e.o)).map(e=>({e,p:V(),d:0})));const out=U.uCap.value;let n=0;if(this.baked?.lit(c)){for(const l of L){l.p.copy(l.e.low).applyMatrix4(l.e.o.matrixWorld);l.d=l.p.distanceToSquared(c)}L.sort((a,b)=>a.d-b.d);out[n++].set(c.x,Math.max(.4,c.y-1.05),c.z,.26);const t=this.beasts?.thin.root;if(t?.visible)out[n++].set(t.position.x,t.position.y+.45,t.position.z,.34);for(const l of L){if(n>=(this.quality==='low'?7:14)||l.d>49||!l.e.o.visible)break;out[n++].set(l.p.x,l.p.y,l.p.z,Math.min(.40,l.e.r*.62))}}U.uCapN.value=n}
+ /** the same by the name of the lamp */
+ tube(id){const l=(this._tubes??=new Map(this.inn.lights.map(l=>[l.id,l]))).get(id);return l?this.level(l):0}
  /** how bright a lamp burns now: the current of the whole house, or its own switch */
  level(l){return(l.n!==undefined?Math.max(this.power,l.v):l.v)*(l.sag??1)}
  /** A wall does not stop these lamps, so a lamp behind a shut door gives nothing: 0..1. Every room opens into the halls ('hall'), the halls through lock A into the open. */
@@ -174,16 +187,19 @@ export class ZoneWorld{
   if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
   const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
   this.here=this.roomOf(c);{const D=this.place.doors,k=this.here==='locka'?1-clamp((D.gateA.angle+D.lockA.angle)/.12):this.here==='lockb'?1-clamp((D.gateB.angle+D.lockB.angle)/.12):0;U.uLock.value=k;this.dim=cut?this.dimTo:lerp(this.dim,this.dimTo,1-Math.exp(-dt*1.6));U.uDim.value=1-.90*this.dim;this.fogDim=ins?1-.72*this.dim:1}
-  this.electric(dt);this.beasts?.shade(first?1:dt);if(view.torch){const h=this.look(2.4),d=h?h.h.timeOfImpact:2.4,g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
+  this.electric(dt);this.baked?.update(ease(clamp(this.leafOf.lecture.angle/1.4)),id=>this.tube(id),first);this.beasts?.shade(first?1:dt);const far=view.torch?this.look(15):null;if(view.torch){const d=Math.min(2.4,far?far.h.timeOfImpact:2.4),g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
   // pale skin right before the lamp would burn out: the iris closes on him as well
   {const b=this.beasts?.thin.root;let k=1;if(b?.visible){const d=Math.hypot(b.position.x-c.x,b.position.z-c.z);k=lerp(.16,1,clamp((d-.8)/4.2))}this.pale=lerp(this.pale??1,k,1-Math.exp(-dt*9))}
   this.fl.intensity=30*(view.torch??0)*this.stop*this.pale;
+  // the place it falls on throws a little of it back into the room
+  if(far){const d=far.h.timeOfImpact,q=this.tmp.copy(this.dir).multiplyScalar(Math.max(.1,d-.2)).add(c),y=q.y%FH-Y0,a=!ins?[.10,.10,.07]:far.e?[.24,.23,.21]:y<.25?[.14,.13,.115]:y>3?[.27,.26,.235]:y<1.55?[.10,.155,.125]:[.40,.385,.34],k=this.fl.intensity*.40/Math.PI;U.uBnc.value.lerp(q,cut||U.uBnc.value.distanceToSquared(q)>4?1:1-Math.exp(-dt*12));U.uBncC.value.lerp(this._bn??=new THREE.Color,1);this._bn.setRGB(a[0]*k,a[1]*k*.94,a[2]*k*.82)}else U.uBncC.value.setRGB(0,0,0);
   this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
   const want=view.fov??70+(pl.run&&pl.speed>3?4:0);if(Math.abs(cam.fov-want)>.02){cam.fov=view.fov!==undefined?want:cam.fov+(want-cam.fov)*Math.min(1,dt*5);cam.updateProjectionMatrix()}
-  this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();r.shadowMap.needsUpdate=true}
-  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));r.toneMappingExposure=this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.power*clamp((this.ex-1)/.45));U.uFogC.value.multiplyScalar(this.fogDim);U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
+  this.shT-=dt;r.shadowMap.autoUpdate=false;if(this.shT<=0||first){this.shT=.7;const g=64/this.Q.sh*8,x=Math.round(c.x/g)*g,z=Math.round(c.z/g)*g,ax=V(.38,.84,.32).normalize();this.sun.target.position.set(x,0,z);this.sun.position.set(x,0,z).addScaledVector(ax,70);this.sun.updateMatrixWorld();this.sun.target.updateMatrixWorld();this.sun.shadow.needsUpdate=r.shadowMap.needsUpdate=true}if(!LITE&&this.fl.intensity>.01)this.fl.shadow.needsUpdate=r.shadowMap.needsUpdate=true;
+  r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),L=q?this.glare(c)+this.fl.intensity*.004:.33,want=clamp(Math.pow(.33/(L+.035),.34),.82,1.75);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)))}
+  this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0042:.0026));r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
   if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}

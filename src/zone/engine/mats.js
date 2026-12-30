@@ -4,7 +4,12 @@ import {fbm} from './util.js';
 export const U={uTime:{value:0},uWet:{value:.5},uLevel:{value:.0},uRain:{value:0},uWind:{value:.5},
  uFogD:{value:.012},uFogC:{value:new THREE.Color(.56,.6,.62)},uSky:{value:new THREE.Color(.6,.64,.68)},
  uVis:{value:null},uVisMin:{value:new THREE.Vector3()},uVisSize:{value:new THREE.Vector3(1,1,1)},uNoise:{value:null},uH:{value:null},
- uRefl:{value:null},uReflM:{value:new THREE.Matrix4()},uReflOn:{value:0},uRes:{value:new THREE.Vector2(1,1)},uSpec:{value:1},uFrame:{value:0},uBias:{value:0},/* 1: he stands in a lock with both doors shut, and no light of the place outside is seen */uLock:{value:0},/* the sky inside: less than 1 where the lamps of the corridor have gone out */uDim:{value:1}};
+ uRefl:{value:null},uReflM:{value:new THREE.Matrix4()},uReflOn:{value:0},uRes:{value:new THREE.Vector2(1,1)},uSpec:{value:1},uFrame:{value:0},uBias:{value:0},/* 1: he stands in a lock with both doors shut, and no light of the place outside is seen */uLock:{value:0},/* the sky inside: less than 1 where the lamps of the corridor have gone out */uDim:{value:1},
+ /* the light counted beforehand (loop/light): how much of the sky and of the lamps falls on the walls of the trial rooms, from which side; the same in the air for all that moves */
+ uLm:{value:null},uLs:{value:null},uPv:{value:null},uLOn:{value:0},uZa:{value:new THREE.Vector3},uZb:{value:new THREE.Vector3},uZ0:{value:new THREE.Matrix3},uZ1:{value:new THREE.Matrix3},uTube:{value:new THREE.Color(.86,1,.88)},
+ /* what the camera lamp throws back from the place it falls on */uBnc:{value:new THREE.Vector3},uBncC:{value:new THREE.Color(0,0,0)},
+ /* the room the pictures of reflections were taken in: its middle, half its size; w: is there one */uBoxC:{value:new THREE.Vector4},uBoxH:{value:new THREE.Vector3()},
+ /* loose things and living ones: a soft dark patch on the floor under each (middle, size) */uCap:{value:Array.from({length:14},()=>new THREE.Vector4)},uCapN:{value:0}};
 export const HSPAN=150;
 export function makeNoise(){const n=256,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,u=x/n,v=y/n;
   d[i]=255*fbm(u*8,v*8,5,8);d[i+1]=255*fbm(u*16+40,v*16+80,4,16);d[i+2]=255*fbm(u*64,v*64,2,64);d[i+3]=255*fbm(u*4+20,v*4+4,6,4)}
@@ -16,6 +21,14 @@ vec4 visAt(vec3 p,float l){ vec3 q=(p-uVisMin)/uVisSize; vec3 e=smoothstep(vec3(
 vec3 fogApply(vec3 c,vec3 wp,vec3 cam){ vec3 v=wp-cam; float d=length(v); float H=38.; float a=exp(-max(cam.y,0.)/H); float dy=v.y/H; float I=abs(dy)>1e-3?(1.-exp(-dy))/dy:1.;
   float n=texture(uNoise,wp.xz*.006+vec2(uTime*.0035,uTime*.0012)).a; float low=exp(-max(wp.y,0.)*.35)*.5; float od=uFogD*d*a*I*(.72+.7*n)+uFogD*low*smoothstep(8.,60.,d)*n*5.;
   float f=1.-exp(-od); return mix(c,uFogC*(1.+.10*clamp(v.y/max(d,1.),-.2,1.)),f);}
+`;
+/** light counted beforehand. Every value is a share of the open sky or of a burning lamp; E: flat .5*V.x + V.yzw along the normal, as in visAt */
+const LIGHT=`
+uniform highp sampler3D uPv; uniform float uLOn; uniform vec3 uZa,uZb,uTube,uBnc,uBncC; uniform mat3 uZ0,uZ1; uniform vec4 uBoxC; uniform vec3 uBoxH;
+// two grids lie side by side in one block of 18 x 14 x 39 points: the room, the corridor; below the sky, above the lamps
+void pvAt(vec3 p,out vec4 S,out vec4 L){ bool room=p.x<54.70; mat3 Z=room?uZ0:uZ1; vec3 q=clamp((p-Z[0])/Z[1],0.,1.),t=q*(Z[2]-1.)+.5; if(!room)t.x+=13.; vec3 d=vec3(18.,14.,39.); S=textureLod(uPv,t/d,0.); t.y+=7.; L=textureLod(uPv,t/d,0.); }
+vec3 boxed(vec3 r){ vec3 p=vWp-uBoxC.xyz; if(uBoxH.x<=0.||any(greaterThan(abs(p),uBoxH*1.04)))return r; vec3 t=(sign(r)*uBoxH*1.05-p)/(abs(r)+1e-4)*sign(r); return normalize(p+r*min(t.x,min(t.y,t.z))); }
+float inZone(vec3 p){ if(uLOn<.5||any(lessThan(p,uZa))||any(greaterThan(p,uZb)))return 0.; return p.x<54.70?step(9.,p.z)*step(p.z,19.1):smoothstep(6.,9.,p.z); }
 `;
 const VERT_HEAD=`varying vec3 vWp; varying vec3 vWn; varying vec3 vOp; varying float vIid; uniform float uTime,uWind;
 `;
@@ -34,18 +47,26 @@ const VERT_POS=`
 `;
 /** Patch a MeshStandardMaterial: o={color,rough,normal,vhead,vert,head,uniforms,wind,flex,foliage,porous,wetK,key} */
 /** the light engine (Yandex Games; `?engine=lite` while developing): no picture is built up over frames, so nothing may be drawn as moving noise */
+/** what a material was made with, for its twin that takes its light from the map */
+const MADE=new WeakMap;
+/** the same surface for a wall that has its place on the map of light */
+export const lit=m=>{const o=MADE.get(m);return o?LITS.get(m)??(LITS.set(m,patch(new THREE.MeshStandardMaterial({map:m.map,normalMap:m.normalMap,roughnessMap:m.roughnessMap,roughness:m.roughness,normalScale:m.normalScale,color:m.color,metalness:m.metalness}),{...o,lm:true})),LITS.get(m)):m};
+const LITS=new WeakMap;
 export const LITE=import.meta.env.MODE==='yandex'||import.meta.env.DEV&&typeof location!=='undefined'&&location.search.includes('engine=lite');
 export function patch(m,o={}){
- m.defines={...(m.defines||{})}; if(o.wind){m.defines.WIND='';m.defines.WAMP=o.wind.toFixed(4);m.defines.FLEX=o.flex||'max(position.y,0.)'}
+ MADE.set(m,o);m.defines={...(m.defines||{})};if(o.lm)m.defines.LM=''; if(o.wind){m.defines.WIND='';m.defines.WAMP=o.wind.toFixed(4);m.defines.FLEX=o.flex||'max(position.y,0.)'}
  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,o.uniforms||{});
-  s.vertexShader=VERT_HEAD+(o.vhead||'')+'\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.vert||'')).replace('#include <project_vertex>','#include <project_vertex>'+VERT_POS);
-  let f='precision highp sampler3D;\nvarying vec3 vWp; varying vec3 vWn; varying vec3 vOp; varying float vIid;\n'+COMMON+(o.head||'')+'\n'+s.fragmentShader;
+  s.vertexShader=VERT_HEAD+(o.lm?'attribute vec2 uvl; varying vec2 vUl;\n':'')+(o.vhead||'')+'\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.lm?'vUl=uvl;':'')+(o.vert||'')).replace('#include <project_vertex>','#include <project_vertex>'+VERT_POS);
+  let f='precision highp sampler3D;\nvarying vec3 vWp; varying vec3 vWn; varying vec3 vOp; varying float vIid;\n'+COMMON+(LITE?'':LIGHT)+(o.lm?'varying vec2 vUl; uniform sampler2D uLm,uLs; uniform vec4 uCap[14]; uniform int uCapN;\n':'')+(o.head||'')+'\n'+s.fragmentShader;
   if(o.a2c)f=f.replace('#include <alphatest_fragment>',`{ float md=${o.texSize||'1024.'}; vec2 dx=dFdx(vMapUv*md),dy=dFdy(vMapUv*md); float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); float al=diffuseColor.a; float sh=(al-.4)/max(fwidth(al),.02)+.5; ${LITE?'float ig=.5; al=clamp((al*(1.+.12*lod)-.45)/max(fwidth(al),.25)+.5,0.,1.);':`al=mix(clamp(sh,0.,1.),clamp(al*(1.05+.10*lod),0.,1.),smoothstep(.0,1.2,lod)); float ig=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uFrame,vec2(.06711056,.00583715))));`} al=clamp(al+(ig-.5)*.24*step(.02,al),0.,1.); if(al<${o.hard?'ig*.9+.05':'.09'})discard; diffuseColor.a=${o.hard?'1.':'al'}; }`);
   f=f.replace('#include <map_fragment>',THREE.ShaderChunk.map_fragment.replace('vMapUv )','vMapUv, uBias )')).replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv )','vNormalMapUv, uBias )')+'\n#include <normal_fragment_maps>');
   // the camera lamp: no edge to its circle, and round it the faint light its glass throws aside
-  f=f.replace('#include <lights_pars_begin>',THREE.ShaderChunk.lights_pars_begin.replace('return smoothstep( coneCosine, penumbraCosine, angleCosine );','float core=smoothstep(coneCosine,penumbraCosine,angleCosine),side=smoothstep(.25,1.,angleCosine); return core*core*(1.3-.3*core)+.035*side*side;'));
+  f=f.replace('#include <lights_pars_begin>',THREE.ShaderChunk.lights_pars_begin.replace('return smoothstep( coneCosine, penumbraCosine, angleCosine );','float core=smoothstep(coneCosine,penumbraCosine,angleCosine),side=smoothstep(.25,1.,angleCosine); float ring=1.+.03*sin(angleCosine*angleCosine*190.)*core*(1.-core)*4.; return ring*(core*core*(1.3-.3*core)+.35*core*core*core*core*core*core)+.022*side*side;'));
+  if(!LITE)f=f.replace('#include <envmap_physical_pars_fragment>',THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );','reflectVec = boxed( inverseTransformDirection( reflectVec, viewMatrix ) );'));
+  // the lamps of the house give their spread light through the map; what is left of them here is the gleam
+  if(!LITE)f=f.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo\([^;]+;)([\s\S]*?)(RE_Direct\([^;]+;)/,'$1$2 { vec3 dd=reflectedLight.directDiffuse,ds=reflectedLight.directSpecular; $3 if(abs(pointLight.distance-9.5)<.01){ reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dd,LW); reflectedLight.directSpecular=mix(reflectedLight.directSpecular,mix(ds,reflectedLight.directSpecular,LG),LW); } }'));
   const por=(o.porous??.45).toFixed(3), wk=(o.wetK??1).toFixed(3);
-  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; vec4 V0=visAt(vWp+vWn*.62,0.); vec4 V1=visAt(vWp+vWn*1.2,2.6); V0=mix(V0,vec4(.055,0.,.014,0.),uLock); V1=mix(V1,vec4(.055,0.,.014,0.),uLock); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
+  f=f.replace('#include <color_fragment>',(o.noVC?'':'#include <color_fragment>')+(o.foliage?'\n{float nd=distance(vWp,cameraPosition);if(nd<1.15&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(.45,1.15,nd))discard;}':'')+`\nfloat gRough=-1.,gMetal=-1.; ${LITE?'':`float LW=inZone(vWp),LG=1.; vec4 PS=vec4(0.),PL=vec4(0.); ${o.lm?'vec4 L0=vec4(0.),L1=vec4(0.); if(LW>0.){L0=texture(uLm,vUl);L1=texture(uLs,vUl);LG=clamp(L0.y*2.5,0.,1.);}':'if(LW>0.){pvAt(vWp+normalize(vWn)*.08,PS,PL);LG=clamp(PL.x*1.2,0.,1.);}'} `}vec4 V0=vec4(0.),V1=vec4(0.); ${LITE?'':'if(LW<.999)'}{ V0=visAt(vWp+vWn*.62,0.); V1=visAt(vWp+vWn*1.2,2.6); } V0=mix(V0,vec4(.055,0.,.014,0.),uLock); V1=mix(V1,vec4(.055,0.,.014,0.),uLock); float wetG=uWet*smoothstep(.12,.6,V0.x)*${wk}; vec3 WN=normalize(vWn)*(${o.foliage?'true':'gl_FrontFacing'}?1.:-1.);\n`+(o.color||'')+`\n diffuseColor.rgb*=mix(1.,1.-${por},wetG);`);
   f=f.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n if(gRough>=0.)roughnessFactor=gRough; ${o.rough||''} roughnessFactor=mix(roughnessFactor,roughnessFactor*.42+.04,wetG*(.45+.55*clamp(WN.y,0.,1.)));`);
   f=f.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>\n if(gMetal>=0.)metalnessFactor=gMetal;`);
   f=f.replace('#include <normal_fragment_maps>',`\n${o.foliage?'normal=normalize((viewMatrix*vec4(normalize(vWn),0.)).xyz);':''}${o.normal||''}`);
@@ -53,12 +74,20 @@ export function patch(m,o={}){
   { vec3 nw=inverseTransformDirection(geometryNormal,viewMatrix); ${o.foliage?'nw=normalize(mix(normalize(vWn),vec3(0.,1.,0.),.45));':''}
     float E=max(0.,.5*V0.x+dot(V0.yzw,nw)); float up=.5-.5*nw.y;
     vec3 bounce=vec3(.15,.145,.13)*(V0.x*.7+.2*V1.x)*(.35+up)+vec3(.040,.041,.042)*V1.x;
-    float gao=1.; ${o.ao||''}
+    float gao=1.; ${o.lm?'if(WN.y>.5)for(int i=0;i<uCapN;i++){ vec3 q=uCap[i].xyz-vWp; float d2=dot(q,q),r=uCap[i].w; gao*=1.-min(.85,max(0.,q.y)/sqrt(d2)*r*r/d2); }':''} ${o.ao||''}
     iblIrradiance=PI*uDim*uSky*(E+bounce+.0035)*gao; irradiance*=0.;
-    vec3 rw=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); float so=clamp(.5*V0.x+dot(V0.yzw,rw)*1.05,0.,1.); so=mix(so,so*so,.35); radiance*=(so*gao+.02*V1.x)*uSpec*mix(.35,1.,smoothstep(-.35,.15,rw.y)); ${o.foliage?'radiance*=.3;':''}${o.spec||''} }`);
+${LITE?'':`    vec3 LE=vec3(0.); if(LW>0.){ ${o.lm?`
+      // three sides of a wall: from each of them the share of the light that comes is known
+      vec3 a=abs(WN),N=a.y>.5?vec3(0.,sign(WN.y),0.):a.x>a.z?vec3(sign(WN.x),0.,0.):vec3(0.,0.,sign(WN.z)),tt=abs(N.y)>.5?vec3(1.,0.,0.):vec3(0.,1.,0.),ss=cross(N,tt); float u=dot(nw,N)*.57735,v=dot(nw,tt),w=dot(nw,ss);
+      vec3 b=max(vec3(u+v*.8165,u-v*.40825+w*.70711,u-v*.40825-w*.70711),0.); b*=b; b/=max(b.x+b.y+b.z,1e-3);
+      float es=3.*L0.x*dot(b,vec3(L1.xy,1.-L1.x-L1.y)),el=3.*L0.y*dot(b,vec3(L1.zw,1.-L1.z-L1.w)); LE=uSky*uDim*es*mix(vec3(1.),vec3(.88,1.06,.95),L0.z)+uTube*el*mix(vec3(1.),vec3(.86,1.08,.92),L0.w);`:`
+      LE=uSky*uDim*max(0.,.5*PS.x+dot(PS.yzw,nw))+uTube*max(0.,.5*PL.x+dot(PL.yzw,nw));`}
+      iblIrradiance=mix(iblIrradiance,PI*LE*gao,LW); }
+    { vec3 q=uBnc-vWp; float d2=dot(q,q); iblIrradiance+=uBncC*max(0.,(dot(nw,q)/sqrt(d2+.01)+.25)/1.25)/(.6+d2); }`}
+    vec3 rw=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); float so=clamp(.5*V0.x+dot(V0.yzw,rw)*1.05,0.,1.); so=mix(so,so*so,.35); radiance*=(so*gao+.02*V1.x)*uSpec*mix(.35,1.,smoothstep(-.35,.15,rw.y))${LITE?'':'*(1.-LW)+LW*uSpec*min(dot(LE,vec3(.33))*uBoxC.w,1.6)*gao'}; ${o.foliage?'radiance*=.3;':''}${o.spec||''} }`);
   f=f.replace('#include <fog_fragment>','').replace('#include <opaque_fragment>',`#include <opaque_fragment>\n gl_FragColor.rgb=fogApply(gl_FragColor.rgb,vWp,cameraPosition);`);
   s.fragmentShader=f; m.userData.shader=s;};
- const k=JSON.stringify([o.color,o.rough,o.normal,o.vert,o.head,o.wind,o.flex,o.foliage,o.porous,o.wetK,o.ao,o.spec,o.a2c,o.hard,o.noVC,o.texSize]); m.customProgramCacheKey=()=>k; m.fog=false; return m}
+ const k=JSON.stringify([o.color,o.rough,o.normal,o.vert,o.head,o.wind,o.flex,o.foliage,o.porous,o.wetK,o.ao,o.spec,o.a2c,o.hard,o.noVC,o.texSize,o.lm]); m.customProgramCacheKey=()=>k; m.fog=false; return m}
 
 const TL=new THREE.TextureLoader(); 
 /** Every picture the world waits for. What did not come (the network broke) is asked for again at the next try instead of failing for ever. */

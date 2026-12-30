@@ -3,6 +3,7 @@ import {EffectComposer,RenderPass,EffectPass,BloomEffect,ToneMappingEffect,ToneM
 import {N8AOPostPass} from 'n8ao';
 import {Temporal} from './taa.js';
 import {U} from './mats.js';
+import {Beam} from '../../loop/light/beam.js';
 const FR=`uniform float uVhs,uExpo,uT,uFade; uniform vec2 uPx;
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 smpl(vec2 u){return texture2D(inputBuffer,clamp(u,0.,1.)).rgb;}
@@ -13,10 +14,10 @@ void mainImage(const in vec4 ic,const in vec2 uv0,out vec4 oc){ vec2 uv=uv0; vec
  float l=dot(col,vec3(.3,.59,.11)); col=mix(vec3(l),col,1.05); col=clamp((col-.42)*1.17+.428,0.,1.); col=mix(col,col*col*(3.-2.*col),.42); col=col*.985+.008*(1.-col); col*=mix(vec3(.965,1.,1.0),vec3(1.025,1.,.955),smoothstep(.1,.8,l)); col*=1.-smoothstep(.16,.62,r2)*.55; col+=(fract(sin(dot(floor(uv0/uPx),vec2(12.9898,78.233))+fract(uT*1.31)*91.7)*43758.5453)-.5)*mix(.008,.011,l); oc=vec4(col*uFade,1.); }`;
 class Final extends Effect{constructor(){super('Final',FR,{attributes:EffectAttribute.CONVOLUTION,uniforms:new Map([['uVhs',new THREE.Uniform(0)],['uExpo',new THREE.Uniform(1)],['uT',new THREE.Uniform(0)],['uFade',new THREE.Uniform(0)],['uPx',new THREE.Uniform(new THREE.Vector2(.001,.001))]])})}}
 /** scene (small) -> occlusion (small) -> temporal upscale -> bloom, tone, film finish (full size) */
-export function makePost(r,scene,cam,Q){const hf={type:THREE.HalfFloatType};const A=new THREE.WebGLRenderTarget(4,4,{...hf,depthTexture:new THREE.DepthTexture(4,4,THREE.UnsignedIntType)}),B=new THREE.WebGLRenderTarget(4,4,{...hf,depthBuffer:false}),T=new Temporal(r,cam);let ao=null;
+export function makePost(r,scene,cam,Q){const hf={type:THREE.HalfFloatType};const A=new THREE.WebGLRenderTarget(4,4,{...hf,depthTexture:new THREE.DepthTexture(4,4,THREE.UnsignedIntType)}),B=new THREE.WebGLRenderTarget(4,4,{...hf,depthBuffer:false}),T=new Temporal(r,cam),beam=Q.ao?new Beam(r):null;let ao=null;
  if(Q.ao){ao=new N8AOPostPass(scene,cam,64,64);const k=ao.configuration;k.aoRadius=.9;k.distanceFalloff=.6;k.intensity=1.55;k.color=new THREE.Color(0,0,0);k.halfRes=Q.ao<3;k.depthAwareUpsampling=true;k.gammaCorrection=false;k.transparencyAware=false;ao.autoDetectTransparency=false;ao.setQualityMode('Low');k.denoiseSamples=Q.ao>2?8:6;k.denoiseRadius=10;ao.setDepthTexture(A.depthTexture)}
  const c=new EffectComposer(r,{frameBufferType:THREE.HalfFloatType,multisampling:0,depthBuffer:false});const bl=new BloomEffect({intensity:.32,luminanceThreshold:.72,luminanceSmoothing:.35,mipmapBlur:true,radius:.75,levels:6}),tm=new ToneMappingEffect({mode:ToneMappingMode.AGX});const p1=new EffectPass(cam,bl,tm),f=new Final;c.addPass(p1);c.addPass(new EffectPass(cam,f));let H=null;const pr=p1.render.bind(p1);p1.render=(rr,i,o,...a)=>pr(rr,H,o,...a);
- const P={c,f:f.uniforms,ao,T,frame:0,rt:A,
+ const P={c,f:f.uniforms,ao,T,beam,frame:0,rt:A,
   size(w,h,dpr,scale){r.setPixelRatio(dpr);c.setSize(w,h,false);const ow=Math.floor(w*dpr),oh=Math.floor(h*dpr);this.inner(ow,oh,scale);f.uniforms.get('uPx').value.set(1/ow,1/oh)},
-  inner(ow,oh,scale){const iw=Math.max(8,Math.round(ow*scale)),ih=Math.max(8,Math.round(oh*scale));this.o=[ow,oh];A.setSize(iw,ih);B.setSize(iw,ih);ao?.setSize(iw,ih);T.size(iw,ih,ow,oh);U.uBias.value=Math.log2(Math.min(1,scale))-.35;this.in=[iw,ih]},
-  render(dt){U.uFrame.value=(this.frame=(this.frame+1)%64);T.begin();r.setRenderTarget(A);r.clear();r.render(scene,cam);let col=A.texture;if(ao&&ao.enabled!==false){ao.render(r,A,B,dt);col=B.texture}H=T.end(col,A.depthTexture);c.render(dt)}};return P}
+  inner(ow,oh,scale){const iw=Math.max(8,Math.round(ow*scale)),ih=Math.max(8,Math.round(oh*scale));this.o=[ow,oh];A.setSize(iw,ih);B.setSize(iw,ih);ao?.setSize(iw,ih);beam?.size(iw,ih);T.size(iw,ih,ow,oh);U.uBias.value=Math.log2(Math.min(1,scale))-.35;this.in=[iw,ih]},
+  render(dt){U.uFrame.value=(this.frame=(this.frame+1)%64);T.begin();r.setRenderTarget(A);r.clear();r.render(scene,cam);let col=A.texture;if(ao&&ao.enabled!==false){ao.render(r,A,B,dt);col=B.texture;beam?.draw(cam,B,A.depthTexture)}H=T.end(col,A.depthTexture);c.render(dt)}};return P}
