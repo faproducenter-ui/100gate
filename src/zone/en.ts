@@ -1,5 +1,32 @@
 /** The English twin of every Russian text of the game (lang.ts). lang.test.ts fails when one is missing. */
 export const EN:Record<string,string>={
+  // the photographs
+  'Снимок: ЛКМ':'Photograph: LMB',
+  'Снимок: кнопка справа':'Photograph: the button on the right',
+  'КАДР':'FRAME',
+  'Снимок':'Photograph',
+  'Снимки':'Photographs',
+  'Плёнку перематывают, а они остаются.':'The tape is wound back, but they stay.',
+  'смотреть':'look',
+  'Пока ни одного. Поднять камеру и нажать спуск.':'None yet. Raise the camera and press the shutter.',
+  'Снимок не сохранился':'The photograph was not kept',
+  'новее':'newer',
+  'раньше':'older',
+  'стереть':'wipe',
+  'стереть навсегда?':'wipe for ever?',
+  'назад':'back',
+  'Улики':'Evidence',
+  'Дело':'Case',
+  'Эхо':'The Echo',
+  'Мокрые следы у двери. Носками к выходу. Размер мой.':'Wet prints by the door. Toes to the way out. My size.',
+  'Десять подписей в табеле. Дни разные, рука одна.':'Ten signatures on the timesheet. Different days, one hand.',
+  'Ладонь на окне столовой. Снаружи. Между стеклом и решёткой.':'A palm on the canteen window. From outside. Between the glass and the bars.',
+  'Тёплое пятно на стене. Мой рост, мой рюкзак.':'A warm patch on the wall. My height, my backpack.',
+  'Дверь ещё помнит руку. Её толкали за минуту до меня.':'The door still remembers a hand. Someone pushed it a minute before me.',
+  'Проход № 1. Записан 3 декабря в 03:12. Шаг, рост и голос сняты полностью. Лицо не прочиталось.':'Passage No. 1. Recorded on December 3 at 03:12. Step, height and voice taken in full. The face could not be read.',
+  'Лента кончилась, а запись нет. Она ходит по коридору и повторяет, что услышит, на секунду позже. Своего у неё ничего нет.':'The tape ended, the recording did not. It walks the corridor and repeats what it hears, a second late. It has nothing of its own.',
+  'Проверить просто: остановиться. Она сделает лишний шаг.':'It is easy to check: stop. It will take one step too many.',
+  'В графе «Чей проход» пусто. Карандашом приписано: «Спросить у того, кто это читает».':'The box “Whose passage” is empty. Added in pencil: “Ask whoever is reading this”.',
   // the bag
   'Тетрадь':'Notebook','Что велено, что сделано, что найдено.':'What was ordered, what is done, what was found.','Термос с чаем':'Flask of tea','Пусто. Новый нальют после смены.':'Empty. It is filled again after the shift.','выпить глоток':'take a sip','Уже прочитано. Можно перечитать.':'Read already. You can read it again.','вставить в камеру':'put it into the camera','Плёнка №':'Tape No.','Записал тот, кто снимал здесь до вас.':'Recorded by whoever filmed here before you.','слушать':'listen','Убрать сумку':'Pack the bag',
   // the shifts and the first gates

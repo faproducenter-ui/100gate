@@ -30,6 +30,12 @@ import {spoken} from '../film/said';
 import {badAir,FILM_SECONDS,LIMIT,LUNG_SECONDS,warning} from '../loop/hazards';
 import {alarm} from '../loop/scanner';
 import {CHARMS,grip,newCharm,show,type Kind} from '../loop/charm';
+import {album,blobOf,nextNumber,ROOM,used,type Photo} from '../loop/photos';
+import {Viewfinder,type Aim} from '../loop/viewfinder';
+import {Unseen} from '../loop/unseen';
+import {Glimpses,mayHaunt} from '../loop/glimpses';
+import {MARK_AT} from '../loop/marks';
+import {lockPoint} from '../loop/place';
 import {Later,Ending,isTouch,Key,keyLabel,Menu,Note,prepareMenu,type Frame} from '../loop/Menu';
 import {Sheet,CamOverlay,Corner,Hints,Markers,Prompt,Title,TouchControls,type Mark} from './ui';
 import {getLang,pickLang,setLang,tr} from './lang';
@@ -41,7 +47,7 @@ const LOOK=.0021,LOOK_TOUCH=.0042;
 const SHRINK=[1,.86,.74,.62];
 type Mode='loading'|'title'|'film'|'play'|'error';
 type View={/** the things on the cloth: what is pointed at, held, read */bag?:BagShown;reading?:string;mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;/** the end of the film: his own camera runs already */filmRec:boolean;/** the story in one breath, for those who skipped the film */card:string;
-  /** what the bracelet counts; 0: not shown */pulse:number;fear:number;/** the order is before the eyes */sheet:boolean;breathing:boolean;/** the gate he has just come to, large for two seconds */number:number;tea:number;/** the gates that are ready are behind him */over:boolean;/** a game from before the shifts lies on this device */oldSave:boolean;/** both hands are full */loaded:boolean};
+  /** what the bracelet counts; 0: not shown */pulse:number;fear:number;/** the order is before the eyes */sheet:boolean;breathing:boolean;/** the gate he has just come to, large for two seconds */number:number;tea:number;/** the gates that are ready are behind him */over:boolean;/** the camera is before his eyes */up:boolean;/** a game from before the shifts lies on this device */oldSave:boolean;/** both hands are full */loaded:boolean};
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const fresh=()=>newZoneSave(START);
@@ -59,7 +65,7 @@ let greeted=false;
 function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null),face=useRef<HTMLDivElement>(null);
   const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{}),bagRef=useRef<Bag|undefined>(undefined);
-  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:'',pulse:0,fear:0,sheet:false,breathing:false,number:0,tea:0,over:false,oldSave:false,loaded:false}));
+  const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:'',pulse:0,fear:0,sheet:false,breathing:false,number:0,tea:0,over:false,up:false,oldSave:false,loaded:false}));
 
   useEffect(()=>{
     const surface=canvas.current!,coarse=isTouch();
@@ -96,7 +102,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     let bagIn=0,bag:Bag|undefined,bagShown:BagShown|undefined,reading:string|undefined,unpacked=false,/** the bag has been told to open: until then it is only being made ready */bagUp=false,warmed:Promise<unknown>=Promise.resolve();
     const packBag=()=>{
       const w=world;if(!w||bag)return;const b=bag=new Bag(w.r,floorPicture,settings.quality==='low'?2:4);bagRef.current=b;
-      b.onChange=v=>{bagShown=v;emit();};b.onSound=(what,id)=>{const k=id.replace(/\d|:.*/g,'');if(what==='over')ui.one('paper',settings.effects,{v:.05,rate:1.5});else if(k==='switchKey')ui.jingle(settings);else ui.cue(k==='tape'?'cassette':k==='notebook'||k==='doc'?'paper':what==='take'?'take':'put',settings);};
+      b.onChange=v=>{bagShown=v;emit();};{const l=save.photos?.at(-1);if(l)void album.get(l.n).then(p=>b.photograph(p));}b.onSound=(what,id)=>{const k=id.replace(/\d|:.*/g,'');if(what==='over')ui.one('paper',settings.effects,{v:.05,rate:1.5});else if(k==='switchKey')ui.jingle(settings);else ui.cue(k==='tape'?'cassette':k==='notebook'||k==='doc'?'paper':what==='take'?'take':'put',settings);};
       warmed=b.warm().catch(e=>console.warn('[100GATE] bag',e));
     };
     const teaNow=()=>run&&!run.old?run.tea:undefined;
@@ -113,7 +119,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       else if(what==='take'&&!id)b.take();
       else if(id){
         const a=tagOf(id,save,teaNow()??0).act?.id;
-        if(a==='read'||a==='listen'||a==='task'){reading=a==='task'?a:id;ui.cue(a==='listen'?'cassette':'paper',settings);}
+        if(a==='read'||a==='listen'||a==='task'||a==='photos'){reading=a==='task'?a:id;ui.cue(a==='listen'?'cassette':'paper',settings);}
         else if(a==='battery'){const o=swapBattery(save);if(o.save!==save)ui.batterySwap(settings);save=o.save;b.put();b.lay(carried(save,teaNow()!==undefined));persist();}
         else if(a==='hand'){setHands(id==='cross'?{cross:true}:{phone:true});ui.cue('bag',settings);b.close();}
         else if(a==='tea'){run!.drink();b.put();b.lay(carried(save,true));persist();}
@@ -121,6 +127,41 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       }
       emit();
     };
+    // ---- the photographs: the tape is wound back, they stay
+    let finder:Viewfinder|undefined,unseen:Unseen|undefined,glimpses:Glimpses|undefined,camWant=false,camUp=false,busy=false,snapTold=false,tape=0;const hidden:{o:T.Object3D;id:string}[]=[];
+    /** papers that can be read on a print: what they are called in the save, where they hang, from how far they can be read */
+    const papers=():[string,T.Vector3|undefined,number][]=>{const s=world!.items.spots,n=save.shift.n;return[['guardNote',s.guardNote,2.2],['chiefNote',s.chiefNote,2.2],['orders',s.orders,3.2],['board',s.board,6],...(n<100?[['porchNote',s.porchNote,2.2],['order'+n,s.order,2],['order'+n,lockPoint('b',1,1.42,1.45),2]] as [string,T.Vector3,number][]:[])];};
+    const shoot=()=>{
+      const w=world,h=w?.hand;if(!w||!h||busy||!h.steady||paused())return;
+      const list=save.photos??[],mark=finder?.caught,eye=w.cam.position,paper=mark?undefined:papers().filter(([,p,far])=>p&&p.distanceTo(eye)<far&&w.clear(p)).map(([id,p])=>({id,g:h.find(p!,w.cam)})).filter(p=>p.g&&Math.abs(p.g.x-.5)<.32&&Math.abs(p.g.y-.5)<.34).sort((a,b)=>Math.hypot(a.g!.x-.5,a.g!.y-.5)-Math.hypot(b.g!.x-.5,b.g!.y-.5))[0]?.id;
+      const photo:Photo={n:nextNumber(list),gate:Math.min(100,save.shift.n),t:Math.floor(save.rec),...(mark?{tag:'mark:'+mark}:paper?{tag:'doc:'+paper}:{})},now=tape;
+      if(used(list,save.shift.n)<ROOM&&glimpses&&!glimpses.now&&mayHaunt(photo.gate,photo.tag,glimpses.since,Math.random()))glimpses.print();
+      busy=true;void h.snap().then(async c=>{
+        const b=c&&await blobOf(c);if(!b||disposed||now!==tape)return;await album.put(photo.n,b);if(disposed||now!==tape)return;
+        save={...save,photos:[...(save.photos??[]),photo]};if(mark)ui.cue('paper',settings);void bag?.photograph(b);persist();emit();
+      }).catch(e=>console.warn('[100GATE] photograph',e)).finally(()=>{busy=false;});
+    };
+    const wipe=(n:number)=>{save={...save,photos:(save.photos??[]).filter(p=>p.n!==n)};void album.drop(n);const l=save.photos!.at(-1);if(l)void album.get(l.n).then(b=>bag?.photograph(b));bag?.lay(carried(save,teaNow()!==undefined));ui.cue('paper',settings);persist();emit();};
+    /** what the camera adds to the picture, every frame */
+    const lens=(dt:number,play:boolean)=>{
+      const w=world!,h=w.hand;if(!h)return;const list=save.photos??[],n=save.shift.n,loud=settings.volume*settings.effects*1.5,first=n<=10;
+      if(h.want!==camWant){camWant=h.want;if(h.want||h.k>.3)clips?.play(h.want?'lift':'lower',{v:.7*loud});}
+      const up=h.k>.9;if(up!==camUp){camUp=up;emit();}
+      if(up&&!snapTold&&!notice&&mode==='play'){snapTold=true;if(!list.length&&settings.hints)inform(coarse?'Снимок: кнопка справа':'Снимок: ЛКМ');}
+      if(!finder)return;
+      const cam=w.cam.position;for(const m of w.place.marks.first)m.visible=first;
+      if(unseen){for(const q of hidden)q.o.visible=first&&h.k>.2&&q.o.position.distanceTo(cam)<16&&(q.id!=='palm'||w.place.doors.gateB.angle<.02);unseen.update(dt);}
+      const was=glimpses?.now==='closer'&&!h.steady,torn=glimpses?.update(dt)??0;
+      if(h.k>=1&&play){
+        const have=new Set(list.map(p=>p.tag)),aims:Aim[]=[];if(first){for(const id in w.place.marks.at)if(!have.has('mark:'+id))aims.push({id,at:w.place.marks.at[id]!});const q=hidden.find(o=>o.id==='palm');if(q?.o.visible&&!have.has('mark:palm'))aims.push({id:'palm',at:q.o.position});}
+        if(finder.update(dt,w.cam,aims))clips?.play('focus',{v:.5*loud});
+      }else if(h.k<1)finder.rest();
+      if(frozen&&h.steady)glimpses?.taken();frozen=h.k>=1&&!h.steady&&save.charge>0;void was;
+      const t=w.beasts?.thin.root,far=t?.visible?Math.hypot(t.position.x-cam.x,t.position.z-cam.z):99;
+      h.bad=settings.reducedFlicker?0:Math.max(torn,far<8?.5*(1-far/8):0);
+      clips?.bed('motor',play&&h.k>.5&&save.charge>0?.10*loud:0);clips?.bed('rustle',play?Math.min(1,h.bad*1.6)*h.k*.35*loud:0);
+    };
+    let frozen=false;
     const persist=()=>{
       if(!world||mode!=='play')return;
       const p=world.pl.pos;save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
@@ -130,7 +171,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
     const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({bag:bagShown,reading,mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(holdOf(aimed)||1):0,carrying:!!world?.held,loaded:!!run?.carrying,pc:pcOn,end:ended?ending(save):null,seen,
-      number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:!film_?'':film&&!film.ready?tr('Плёнка мотается к началу'):tr(spoken(filmT)),filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
+      number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,up:camUp,oldSave:mode==='title'&&!kept&&hadOld,prompt:!film_?'':film&&!film.ready?tr('Плёнка мотается к началу'):tr(spoken(filmT)),filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
     const inform=(s:string)=>{notice=tr(s).replace('[phone]',coarse?tr('кнопка слева'):keyLabel(settings.keys.phone)).replace('[charm]',coarse?tr('кнопка слева'):keyLabel(settings.keys.charm)).replace(/[^.]*(ПКМ|ЛКМ|RMB|LMB)\.$/,m=>coarse?tr(' Держать кнопку: поднести ближе.'):m);noticeTill=clock+4.6;};
     const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
     const paused=()=>mode!=='play'||!!panel||!!doc||ended||over||platformPaused()||coarse&&innerHeight>innerWidth;
@@ -255,7 +296,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
     const begin=()=>{
       // a new game: the drive, the dream, the morning at the tree, and on in his own eyes. The morning is the game's own world, with its weather and light from the first moment.
-      const w=world!;save=fresh();kept=undefined;mode='film';panel=null;filmT=0;filmGo=false;shown=card='';sync(true);w.menu.update(0,0,w.cam,false,false);w.pl.place(START.x,0,START.z,START.yaw);w.pl.pitch=0;w.wi=3;w.auto=200;w.weather(0);
+      const w=world!;save=fresh();kept=undefined;tape++;void album.clear();void bag?.photograph();mode='film';panel=null;filmT=0;filmGo=false;shown=card='';sync(true);w.menu.update(0,0,w.cam,false,false);w.pl.place(START.x,0,START.z,START.yaw);w.pl.pitch=0;w.wi=3;w.auto=200;w.weather(0);
       lock();emit();
       const f=film=new Film(w.r),gone=()=>film!==f||disposed,wide=()=>surface.clientWidth/Math.max(1,surface.clientHeight);
       void loadWake().then(async a=>{if(gone())return;morning=new Wake(w,a);w.size();await morning.warm(gone);if(gone())return;
@@ -304,6 +345,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         case 'hand':toggle(a.what);return;
         case 'show':showing=a.on;return;
         case 'app':nextApp();return;
+        case 'snap':shoot();return;
+        case 'wipe':wipe(a.n);return;
         case 'tea':if(run&&!run.old&&mode==='play'){run.drink();persist();emit();}return;
         case 'battery':battery();return;
         case 'bag':inBag(a.do);return;
@@ -363,12 +406,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(coarse)return;
       if(!locked){lock();return;}
       if(e.button===2)return;
+      if(filming&&!save.hands?.phone)return;   // the camera is up: the left button is its own, see `second`
       if(e.button===0){if(world?.held){world.release(true);emit();}else if(world?.hands&&world.hands.near>.4){/* the second button of the mouse is told only by mousedown */}else if(save.hands?.cross&&world?.hands)showing=true;else if(!aimed||!holdOf(aimed))use();}
     };
     const drag=(e:PointerEvent)=>{if(coarse&&pcOn)onGlass(e.clientX,e.clientY);};
     const up=()=>{if(pcOn)desk.release();};
     // the pointer events do not tell of a second button while the first is down, these do
-    const second=(e:MouseEvent)=>{if(e.button===2)filming=e.type==='mousedown'&&locked;else if(e.button===0&&e.type==='mouseup')showing=false;else if(e.button===0&&locked&&mode==='play'&&!panel)nextApp();};
+    const second=(e:MouseEvent)=>{if(e.button===2)filming=e.type==='mousedown'&&locked;else if(e.button===0&&e.type==='mouseup')showing=false;else if(e.button===0&&locked&&mode==='play'&&!panel){if(filming&&!save.hands?.phone)shoot();else nextApp();}};
     const wheel=(e:WheelEvent)=>{if(mode==='play'&&!panel&&locked)nextApp(e.deltaY>0?1:-1);};
     const lockChange=()=>{
       locked=document.pointerLockElement===surface;
@@ -512,8 +556,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         sideClock-=dt;if(sideClock<=0){sideClock=.4;for(const id of ['log','state','term'] as const){const s=w.screens[id];drawSide(id,s.canvas.getContext('2d')!,clock,desk.s);s.tex.needsUpdate=true;}}
         const ms=w.con.mouse,h=ms.userData.home as T.Vector3;ms.position.set(h.x+(desk.x/OW-.5)*.09,h.y,h.z+(desk.y/OH-.5)*.07);
       }
-      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet&&!save.hands?.phone;h.motion=settings.motion;h.cheap=governor.perf>0||w.quality==='low';h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?Math.max(h.k,w.hands?.near??0).toFixed(2):'0');}
-      device(dt,play,free);
+      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet&&!save.hands?.phone;h.motion=settings.motion;h.cheap=governor.perf>0||w.quality==='low';h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС'),shots:used(save.photos??[],save.shift.n),room:ROOM,frame:tr('КАДР'),next:nextNumber(save.photos??[]),focus:finder?.focus};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?Math.max(h.k,w.hands?.near??0).toFixed(2):'0');}
+      lens(dt,play);device(dt,play,free);
       const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:undefined;
       const pose=(cam:T.PerspectiveCamera,t:number)=>{
         if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}
@@ -563,10 +607,12 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         world=next;prepareMenu();void document.fonts.load('60px "Gate Stencil"','ВОРТАСЛЯМЕКЩИ').then(()=>next!.place.words()).catch(()=>{});
         run=new ShiftRun({w:next,clips:()=>clips,loud:()=>settings.volume*settings.effects*1.5,soft:()=>settings.soft,shift:()=>save.shift,put:s=>{save={...save,shift:s};},inform:s=>{inform(s);notice=notice.replace(/\bV\b/g,coarse?tr('Дышать'):keyLabel(settings.keys.breathe)).replace(/\bR\b/g,coarse?tr('Наряд'):keyLabel(settings.keys.order));emit();},caption:(s,time)=>{said=tr(s);saidTill=clock+time;emit();},
           doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),number:n=>{big=n;bigTill=clock+2;emit();},stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
-        next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
+        void album.keep((kept?.photos??[]).map(p=>p.n));next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
         void next.late.then(()=>{if(disposed||id!==attempt)return;run?.meet();
-        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;},get danger(){return danger;},get charm(){return charm;},get harmed(){return harmed;}}});});
+          const w=world!,h=w.hand;if(h){h.heard=what=>{const v=settings.volume*settings.effects*1.5;clips?.play(what,{v:what==='shot'?.9*v:.7*v});if(what==='shot')run?.loud();};finder=new Viewfinder(h,p=>w.clear(p));
+            const u=unseen=new Unseen(h,w.beasts?.ghost),s=u.warm('man',1.80),q=u.warm('palm',.23),sh=w.place.marks.shapeAt,d=w.place.doors.gateB,[a,y,z]=MARK_AT.palm,o=d.o.position;s.position.copy(sh.p);s.rotation.y=sh.yaw;q.position.set(o.x+Math.cos(d.yaw)*a+Math.sin(d.yaw)*z,o.y+y,o.z-Math.sin(d.yaw)*a+Math.cos(d.yaw)*z);q.rotation.y=d.yaw;hidden.push({o:s,id:'shape'},{o:q,id:'palm'});glimpses=new Glimpses(w,finder,u,()=>clips?.play('focus',{v:.5*settings.volume*settings.effects*1.5}));}
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;},get danger(){return danger;},get charm(){return charm;},get harmed(){return harmed;},get lens(){return{finder,unseen,glimpses,album};},shoot}});});
       }catch(error){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
@@ -584,7 +630,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const lost=(e:Event)=>{e.preventDefault();if(!disposed&&(mode==='title'||mode==='film'||mode==='play')){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
     void load();raf=requestAnimationFrame(loop);
     return ()=>{
-      persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();bag?.dispose();bagRef.current=undefined;world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
+      persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();unseen?.dispose();bag?.dispose();bagRef.current=undefined;world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
       for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
       window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('mousedown',second);window.removeEventListener('mouseup',second);window.removeEventListener('wheel',wheel);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
       document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);
@@ -618,7 +664,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           {settings.hints&&!touch&&<Markers list={view.marks}/>}
           {!touch&&(view.carrying?<Hints className="ui-prompt ui-held" list={[[keyLabel(K.interact),tr('положить')],[tr('ЛКМ'),tr('бросить')]]}/>
             :view.loaded&&!view.verb?<Hints className="ui-prompt ui-held" list={[[keyLabel(K.interact),tr('поставить')]]}/>:(view.hint||view.verb)&&<Prompt k={keyLabel(K.interact)} label={view.hint} verb={view.verb} hold={view.hold} holds={aimedMark?.hold}/>)}
-          {touch&&<TouchControls act={act} light={save.light} paper={view.pulse>0} sheet={view.sheet} lungs={view.fear>=50} breathing={view.breathing} cross={save.items.includes('cross')} out={save.hands} hint={view.verb||view.hint||(view.loaded?tr('поставить'):'')} spare={save.charge<60&&spare>0}/>}
+          {touch&&<TouchControls act={act} light={save.light} paper={view.pulse>0} sheet={view.sheet} lungs={view.fear>=50} breathing={view.breathing} cross={save.items.includes('cross')} raised={view.up} out={save.hands} hint={view.verb||view.hint||(view.loaded?tr('поставить'):'')} spare={save.charge<60&&spare>0}/>}
           {touch&&<Corner act={act}/>}
           {!view.locked&&<Hints className="ui-lock" list={[[tr('ЛКМ'),tr('управлять взглядом')]]}/>}</>}
         {hud&&view.pc&&(touch?<button type="button" className="ui-pc-leave" onClick={()=>leavePc.current()}>{tr('Отойти')}</button>:!view.notice&&<Hints className="ui-pc" list={[[tr('ЛКМ'),tr('нажать')],[keyLabel(K.interact),tr('отойти')]]}/>)}

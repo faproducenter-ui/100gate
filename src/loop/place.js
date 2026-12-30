@@ -4,6 +4,7 @@ import {patch,set} from '../zone/engine/mats.js';
 import {boxes,addBoxes,wall,HOUSE,inHouse,Y0,CZ0,CZ1} from '../zone/build.js';
 import {height} from '../zone/engine/terrain.js';
 import {printMaterial} from '../zone/wreck.js';
+import {buildMarks} from './marks.js';
 
 /** What the shifts add to the institute: the steel front door with its bell, the two locks that are the same lock, bars on the windows and before the stairs, lines on the floor,
  * names of the rooms, the key cabinet, the lamp under the lid of the old car. Everything is built before the light of the sky is counted, so walls shade as walls. */
@@ -129,6 +130,8 @@ export function buildPlace(scene,M,w,kit,P){
  // wet prints on the way: his, and over them those of one who comes after him
  {const g=new THREE.PlaneGeometry(.108,.28).rotateX(-PI/2);g.setAttribute('dry',new THREE.Float32BufferAttribute([.235,.235,.235,.235],1));const I=out.prints=new THREE.InstancedMesh(g,printMaterial(true),80);I.count=0;I.renderOrder=2;I.receiveShadow=true;I.userData.noVis=true;scene.add(I);out.movable.push(I)}
  out.wheel=V().copy(A.wheelPos);out.spark=0;
+ // what can be proved with the camera: seen by the eyes
+ out.marks=buildMarks(scene);out.movable.push(...out.marks.first);
  // the same chair he sees in the canteen
  {let best=null,d0=9;const c=inHouse(-21.0,Y+.3,4.5);for(const e of P.dyn){const p=e.o.position,d=Math.hypot(p.x-c.x,p.z-c.z);if(d<d0&&e.mass<6&&e.mass>3){d0=d;best=e}}out.chair=best}
  return out}

@@ -8,13 +8,14 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
  * A small scene of its own over the stopped frame, drawn with the renderer of the game. What may be done with a thing is told by the page (BagView.tsx).
  */
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),smooth=(x:number)=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t);};
-export type BagItem={id:string;/** which model */model:'battery'|'fuse'|'key'|'tape'|'scanner'|'cross'|'thermos'|'notebook'|'note';/** the number on the cassette */n?:number};
+export type BagItem={id:string;/** which model */model:'battery'|'fuse'|'key'|'tape'|'scanner'|'cross'|'thermos'|'notebook'|'note'|'photos';/** the number on the cassette */n?:number};
 type Place={at:T.Vector3;yaw:number;/** worn into the cloth, half sizes */trace?:[number,number]};
 /** where everything belongs; x to the right, z towards him, metres; the middle stays empty */
 export const PLACES:Record<string,Place>={
   battery0:{at:V(-.511,.004,-.243),yaw:0},battery1:{at:V(-.4425,.004,-.243),yaw:0},battery2:{at:V(-.374,.004,-.243),yaw:0},
   fuse:{at:V(-.405,.006,-.085),yaw:0,trace:[.150,.036]},switchKey:{at:V(-.43,.006,.075),yaw:.25,trace:[.024,.072]},
   notebook:{at:V(.03,.006,-.265),yaw:-.10,trace:[.056,.076]},thermos:{at:V(.415,.006,-.245),yaw:.06,trace:[.115,.04]},
+  photos:{at:V(-.165,.006,-.262),yaw:.12,trace:[.064,.046]},
   scanner:{at:V(.475,.006,-.055),yaw:-.05,trace:[.045,.13]},cross:{at:V(.335,.006,-.06),yaw:.08,trace:[.066,.112]},
   ...Object.fromEntries([0,1,2,3,4,5].map(i=>['tape'+(i+1),{at:V(-.4125+i*.165,.005,.280),yaw:[.02,-.03,.01,.03,-.02,-.01][i]!}])),
 };
@@ -63,6 +64,7 @@ void main(){vec2 c=q-.5;float d=dot(c*vec2(1.,.9),c*vec2(1.,.9));vec3 o=vec3(tex
   private make(item:BagItem,place:Place):Thing{
     const root=new T.Group(),lie=new T.Group(),m=item.model;root.add(lie);let o:T.Object3D;
     if(m==='note'){o=new T.Mesh(this.sheet(),new T.MeshStandardMaterial({color:0xa49d86,map:this.scrawl(),roughness:.95,side:T.DoubleSide}));o.castShadow=o.receiveShadow=true;}
+    else if(m==='photos'){o=new T.Group();const t=this.printed(),g=new T.PlaneGeometry(.112,.077).rotateX(-Math.PI/2);for(const [i,x,z,a] of [[0,.006,-.003,.10],[1,-.004,.002,-.07],[2,0,0,0]] as const){const q=new T.Mesh(g,new T.MeshStandardMaterial({color:i===2?0xb8b4aa:0x8f8b80,map:i===2?t:null,roughness:.55,side:T.DoubleSide}));q.position.set(x,i*.0011,z);q.rotation.y=a;q.castShadow=q.receiveShadow=true;o.add(q);}}
     else o=this.models[m]!.clone();
     if(m==='key'||m==='fuse')o.traverse(q=>{if(['hook','clip','blade'].includes(q.name))q.visible=false;});
     if(m==='tape')o.traverse(q=>{if(/^n\d$/.test(q.name))q.visible=q.name==='n'+item.n;});
@@ -82,6 +84,10 @@ void main(){vec2 c=q-.5;float d=dot(c*vec2(1.,.9),c*vec2(1.,.9));vec3 o=vec3(tex
     for(let y=40;y<316;y+=24){if(y>84&&y<90||y===208)continue;let x=26;const end=y===40?130:180+rnd()*50;while(x<end){const w=16+rnd()*34;g.beginPath();g.moveTo(x,y);for(let q=0;q<w;q+=3)g.lineTo(x+q,y-2-Math.abs(Math.sin(q*.75+x))*(rnd()>.86?14:7));g.stroke();x+=w+8;}}
     const t=this.written=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
   }
+  private readonly face=document.createElement('canvas');private faceT?:T.CanvasTexture;
+  private printed(){if(!this.faceT){this.face.width=448;this.face.height=308;this.faceT=new T.CanvasTexture(this.face);this.faceT.colorSpace=T.SRGBColorSpace;this.faceT.anisotropy=4;void this.photograph();}return this.faceT;}
+  /** the last photograph lies uppermost */
+  async photograph(b?:Blob){const t=this.printed(),i=b&&await createImageBitmap(b).catch(()=>undefined),g=this.face.getContext('2d')!;g.fillStyle='#dedacb';g.fillRect(0,0,448,308);g.fillStyle='#1c1f1d';g.fillRect(18,18,412,232);if(i){g.drawImage(i,18,18,412,232);i.close();}t.needsUpdate=true;}
   private paper?:T.BufferGeometry;
   private sheet(){if(this.paper)return this.paper;const g=new T.PlaneGeometry(.095,.135,8,10);g.rotateX(-Math.PI/2);const p=g.attributes.position!;for(let i=0;i<p.count;i++){const x=p.getX(i)/.095,z=p.getZ(i)/.135;p.setY(i,.0035*Math.abs(z)+.003*x*x*4+.0012*Math.sin(x*9+z*7));}g.computeVertexNormals();return this.paper=g;}
   /** what lies on the cloth now */
@@ -142,5 +148,5 @@ void main(){vec2 c=q-.5;float d=dot(c*vec2(1.,.9),c*vec2(1.,.9));vec3 o=vec3(tex
     await this.ready;const l:BagItem[]=[{id:'battery0',model:'battery'},{id:'fuse',model:'fuse'},{id:'switchKey',model:'key'},{id:'tape1',model:'tape',n:1},{id:'thermos',model:'thermos'},{id:'notebook',model:'notebook'},{id:'scanner',model:'scanner'},{id:'cross',model:'cross'},{id:'n',model:'note'}];
     this.open(l,{floor:'tile',wet:0,sky:new T.Color(.1,.1,.1),lamp:true,motion:false,first:false,still:this.back});await this.r.compileAsync(this.scene,this.cam);this.t=1;this.draw(1/60,64,36,1,false);this.goal=0;this.t=0;this.lay([]);
   }
-  dispose(){this.written?.dispose();this.rt?.dispose();this.last.dispose();this.backT.dispose();this.blot.dispose();for(const t of this.textures.values())t.dispose();}
+  dispose(){this.written?.dispose();this.faceT?.dispose();this.rt?.dispose();this.last.dispose();this.backT.dispose();this.blot.dispose();for(const t of this.textures.values())t.dispose();}
 }

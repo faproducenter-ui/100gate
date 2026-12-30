@@ -78,3 +78,5 @@
 @keyframes ui-number{0%{opacity:0}12%{opacity:.9}80%{opacity:.9}to{opacity:0}}
 
 .ui .ui-touch button.ui-touch-phone{left:calc(var(--l) + 96px)}.ui .ui-touch button.ui-touch-charm{left:calc(var(--l) + 154px)}.ui .ui-touch button.ui-touch-film[aria-pressed=true]{background:rgba(122,33,23,.65)}
+/* the shutter: under the right thumb while the left one holds the camera up */
+.ui .ui-touch button.ui-touch-snap{position:absolute;right:calc(var(--r) + 70px);bottom:calc(var(--b) + 12px);display:grid;place-items:center;width:64px;height:64px;padding:0;border:2px solid var(--bone);border-radius:50%;background:rgba(11,15,12,.55);touch-action:none}.ui-touch-snap i{display:block;width:44px;height:44px;border-radius:50%;background:var(--bone);opacity:.86}.ui .ui-touch button.ui-touch-snap:active i{transform:scale(.86)}

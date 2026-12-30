@@ -2,3 +2,5 @@ Fonts (assets/loop/menu), SIL Open Font License 1.1, subset: PT Mono, Copyright 
 Marck Script, Copyright (c) 2011 Denis Masharov, Marck Fogel, Reserved Font Name "Marck Script"; Neucha, Copyright (c) 2008-2010 Jovanny Lemonad.
 Sound: recordings of the Sonniss GDC Game Audio Bundles 2016-2019 (royalty free) and CC0 recordings of OpenGameArt; the authors are listed in CREDITS.md of the project.
 The bodies of the two who walk the institute are made upon MakeHuman (CC0).
+Hand with the camera (props/handcam.glb): made for 100GATE; the hand grows from the MakeHuman base mesh, its shapes and its skeleton, CC0.
+Camera sounds (audio/camera-1.mp3): 202 More Sound Effects, OpenGameArt, CC0; cut and levelled.

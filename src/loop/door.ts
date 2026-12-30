@@ -81,6 +81,7 @@ export class Door{
     P.surf.set(this.c.handle,this.metal?'metal':'wood');P.doors.set(this.c.handle,this);this.pose();
   }
   get isOpen(){return this.m.isOpen;}
+  get yaw(){return this.spec.yaw;}
   get moving(){return !!this.m.goal;}
   /** `by`: whoever does it, the player or something else */
   open(_by?:unknown){this.m.open();}

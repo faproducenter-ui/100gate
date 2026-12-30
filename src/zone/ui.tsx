@@ -77,7 +77,7 @@ const SIGNS:Record<string,string>={
 const Icon=({id}:{id:string})=><svg viewBox="0 0 28 28" aria-hidden="true"><path d={SIGNS[id]}/></svg>;
 /** Landscape touch layer: left thumb moves (a stick appears where it lands), right thumb looks, and on the right a big contextual USE button
  * (it shows what is in front of you), light, jump, run and crouch. */
-export function TouchControls({act,light,hint,spare,paper,sheet,lungs,breathing,cross,out}:{act:Act;/** he has the cross; what is in his hands */cross:boolean;out?:{phone?:boolean;cross?:boolean};light:boolean;/** there is an order to look at; it is up */paper:boolean;sheet:boolean;/** he is frightened: breathing is offered */lungs:boolean;breathing:boolean;hint:string;/** a spare battery is worth putting in now */spare:boolean}){
+export function TouchControls({act,light,hint,spare,paper,sheet,lungs,breathing,cross,raised,out}:{act:Act;/** the camera is before his eyes */raised?:boolean;/** he has the cross; what is in his hands */cross:boolean;out?:{phone?:boolean;cross?:boolean};light:boolean;/** there is an order to look at; it is up */paper:boolean;sheet:boolean;/** he is frightened: breathing is offered */lungs:boolean;breathing:boolean;hint:string;/** a spare battery is worth putting in now */spare:boolean}){
   const stick=useRef<{id:number;ox:number;oy:number}|null>(null),look=useRef<{id:number;x:number;y:number;t:number;far:number}|null>(null),press=useRef(0);
   /** a short touch takes the thing or puts it away, a long one holds it before him */
   const held=(what:'phone'|'charm',is:boolean)=>{const on:UIAction=what==='phone'?{type:'film',on:true}:{type:'show',on:true},off:UIAction=what==='phone'?{type:'film',on:false}:{type:'show',on:false};const end=()=>{if(press.current===-1)act(off);else if(press.current){clearTimeout(press.current);act({type:'hand',what});}press.current=0;};
@@ -107,7 +107,8 @@ export function TouchControls({act,light,hint,spare,paper,sheet,lungs,breathing,
   };
   return <div className="ui-touch" data-testid="iso-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     {knob?<div className="ui-stick" style={{left:knob.x,top:knob.y}}><b><i style={{transform:`translate(${knob.dx}px,${knob.dy}px)`}}/></b></div>:<div className="ui-stick idle"><b><i/></b></div>}
-    <button type="button" className="ui-touch-use" data-show={!!hint} aria-label={hint||tr('Взаимодействовать')} onClick={()=>act({type:'interact'})}><Icon id="hand"/><span>{hint||'—'}</span></button>
+    {raised&&<button type="button" className="ui-touch-snap" data-testid="touch-snap" aria-label={tr('Снимок')} onPointerDown={()=>act({type:'snap'})}><i/></button>}
+    <button type="button" className="ui-touch-use" data-show={!!hint&&!raised} aria-label={hint||tr('Взаимодействовать')} onClick={()=>act({type:'interact'})}><Icon id="hand"/><span>{hint||'—'}</span></button>
     <button type="button" className="ui-touch-film" aria-label={tr('Камера')} onPointerDown={()=>act({type:'film',on:true})} onPointerUp={()=>act({type:'film',on:false})} onPointerCancel={()=>act({type:'film',on:false})}><Icon id="film"/></button>
     <button type="button" className="ui-touch-film ui-touch-phone" data-testid="touch-phone" aria-label={tr('Прибор')} aria-pressed={!!out?.phone} {...held('phone',!!out?.phone)}><Icon id="phone"/></button>
     {cross&&<button type="button" className="ui-touch-film ui-touch-charm" data-testid="touch-charm" aria-label={tr('Крест')} aria-pressed={!!out?.cross} {...held('charm',!!out?.cross)}><Icon id="charm"/></button>}

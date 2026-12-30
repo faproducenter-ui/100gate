@@ -198,7 +198,7 @@ export class ShiftRun{
   private creatures(dt:number,here:string,b:Beasts,lit:number,covered:boolean,m:Move){
     const s=this.s,{w}=this.h,c=w.cam.position,leaf=w.leafOf[here],shut=!!leaf&&leaf.angle<.05,busy=s.n===1||!!ORDERS[s.n]?.star||!!this.walker||this.outside!=='no'||this.sheet||this.lid>.3;
     const heard=Math.max(breathHeard(this.n),m.running?9:m.moving?(w.pl.cr?1.2:3.6):0);
-    b.tick(dt,{head:c,lit:lit>.25,heard,safe:this.safe>0||here.startsWith('lock'),torch:m.torch,brace:this.brace&&this.n.strength>0,quiet:heard<4&&w.pl.cr&&(covered||shut)},{since:this.since,fear:this.n.fear,taboo:busy||this.safe>0});
+    b.tick(dt,{head:c,lit:lit>.25,screen:(w.hand?.k??0)>.6,heard,safe:this.safe>0||here.startsWith('lock'),torch:m.torch,brace:this.brace&&this.n.strength>0,quiet:heard<4&&w.pl.cr&&(covered||shut)},{since:this.since,fear:this.n.fear,taboo:busy||this.safe>0});
     if(this.laughs&&!b.laughing){try{this.laughs.stop();}catch{/* has ended */}this.laughs=undefined;}
     if(here.startsWith('lock')&&b.b.state!=='away'&&!b.seenNow()){b.banish(false);return;}
     if(busy||b.b.state!=='away'&&b.b.state!=='stand')return;

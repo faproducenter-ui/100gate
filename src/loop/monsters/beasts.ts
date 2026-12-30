@@ -7,7 +7,7 @@ import type {ZoneWorld} from '../../zone/world.js';
 
 /** The two that are not one of the ten monsters of the shifts: the one who stands and frightens, and the thin one who comes to those who dawdle or make a noise (docs/specs/GATE-100-MONSTERS.md).
  * What they decide is in thin.ts; here they stand on the real floor, see through the real doors and are heard. The models and their movements are creatures.js. */
-export type Player={head:T.Vector3;/** a lamp falls on him, or his own burns */lit:boolean;/** metres his running, breath and hands are heard */heard:number;/** nobody may touch him */safe:boolean;torch:number;/** he leans on the door that is pushed */brace:boolean;/** he sits still under something or in a shut room */quiet:boolean};
+export type Player={head:T.Vector3;/** the screen of the camera shines in his face */screen?:boolean;/** a lamp falls on him, or his own burns */lit:boolean;/** metres his running, breath and hands are heard */heard:number;/** nobody may touch him */safe:boolean;torch:number;/** he leans on the door that is pushed */brace:boolean;/** he sits still under something or in a shut room */quiet:boolean};
 export type BeastSound='rustle'|'click'|'laugh'|'step'|'scream'|'breath'|'rattle'|'blow'|'fall';
 export type BeastHost={sound:(s:BeastSound,p:T.Vector3)=>void;/** he has looked at the ghost: fear */seen:(laugh:boolean)=>void;thin:(e:ThinEvent)=>void;/** a door is being pushed against the player, or no longer */pushed:(id:string)=>void};
 /** the ground floor of the institute, in the world */
@@ -148,7 +148,7 @@ export class Beasts{
     // --- what he knows
     const head=this.v[3].copy(p);head.y+=1.72;const to=this.v[1].copy(pl.head).sub(head),dist=Math.hypot(to.x,to.z);this.eye-=dt;
     const reach=this.b.mild?.75:1,hears=pl.heard*reach>dist&&Math.abs(to.y)<2.4;
-    if(this.eye<=0){this.eye=.1;const f=(to.x*Math.sin(this.yaw)+to.z*Math.cos(this.yaw))/Math.max(.01,dist);this.saw=dist<(pl.lit?THIN.seesLit:THIN.seesDark)*reach&&(f>THIN.cone||this.b.state==='chase'||dist<1.2)&&!this.blocked(head,pl.head);}
+    if(this.eye<=0){this.eye=.1;const f=(to.x*Math.sin(this.yaw)+to.z*Math.cos(this.yaw))/Math.max(.01,dist);this.saw=dist<(pl.lit?THIN.seesLit:pl.screen?THIN.seesScreen:THIN.seesDark)*reach&&(f>THIN.cone||this.b.state==='chase'||dist<1.2)&&!this.blocked(head,pl.head);}
     const contact=this.saw||hears;if(contact)this.known.copy(pl.head);
     const face=this.v[2].copy(head).sub(pl.head).normalize().dot(w.cam.getWorldDirection(this.v[0]))>.955&&pl.torch>.35&&!this.blocked(pl.head,head)&&this.toward(pl.head);
     const s:Sense={sees:this.saw,hears,dist,lamp:face,safe:pl.safe,seen:this.seenNow()};

@@ -1,18 +1,19 @@
 import first from './clips.json';
 import beasts from './beasts.json';
 import device from './device.json';
+import camera from './camera.json';
 /** The recordings of the shifts (scripts/audio/shift1.py, beasts.py) and the voices, one file for each line. A file that has not come is only missing: what is said is written on the screen as well. */
-export type Clip=keyof typeof first|keyof typeof beasts|keyof typeof device;
+export type Clip=keyof typeof first|keyof typeof beasts|keyof typeof device|keyof typeof camera;
 type Out={ctx:AudioContext;to:AudioNode};
 export type ClipShot={v?:number;rate?:number;at?:number;lp?:number;take?:number;loose?:number};
-const takes={...first,...beasts,...device} as unknown as Record<string,[number,number][]>;
+const takes={...first,...beasts,...device,...camera} as unknown as Record<string,[number,number][]>;
 export class Clips{
-  private bank:Partial<Record<'shift-1'|'beasts-1'|'device-1',AudioBuffer>>={};private voices=new Map<string,Promise<AudioBuffer|undefined>>();private last:Record<string,number>={};private speaking?:AudioBufferSourceNode;private loops=new Map<string,{g:GainNode;s:AudioBufferSourceNode}>();
+  private bank:Partial<Record<'shift-1'|'beasts-1'|'device-1'|'camera-1',AudioBuffer>>={};private voices=new Map<string,Promise<AudioBuffer|undefined>>();private last:Record<string,number>={};private speaking?:AudioBufferSourceNode;private loops=new Map<string,{g:GainNode;s:AudioBufferSourceNode}>();
   constructor(private readonly out:Out,private readonly place:(p:{x:number;y:number;z:number})=>AudioNode){
-    for(const k of ['shift-1','beasts-1','device-1'] as const)void this.get(`./assets/loop/audio/${k}.mp3`).then(b=>{this.bank[k]=b;});
+    for(const k of ['shift-1','beasts-1','device-1','camera-1'] as const)void this.get(`./assets/loop/audio/${k}.mp3`).then(b=>{this.bank[k]=b;});
   }
   private get(url:string){return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(b=>this.out.ctx.decodeAudioData(b)).catch(e=>{console.warn('[100GATE] sound',url,String(e));return undefined;});}
-  private of(name:Clip){return this.bank[name in beasts?'beasts-1':name in device?'device-1':'shift-1'];}
+  private of(name:Clip){return this.bank[name in beasts?'beasts-1':name in device?'device-1':name in camera?'camera-1':'shift-1'];}
   play(name:Clip,{v=1,rate=1,at=0,lp=0,take,loose=1}:ClipShot={},from?:{x:number;y:number;z:number}){
     const {ctx,to}=this.out,list=takes[name]!,buffer=this.of(name);if(!buffer||ctx.state!=='running')return;
     let i=take??Math.floor(Math.random()*list.length);if(take===undefined&&list.length>1&&this.last[name]===i)i=(i+1)%list.length;this.last[name]=i;

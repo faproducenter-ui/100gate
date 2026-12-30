@@ -1,3 +1,5 @@
+import {CasePage} from './Prints';
+import {album} from './photos';
 import {useEffect,useRef,useState,type CSSProperties,type KeyboardEvent as Press,type ReactNode} from 'react';
 import {createStill} from './still';
 import {DEFAULTS,type Panel,type Settings,type UIAction} from '../zone/settings';
@@ -137,6 +139,7 @@ export function Task({save,seen}:{save:ZoneSave;seen:readonly EndingId[]}){
   const g=save.shift;if(g.n<100){
     const o=ORDERS[g.n],now=step(g),first=['light','note','car','carry','wire','ring','enter'],list:[string,string][]=o?[['order',GOALS.order!],...o.lines.map(l=>[l.id,l.text] as [string,string])]:g.n===1?first.map(id=>[id,GOALS[id]!]):[['end',GOALS.end!]],at=list.findIndex(([id])=>id===now);
     return <div className="pm-scroll" tabIndex={-1}><h2>{g.n===1?tr('До начала смены'):tr('НАРЯД')+' № '+String(g.n).padStart(3,'0')}</h2><ol>{list.map(([id,t],i)=><li key={id} data-state={i<at?'done':i===at?'now':'next'}>{i<at?<s>{tr(t)}</s>:tr(t)}</li>)}</ol>
+      <CasePage gate={g.n} photos={save.photos??[]} album={album}/>
       <h2>{tr('Плёнки оператора')}</h2><p className="pm-reels">{TAPES_TEXT.map((_,i)=><span key={i} data-has={save.taken.includes('tape'+(i+1))}>{i+1}</span>)}<small>{save.taken.filter(t=>/^tape\d$/.test(t)).length} / {TAPE_COUNT}</small></p></div>;}
   const boxes=save.feeders.filter(Boolean).length,steps:[string,boolean,string?][]=[['Вернуть ток в институт',save.power],['Войти в компьютер на пульте',save.login],['Замкнуть линейные ящики',boxes===3||save.line,`${boxes} / 3`],['Собрать линию к воротам',save.line],['Открыть Ворота 100',save.gate],['Уйти',save.ended]];
   const now=steps.findIndex(([,done])=>!done);
@@ -156,7 +159,7 @@ function Licences({act}:{act:Act}){
     <p>{tr('Место действия вымышлено. Любые совпадения случайны.')}</p>
     <h4>{tr('Модели и текстуры города')}</h4><p>Poly Haven, ambientCG (CC0); {tr('собственные модели 100GATE')}</p>
     <h4>{tr('Вступление')}</h4><p lang="en">Car Generic Hatchback GameReady with interior, Kinetic Vehicles<Source href={S('car-generic-hatchback-gameready-with-interior-9d21deaa0174412283965baf323133a1')}/>, Sketchfab Standard licence. Large Camping BackPack, Sebastian Webster<Source href={S('large-camping-backpack-freegameready-a7086b50dae84706b81bb3ce14ad9094')}/>, CC BY 4.0. Rigged T-Pose Human Male w 50 Face Blendshapes, Mike Alger<Source href={S('rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07')}/>, CC BY 4.0, changed: the driver's arms.</p>
-    <h4>{tr('Звук')}</h4><p lang="en">{"Fantozzi's Footsteps, Fantozzi; Door Set, qubodup; 100 CC0 metal and wood SFX, rubberduck; Different steps, TinyWorlds; mechanical sounds, BMacZero; Horror ambience, Joth; wind, Luke.RUSTLTD; rain, Ylmir (CC0). Footsteps on different surfaces, congusbongus, CC BY 3.0, from recordings by swuing, Eelke, ceberation and EminYILDIRIM (CC BY 3.0) and Ali_6868 (CC0); cut and levelled. Cassette deck and tapes: Sonniss GDC Game Audio Bundle."}</p>
+    <h4>{tr('Звук')}</h4><p lang="en">{"Fantozzi's Footsteps, Fantozzi; Door Set, qubodup; 100 CC0 metal and wood SFX, rubberduck; Different steps, TinyWorlds; mechanical sounds, BMacZero; Horror ambience, Joth; wind, Luke.RUSTLTD; rain, Ylmir; 202 More Sound Effects (CC0). Footsteps on different surfaces, congusbongus, CC BY 3.0, from recordings by swuing, Eelke, ceberation and EminYILDIRIM (CC BY 3.0) and Ali_6868 (CC0); cut and levelled. Cassette deck and tapes: Sonniss GDC Game Audio Bundle."}</p>
     <h4>{tr('Шрифты')}</h4><p lang="en">PT Mono, ParaType Ltd.; Marck Script, Denis Masharov and Marck Fogel; Inter, The Inter Project Authors (SIL OFL 1.1). DejaVu Sans Mono, Bitstream Vera licence. Gate Stencil, 100GATE.</p>
     <h4>{tr('Программы')}</h4><p lang="en">Three.js, Rapier{YANDEX?'':', N8AO, postprocessing'}, React, Blender</p></div>
     <Foot back={()=>act({type:'close'})}/></>;

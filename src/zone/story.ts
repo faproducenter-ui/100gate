@@ -1,4 +1,5 @@
 /** The story of the Zone: what the player has, what a thing does when it is used, what to do next. Pure: no three.js, no DOM. */
+import {readPhotos,type Photo} from '../loop/photos';
 import {goal,newShift,readShift,SHIFT_SPOTS,type Shift} from '../loop/gates';
 export const ZONE_SAVE='100gate-zone-v2';
 /** the game before the shifts: it is left as it is, and the player is told that he begins again */
@@ -13,6 +14,7 @@ export type ZoneSave={v:2;/** the gates; n of 100 and more: the old way through 
   fuse:boolean;power:boolean;login:boolean;/** the three line boxes on the square: wheel, kiosk, tram */feeders:boolean[];line:boolean;gate:boolean;/** the current was switched off again before leaving */cut:boolean;
   /** the phone and the cross: which are out, the program on the glass, all the rays he has had (µSv), how often the cross has worked and how long it still rests */hands?:Hands;
   /** how the pieces of the line diagram lie */arms:number[]|null;
+  /** the photographs: numbers, times and what is on them; the pictures lie apart (loop/photos.ts) */photos?:Photo[];
   /** charge of the camera, percent, and its lamp */charge:number;light:boolean;/** how long the camera has been recording, seconds */rec:number;/** the way out has been taken */ended:boolean};
 export type Hands={phone?:boolean;cross?:boolean;app?:0|1|2;dose?:number;burnt?:number;rest?:number};
 export type Doc={title:string;text:string;paper:boolean};
@@ -105,7 +107,7 @@ export function readZone(raw:string|null):ZoneSave|undefined{
     const swung=s.leaves&&typeof s.leaves==='object'?Object.entries(s.leaves).filter((e):e is [string,number]=>/^(\d:-?[\d.]+|switch|control)$/.test(e[0])&&num(e[1])).map(([k,a])=>[k,Math.max(0,Math.min(2,a))]):[],leaves=swung.length?Object.fromEntries(swung) as Record<string,number>:undefined;
     return {v:2,shift:readShift(s.shift),x:s.x,y:s.y,z:s.z,yaw:num(s.yaw)?s.yaw:0,pitch:num(s.pitch)?Math.max(-1.4,Math.min(1.4,s.pitch)):0,items:fuse?items.filter(i=>i!=='fuse'):items,taken,read:str(s.read),
       doors:{switch:s.doors?.switch===true,control:power&&s.doors?.control===true},fuse,power,login,feeders,line,gate,cut:gate&&s.cut===true,
-      ...(leaves?{leaves}:{}),...(s.hands&&typeof s.hands==='object'?{hands:readHands(s.hands,items)}:{}),
+      ...(leaves?{leaves}:{}),...(s.hands&&typeof s.hands==='object'?{hands:readHands(s.hands,items)}:{}),...(Array.isArray(s.photos)&&s.photos.length?{photos:readPhotos(s.photos)}:{}),
       arms:Array.isArray(s.arms)&&s.arms.every(a=>Number.isInteger(a)&&a>=0&&a<16)?s.arms:null,charge:num(s.charge)?Math.max(0,Math.min(100,s.charge)):100,light:s.light===true,rec:num(s.rec)?Math.max(0,s.rec):0,ended:s.ended===true};
   }catch{return undefined;}
 }

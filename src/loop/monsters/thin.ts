@@ -2,7 +2,7 @@
 export const THIN={
   /** m/s */walk:.95,run:3.1,
   /** seconds */alert:2.3,notice:2.1,lost:3,search:5,weak:2.5,weakAgain:20,face:1,lie:3.4,grab:.6,sign:2.4,
-  /** metres */grabAt:1.05,faceAt:5,seesLit:14,seesDark:6,appear:6,
+  /** metres */grabAt:1.05,faceAt:5,seesLit:14,seesDark:6,/** the screen of the camera lights his face */seesScreen:9,appear:6,
   /** he looks 110 degrees to each side of nothing: what is behind him he only hears */cone:Math.cos(65*Math.PI/180),
   /** what makes him come: seconds of a loop, loud noises within a minute */slow:240,louds:3,
 };

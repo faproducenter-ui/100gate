@@ -1,0 +1,18 @@
+// The built or published game as a player meets it: node scripts/loop/verify-site.mjs <url> [folder for pictures] [mobile]
+// Never ask the site for a new file before the release has arrived: its cache keeps «not found» for four hours.
+import {chromium} from 'playwright';import {mkdirSync} from 'node:fs';
+const [url,out,kind]=process.argv.slice(2);if(out)mkdirSync(out,{recursive:true});let bad=0;const say=(ok,t,x='')=>{if(!ok)bad++;console.log(ok?'OK  ':'FAIL',t,x);};
+const b=await chromium.launch({args:['--use-angle=d3d11','--ignore-gpu-blocklist','--enable-gpu','--force_high_performance_gpu','--autoplay-policy=no-user-gesture-required']}),m=kind==='mobile',ctx=await b.newContext(m?{viewport:{width:844,height:390},isMobile:true,hasTouch:true}:{viewport:{width:1280,height:720}}),p=await ctx.newPage();
+const lost=[],errors=[],warned=[];p.on('response',r=>{if(r.status()>=400)lost.push(r.status()+' '+r.url());});p.on('requestfailed',r=>{if(!/ERR_ABORTED/.test(r.failure()?.errorText??''))lost.push(r.failure()?.errorText+' '+r.url());});p.on('pageerror',e=>errors.push(e.message));p.on('console',c=>{if(/100GATE|error/i.test(c.text())&&c.type()!=='log')warned.push(c.text().slice(0,200));});
+const shot=n=>out&&p.screenshot({path:`${out}/${n}.jpg`,type:'jpeg',quality:88}),hit=l=>m?l.tap():l.click(),wait=ms=>p.waitForTimeout(ms);
+const t=Date.now();await p.goto(url,{waitUntil:'commit'});const start=p.getByTestId('iso-start');
+// the first visit: a warning and the story come before the menu
+for(let i=0;i<160;i++){const q=await p.evaluate(()=>[!!document.getElementById('boot'),!!document.getElementById('start')]).catch(()=>[true,true]);if(!q[0]&&!q[1]&&await start.isVisible().catch(()=>false))break;if(!q[0]&&q[1]){if(i%6===0)await shot('first-'+i);if(m){const n=p.locator('.st-next');if(await n.isVisible().catch(()=>false))await n.tap({timeout:1500}).catch(()=>{});else await p.touchscreen.tap(422,200);}else await p.keyboard.press('Enter');}await wait(700);}
+say(await start.isVisible(),'the menu',Math.round((Date.now()-t)/1000)+' s');console.log('     game',await p.evaluate(()=>document.querySelector('script[src*="index-"]')?.getAttribute('src')));await wait(1200);await shot('menu');
+await hit(start);const yes=p.getByTestId('iso-confirm');await wait(500);if(await yes.isVisible().catch(()=>false))await hit(yes);
+const seen=await p.waitForFunction(()=>!!document.querySelector('.ui-skip'),null,{timeout:25000}).then(()=>true,()=>false);await wait(14000);say(seen,'the trailer goes');await shot('film');
+if(m)await p.touchscreen.tap(422,200);else await p.keyboard.press('Escape');await wait(400);for(let i=0;i<4&&await p.locator('.ui-skip').count();i++){if(m){const s=p.locator('.ui-skip');await s.tap().catch(()=>{});}else await p.keyboard.press('Space');await wait(900);}
+say(await p.waitForFunction(()=>!document.querySelector('.ui-skip')&&!!document.querySelector('.ui-cam'),null,{timeout:20000}).then(()=>true,()=>false),'skipped: he stands on the square');await wait(4500);await shot('square');
+if(!m){await p.mouse.click(640,360);await wait(500);await p.keyboard.press('Tab');await wait(3200);await shot('bag');await p.keyboard.press('Tab');await wait(1200);await p.keyboard.press('Escape');await wait(900);await shot('pause');say(await p.locator('.pm-list').count()>0,'the pause');}
+await wait(600);say(!lost.length,'every file came',lost.slice(0,5).join(' | '));say(!errors.length,'no errors',errors.slice(0,3).join(' | '));say(!warned.length,'nothing complained',warned.slice(0,4).join(' | '));
+await b.close();console.log(bad?'NOT OK '+bad:'ALL OK');process.exit(bad?1:0);

@@ -16,7 +16,7 @@ export type UIAction=
   |{type:'torch'}|{type:'throw'}|{type:'battery'}|{type:'skip-intro'}
   |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean;jump?:boolean}
   |{type:'start'|'continue'|'story'|'resume'|'title'|'fullscreen'|'close'|'interact'|/** the next word of the menu, heard */'step'}
-  |{type:'order';on?:boolean}|{type:'breathe';on:boolean}|{type:'film';on:boolean}|{/** takes a thing in his hand or puts it away */type:'hand';what:'phone'|'charm'}|{/** the cross before him */type:'show';on:boolean}|{/** the next program of the instrument */type:'app'}|{type:'tea'}
+  |{type:'order';on?:boolean}|{type:'breathe';on:boolean}|{type:'film';on:boolean}|{/** takes a thing in his hand or puts it away */type:'hand';what:'phone'|'charm'}|{/** the cross before him */type:'show';on:boolean}|{/** the next program of the instrument */type:'app'}|{/** the shutter */type:'snap'}|{/** a photograph is wiped, its frame is free again */type:'wipe';n:number}|{type:'tea'}
   |{/** what he does with the things on the cloth (loop/bag.ts) */type:'bag';do:'take'|'use'|'back'|'close'}
   |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>};
 
