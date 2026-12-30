@@ -565,7 +565,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),number:n=>{big=n;bigTill=clock+2;emit();},stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
         next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
-        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;},get danger(){return danger;},get charm(){return charm;},get harmed(){return harmed;}}});
+        void next.late.then(()=>{if(disposed||id!==attempt)return;run?.meet();
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;},get danger(){return danger;},get charm(){return charm;},get harmed(){return harmed;}}});});
       }catch(error){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;

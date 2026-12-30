@@ -29,9 +29,11 @@ export class ShiftRun{
   /** what follows him in the dark corridor of gate 3, metres along the house */private walker?:{x:number;next:number;t:number;/** seconds at a shut door; how long it has been held against him */door?:number;held?:number;gone?:boolean;/** seconds in the open doorway */in?:number};
   /** the door that is being pushed: E holds it */pushed='';/** he leans on it */brace=false;private changed=false;
   private outside:'no'|'going'|'dark'='no';private stepsBehind=0;private prints=0;private wheel=false;private lastSteps:T.Vector3[]=[];private moved=0;private taught=new Set<string>();private motion={moving:false,running:false};private opened=0;private pressed=0;
-  private readonly beasts?:Beasts;private asked=0;private lastThin=0;/** gate 6: he stands at the end of the corridor, seconds he has been looked at */private stare=0;
-  constructor(private readonly h:Host){
-    const b=this.beasts=h.w.beasts;if(!b)return;
+  private get beasts():Beasts|undefined{return this.h.w.beasts;}private asked=0;private lastThin=0;/** gate 6: he stands at the end of the corridor, seconds he has been looked at */private stare=0;
+  constructor(private readonly h:Host){this.meet();}
+  /** the thin one and the ghost have come: they are loaded after the menu */
+  meet(){
+    const b=this.beasts;if(!b||b.host)return;b.reset(this.s.n,this.s.caught>=3);
     b.host={
       sound:(s,p)=>{const at=p.clone();switch(s){
         case 'step':this.cue('bare',b.b.state==='chase'?1.15:.7,{},at);break;case 'scream':this.cue('shriek',1.15,{loose:.3},at);break;case 'breath':this.cue('wheeze',.9,{},at);break;case 'fall':this.cue('bones',1.1,{},at);break;

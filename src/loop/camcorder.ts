@@ -80,6 +80,8 @@ void main(){vec3 c=texture2D(tH,q).rgb;if(uK>.001){vec3 s=c;for(int i=0;i<4;i++)
     const b=(this.back.material as T.ShaderMaterial).uniforms,u=this.glass.uniforms,A=w/h,a=GLASS.w/GLASS.h;b.tH!.value=u.tH!.value=world;b.uK!.value=ease(this.k);b.uPx!.value.set(1/h/A,1/h).multiplyScalar(Math.max(1,h/720));u.uEx!.value=Math.max(.05,r.toneMappingExposure);u.uT!.value=this.t%50;u.uCut!.value.set(.82*Math.min(1,a/A),.82*Math.min(1,A/a));
     r.autoClear=false;r.setRenderTarget(this.rt);r.clear();this.back.render(r);r.render(this.scene,this.cam);r.setRenderTarget(f);r.autoClear=auto;return this.rt;
   }
+  /** one picture that nobody sees, so that nothing is built when he raises it for the first time */
+  warm(from:T.WebGLRenderTarget){const k=this.k;this.k=.99;if(this.on){this.sky.intensity=5;this.over(from,from.width,from.height);}this.k=k;}
   dispose(){this.rt?.dispose();this.marks.dispose();this.glass.dispose();this.back.dispose();}
 }
 /** the wrist and the hand, in the frame of the camera held before the eyes (x right, y up, -z forward) */

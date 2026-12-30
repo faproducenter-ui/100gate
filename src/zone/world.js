@@ -7,7 +7,7 @@ import {loadSky,bakeVis,Mirror,buildWeather} from './engine/env.js';
 import {initPhysics,Walker} from './engine/physics.js';
 import {clamp,lerp} from './engine/util.js';
 import {mergeStatic,freeze,Culler} from './engine/opt.js';
-import {loadAll,populate} from './props.js';
+import {loadAll,loadBeasts,populate} from './props.js';
 import {boxes,buildInstitute,buildBlock,buildGate,letters,GATE,HOUSE_INV,inHouse,FH,Y0} from './build.js';
 import {SIDE} from './os';
 import {buildConsole,DESK,FLOOR,SCREEN,sharpen} from './console.js';
@@ -100,15 +100,17 @@ export class ZoneWorld{
   this.post=(await post).makePost(r,scene,cam,Q);this.f=this.post.f;this.resize(this.canvas.clientWidth||innerWidth,this.canvas.clientHeight||innerHeight);this.weather(0);pl.view(1,.016,0);
   this.small=[];{const bs=new THREE.Box3,sp=new THREE.Sphere,lp=V();const reg=o=>{bs.setFromObject(o).getBoundingSphere(sp);if(sp.radius<4&&sp.radius>0){lp.copy(sp.center).applyMatrix4(HOUSE_INV);this.small.push({o,c:sp.center.clone(),r:sp.radius,ins:this.indoors(sp.center),low:o.worldToLocal(sp.center.clone())})}};for(const d of P.dyn)reg(d.o);scene.children.forEach(o=>{if(!mov.has(o)&&!o.isInstancedMesh&&!o.isLight&&!o.isCamera&&o!==this.sky&&o.name!='merged'&&!o.material?.isShaderMaterial&&!o.geometry?.isInstancedBufferGeometry)reg(o)})}
   this.cull=new Culler;this.cull.collect(scene,mov);freeze(scene,new Set([...mov,cam,this.sky,wx.rain,sun,sun.target,...this.lamps,this.glow]));
-  // the two who are not on the list of the shift: they are never merged, frozen or left out of the first picture
-  this.beasts=LITE?undefined:new Beasts(this,kit.beasts,(m,fill)=>patch(m,{porous:.12,uniforms:{uFill:fill},head:'uniform float uFill;',spec:'iblIrradiance+=uFill*vec3(.95,1.,.96);'}),quality==='low');if(this.beasts)for(const o of this.beasts.objects){scene.add(o);o.visible=true;o.position.set(cam.position.x,-30,cam.position.z)}
   veg.update(cam);ctl.progress('shaders',.1);r.setRenderTarget(this.post.rt);{const c=r.compileAsync(scene,cam);r.setRenderTarget(null);await c}ctl.progress('shaders',.8);await breathe();
   // one hidden picture of each kind, so that nothing is built in the middle of the game
   // the rooms as they are reflected in themselves: taken with the lamps of the corridor half on, so that both kinds of light are in the picture
   if(this.baked){this.baked.update(1,()=>.5,true);const R=this.rooms=new Rooms(this);R.take(p=>this.glare(p));this.baked.update(0,()=>0,true)}
-  if(!LITE){this.hand=this.post.hand=new Camcorder(r,quality==='high'?4:2);await this.hand.ready;this.hand.want=true;this.hand.k=.99;
+  if(!LITE){this.hand=this.post.hand=new Camcorder(r,quality==='high'?4:2);/* its models are five megabytes: the menu does not wait for them */void this.hand.ready.then(()=>{if(!this.gone)this.hand.warm(this.post.rt)});
    this.hands=this.post.hands=new Handheld(r,kit.loop,quality==='high'?4:2);this.hands.phone=this.hands.cross=.99}
-  this.first=true;this.render(.016,{});if(this.hand){this.hand.want=false;this.hand.k=0;this.hands.phone=this.hands.cross=0}if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
+  this.first=true;this.render(.016,{});if(this.hands)this.hands.phone=this.hands.cross=0;ctl.done('shaders');this.late=LITE?Promise.resolve():Promise.all([this.hand.ready,this.meet(quality)]).catch(e=>console.warn('[100GATE] late',e))}
+ /** The two who are not on the list of the shift. Their models are five megabytes: they come while he is in the menu, are built out of sight and drawn once under the ground, so that nothing is built in the middle of the game. */
+ async meet(quality){const g=await loadBeasts();if(this.gone)return;const {r,scene,cam}=this,b=new Beasts(this,g,(m,fill)=>patch(m,{porous:.12,uniforms:{uFill:fill},head:'uniform float uFill;',spec:'iblIrradiance+=uFill*vec3(.95,1.,.96);'}),quality==='low');
+  for(const o of b.objects){o.visible=true;o.position.set(cam.position.x,-30,cam.position.z)}
+  const was=r.getRenderTarget();r.setRenderTarget(this.post.rt);const c=b.objects.map(o=>r.compileAsync(o,cam,scene));r.setRenderTarget(was);await Promise.all(c);if(this.gone)return;for(const o of b.objects)scene.add(o);this.beasts=b;this.fresh=2}
  indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
  resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
  size(){if(!this.post||!this.w)return;const D=Math.min(devicePixelRatio||1,Math.max(this.Q.out,720/this.h));this.post.size(this.w,this.h,D,this.inScale(this.h*D));this.mir.size(this.w*D*(this.Q.refl||.1),this.h*D*(this.Q.refl||.1))}
@@ -215,7 +217,7 @@ export class ZoneWorld{
   this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0008:lerp(.0010,.00009,this.dusk)));{const u=U.uBmP.value,l=this.fl;l.getWorldPosition(this._lp??=V());u.set(this._lp.x,this._lp.y,this._lp.z,Math.min(1,l.intensity/20));const d=this._ld??=V();l.target.getWorldPosition(d).sub(this._lp).normalize();U.uBmD.value.set(d.x,d.y,d.z,Math.cos(l.angle))}r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
-  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uFish').value=fish;f.get('uVhs').value=view.vhs??0;f.get('uSpoil').value=view.spoil??0;f.get('uAir').value=view.air??0;{const e=view.echo,v=f.get('uEcho').value;if(e){v.copy(e.at).project(cam);v.set(v.x*.5+.5,v.y*.5+.5,v.z<1?e.k:0)}else v.z=0}this.post.render(dt);this.n++}
- dispose(){this.hand?.dispose();this.hands?.dispose();this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
+  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uFish').value=fish;f.get('uVhs').value=view.vhs??0;f.get('uSpoil').value=view.spoil??0;f.get('uAir').value=view.air??0;{const e=view.echo,v=f.get('uEcho').value;if(e){v.copy(e.at).project(cam);v.set(v.x*.5+.5,v.y*.5+.5,v.z<1?e.k:0)}else v.z=0}this.post.render(dt);this.n++;if(this.fresh&&!--this.fresh)for(const o of this.beasts.objects)if(o.position.y<-20)o.visible=false}
+ dispose(){this.gone=true;this.hand?.dispose();this.hands?.dispose();this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
 }
 export {FLOOR,SCREEN,DESK,GATE,inHouse,height};
