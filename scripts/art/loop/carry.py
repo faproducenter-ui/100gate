@@ -217,7 +217,7 @@ def roll():
             s=max(0.,1-abs(2*u-1)**5);o=min(1.,v/.35);o=o*o*(3-2*o);return .0012+.0185*s*o*(.86+.14*v)+.0009*math.sin(u*19+q)*s*o
         E=[seam((a+.004,y0+.003),(a+.004,y1),.0024),seam((b_-.004,y0+.003),(b_-.004,y1),.0024),seam((a+.003,y0+.004),(b_-.003,y0+.004),.0022)]
         lip=drape(lambda u,v,f=f:f(u,1-(1-v)*.13)+.0011,a,b_,y1-.011,y1+.0004,60,4);E.append(extra(lip(),hem));E.append(seam((a+.008,y1-.009),(b_-.008,y1-.009),lambda t,f=f:f(t,.89)+.0014))
-        n=text_bm(str(i+1),.030+.002*math.sin(q),.0);bmesh.ops.triangulate(n,faces=n.faces);bmesh.ops.subdivide_edges(n,edges=n.edges[:],cuts=2)
+        n=text_bm(str(i+1),.044+.003*math.sin(q),.0);bmesh.ops.triangulate(n,faces=n.faces);bmesh.ops.subdivide_edges(n,edges=n.edges[:],cuts=2)
         for v in n.verts:
             w=.10*math.sin(q*3);x,y=c+v.co.x*math.cos(w)-v.co.y*math.sin(w)+.003*math.sin(q*5),-.313+v.co.x*math.sin(w)+v.co.y*math.cos(w);v.co=(x,y,z(x,y)+f((x-a)/pw,(y-y0)/(y1-y0))+.0006)
         E.append(extra(n,bk,smooth=False));P.append(solid('roll',drape(f,a,b_,y0,y1,60,34),pk,r=0,lo_make=drape(f,a,b_,y0,y1,12,6),hi=E))
@@ -238,6 +238,9 @@ def roll():
     strap(-.475,.030,.150,.022,0,False);strap(-.335,.030,.150,.022,0,False)
     eye=[(.0050,.0010),(.0062,.0026),(.0085,.0026),(.0100,.0012)]
     for x in(-.583,0,.583):P.append(solid('roll',lambda:lathe_bm(eye,32),br,(x,.358,z(x,.358)+.0014),r=0,lo_make=lambda:lathe_bm(eye,10)))
+    # open pieces of cloth know their upper side: the kit would guess it, and guess wrong
+    for p in P:
+        p.keep=sum(q.normal.z*q.area for q in p.lo.data.polygons)>.2*sum(q.area for q in p.lo.data.polygons)
     f=build('roll',P,2048,cage=.0035,ray=.010);return f,f,(.15,-1.0,1.9)
 
 def notebook():
