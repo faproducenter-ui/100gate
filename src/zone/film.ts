@@ -14,7 +14,6 @@ export class Film{
   get ready(){return !!this.intro&&this.warm;}
   private n=0;private warm=false;private compiling=false;
   get crash(){return this.intro?.crash??28;}
-  prompt(t:number){return this.intro?.prompt(t)??'';}
   caption(t:number){return this.intro?.caption(t)??'';}
   /** Loads the road, the cars and the arms, and builds everything the film shows, so that nothing stalls in the middle of it. */
   async prepare(lite:boolean,aspect:number){

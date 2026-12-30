@@ -26,6 +26,7 @@ import {IsoSound} from './sound';
 import {Film,INTRO_DURATION} from './film';
 import {loadWake,WAKE,Wake} from './wake';
 import {Dangers} from '../loop/dangers';
+import {spoken} from '../film/said';
 import {badAir,FILM_SECONDS,LIMIT,LUNG_SECONDS,warning} from '../loop/hazards';
 import {alarm} from '../loop/scanner';
 import {CHARMS,grip,newCharm,show,type Kind} from '../loop/charm';
@@ -129,7 +130,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
     const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({bag:bagShown,reading,mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(holdOf(aimed)||1):0,carrying:!!world?.held,loaded:!!run?.carrying,pc:pcOn,end:ended?ending(save):null,seen,
-      number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
+      number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:!film_?'':film&&!film.ready?tr('Плёнка мотается к началу'):tr(spoken(filmT)),filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
     const inform=(s:string)=>{notice=tr(s).replace('[phone]',coarse?tr('кнопка слева'):keyLabel(settings.keys.phone)).replace('[charm]',coarse?tr('кнопка слева'):keyLabel(settings.keys.charm)).replace(/[^.]*(ПКМ|ЛКМ|RMB|LMB)\.$/,m=>coarse?tr(' Держать кнопку: поднести ближе.'):m);noticeTill=clock+4.6;};
     const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
     const paused=()=>mode!=='play'||!!panel||!!doc||ended||over||platformPaused()||coarse&&innerHeight>innerWidth;
@@ -259,13 +260,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       const f=film=new Film(w.r),gone=()=>film!==f||disposed,wide=()=>surface.clientWidth/Math.max(1,surface.clientHeight);
       void loadWake().then(async a=>{if(gone())return;morning=new Wake(w,a);w.size();await morning.warm(gone);if(gone())return;
         await Promise.all([f.prepare(YANDEX||coarse||settings.quality==='low',wide()),ui.unlock().then(()=>ui.prepareIntroAudio())]);
-        if(!gone()&&f.ready){ui.intro(settings,0,f.crash);filmGo=true;}})
+        if(!gone()&&f.ready){ui.intro(settings);filmGo=true;}})
         .catch(e=>{console.warn('[100GATE] the opening is not available',e);if(!gone())endFilm();});
     };
     const dropFilm=()=>{film?.dispose();film=undefined;world?.size();};
     const dropWake=()=>{morning?.dispose();morning=undefined;};
     /** skipped at any second: the same place, and three seconds of what he would have seen */
-    const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();if(film)dropFilm();dropWake();card='Авария тебе приснилась. Машина и правда разбита, но о дерево. От неё в город ведут следы твоего размера.';cardTill=clock+3.4;world!.A.wreck.steam=1;enter(fresh());};
+    const endFilm=()=>{if(mode!=='film')return;ui.stopIntro();ui.forgetIntro();if(film)dropFilm();dropWake();card='Авария тебе приснилась. Машина и правда разбита, но о дерево. От неё в город ведут следы твоего размера.';cardTill=clock+3.4;world!.A.wreck.steam=1;enter(fresh());};
     /** the light of the shift must not darken the menu */
     const w0=()=>{const w=world!;w.dimTo=0;w.pl.pace=Infinity;w.pl.mayRun=true;};
     const toTitle=()=>{persist();unlock();mode='title';panel=null;over=false;said='';doc=undefined;w0();ended=false;outK=0;pcWant=pcOn=false;pcK=0;notice=goal='';aimed='';thing=undefined;marks=[];holding=false;world!.held&&world!.release(false);
@@ -413,7 +414,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
 
     const hear=(dt:number,play:boolean)=>{const w=world!;
       ui.mix(settings,{paused:!play&&mode!=='title',power:save.power&&!save.cut&&w.inside,menu:mode==='title',inside:w.inside});
-      if(snd){const A=snd.a.currentTime;snd.m.gain.setTargetAtTime(settings.volume*(mode==='title'?.45:1)*(ended?0:.35+.65*settings.ambience/.55)*.8,A,.2);
+      if(snd){const A=snd.a.currentTime;snd.m.gain.setTargetAtTime(settings.volume*(mode==='title'?.45:1)*(ended?0:.35+.65*settings.ambience/.55)*(mode==='film'?Math.min(1,Math.max(0,(filmT-44)/17)):1)*.8,A,.2);
         w.cam.getWorldDirection(dir);upv.set(0,1,0).applyQuaternion(w.cam.quaternion);snd.listen(w.cam,dir,upv);if(run)snd.muffle=mode!=='play'?0:run.old?(echo?.k??0)*.8:Math.max((echo?.k??0)*.8,run.n.fear>=75?.75:0,run.lid*-.3);snd.update(dt,{t:w.t,wind:U.uWind.value,rain:U.uRain.value,inside:w.inside?1:0,p:w.cam.position,near:w.near});}
     };
     /** what is in his hands, what the bad places do to him, whom the cross holds */
@@ -459,12 +460,14 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(play&&mode==='play'&&!bag&&!pcWant&&(bagIn+=dt)>6)packBag();
       if(play&&mode==='play'&&!lampTold){if(save.light)lampTold=true;else if(w.dusk>.6&&!notice&&clock-goalTill>1&&w.lit(w.cam.position)<.25){lampTold=true;inform(coarse?'Темно. Лампа — кнопка справа':'Темно. Лампа — F');notice=notice.replace(/F$/,keyLabel(settings.keys.light));emit();}}
       if(mode==='film'){
-        if(filmGo){const a=ui.introClock();filmT=a>=0&&a<INTRO_DURATION+2?Math.max(filmT,a):filmT+dt;}
-        if(filmT<INTRO_DURATION||!filmGo){film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready??false);if(s!==shown){shown=s;emit();}return;}
+        if(filmGo){const a=ui.introClock();filmT=a>=0&&a<WAKE.to+1?Math.max(filmT,a):filmT+dt;}
+        // nobody else opens the sound when «New game» was the player's first touch; the place itself comes up under the morning
+        ui.mix(settings,{paused:true,power:false,menu:false,inside:false});if(filmT<INTRO_DURATION)snd?.m.gain.setTargetAtTime(0,snd.a.currentTime,.2);
+        if(filmT<INTRO_DURATION||!filmGo){film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready??false)+spoken(filmT);if(s!==shown){shown=s;emit();}return;}
         // the road is thrown away in the dark between the dream and the morning
         if(film){dropFilm();emit();}
-        if(filmT>=WAKE.rec&&shown!=='rec'){shown='rec';emit();}
-        if(filmT>=WAKE.to){dropWake();enter(fresh(),false,true);}
+        {const s=(filmT>=WAKE.rec?'rec':'')+spoken(filmT);if(shown!==s){shown=s;emit();}}
+        if(filmT>=WAKE.to){dropWake();ui.forgetIntro();enter(fresh(),false,true);}
       }
       w.resize(W,H);w.setScale(pcOn?1:Math.min(1,settings.scale)*SHRINK[governor.perf]!);   // small letters on the glass need every pixel
       const pl=w.pl,k=settings.keys,on=(c:string)=>keys.has(c)?1:0;

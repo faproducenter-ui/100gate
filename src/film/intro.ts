@@ -103,8 +103,6 @@ export class Intro{
 
   /** a caption of the film, bottom left: what the player is told before anything happens */
   caption(t:number):string{return t>.9&&t<4.1?'3 декабря, 03:09':'';}
-  /** nothing to press: a film does not ask for keys */
-  prompt(_t:number):string{return '';}
 
   /** Time of the solved motion for a time of the film. The dream runs slower the nearer the other glass comes; the blow is seen twice, from inside for a blink and from outside. */
   private motionTime(t:number){const C=this.crash,q=C-t;return q>=0?C-(q>SLOW?q-SLOW+SLOW*.42:q*(.24+.18*(q/SLOW))):t<C+BLINK?t:C-.30+(t-C-BLINK)*.92;}

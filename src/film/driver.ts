@@ -12,8 +12,18 @@ export type Reach={/** in the frame of the body the arms belong to */at:T.Vector
 export type Joints={flex:number;side:number;twist:number;elbow:number;stretch:number};
 const SLANT=.34;
 const LEAN=(a:number)=>-1.05*Math.max(0,a-66);
+/** The band that counts the pulse shown under REC: rubber, a flat capsule, a green eye. Its x lies across the wrist, y is out of the back of the hand, z along the arm. */
+function band(dress:(m:T.MeshStandardMaterial,skin:boolean)=>void){
+  const g=new T.Group(),part=(geo:T.BufferGeometry,color:number,rough:number,glow=0)=>{const m=new T.MeshStandardMaterial({roughness:rough,metalness:0});dress(m,false);m.color.set(color);if(glow){m.emissive.set(glow);m.emissiveIntensity=.9;}const o=new T.Mesh(geo,m);o.frustumCulled=false;g.add(o);return o;};
+  const a=WRIST.x+.0016,b=WRIST.y+.0016,strap=new T.Shape().absellipse(0,0,a+.0016,b+.0016,0,Math.PI*2);strap.holes.push(new T.Path().absellipse(0,0,a-.0012,b-.0012,0,Math.PI*2));
+  part(new T.ExtrudeGeometry(strap,{depth:.015,bevelEnabled:true,bevelSize:.0008,bevelThickness:.0008,bevelSegments:2,curveSegments:40}).translate(0,0,-.0075),0x15171a,.72);
+  const body=part(new T.CapsuleGeometry(.0085,.017,6,18).scale(1,1,.62).rotateX(Math.PI/2).rotateY(Math.PI/2).rotateX(Math.PI/2),0x0b0c0e,.24);body.position.set(0,b+.0022,0);body.rotation.z=0;
+  part(new T.CircleGeometry(.0016,12).rotateX(-Math.PI/2),0x0c1a10,.4,0x3fae5a).position.set(0,b+.0080,0);
+  return g;
+}
+const WRIST=new T.Vector2(.0275,.0215);
 export class Driver{
-  readonly root=new T.Group();readonly joints:Partial<Record<HandSide,Joints>>={};
+  private readonly band:T.Group;readonly root=new T.Group();readonly joints:Partial<Record<HandSide,Joints>>={};
   readonly gestures:Gestures;private readonly hold:Partial<Record<HandSide,{pose:Pose;seat:T.Vector3}>>={};private readonly sleeves:Partial<Record<HandSide,T.Mesh>>={};
   constructor(viewmodel:T.Object3D,dress:(m:T.MeshStandardMaterial,skin:boolean)=>void){
     const rig=clone(viewmodel);this.root.add(rig);let cloth:T.Material|undefined;
@@ -22,7 +32,7 @@ export class Driver{
       if(/Sweatshirt/.test(m.name)){cloth=[m.material].flat()[0];this.plain.copy(plainCloth(m));}});
     // the arms of the game are drawn short, for a camera between the shoulders: a man behind a wheel has forearms of the usual length and smaller hands
     for(const s of ['l','r']){const e=rig.getObjectByName(`lowerarm_${s}`),h=rig.getObjectByName(`hand_${s}`);if(!e||!h)continue;e.position.multiplyScalar(1.33);h.position.multiplyScalar(1.05);h.scale.multiplyScalar(.86);}
-    this.gestures=new Gestures(rig,this.root);
+    this.gestures=new Gestures(rig,this.root);this.root.add(this.band=band(dress));
     for(const s of ['l','r'] as const){const a=this.gestures.arms[s];if(!a)continue;// the rim runs across the palm aslant, as every rim does: the fingers close round it as it lies
       const m=seat(RIM_TUBE,'wrap',a.shapeOf),lies=new T.Vector3(a.shapeOf.index*Math.cos(SLANT),0,Math.sin(SLANT)),c=new T.Vector3().setFromMatrixPosition(m),up=new T.Vector3(0,1,0);m.makeBasis(up,lies,up.clone().cross(lies)).setPosition(c);this.hold[s]={pose:close(RIM_TUBE,m,a.shapeOf,'wrap'),seat:new T.Vector3().setFromMatrixPosition(m)};
       if(cloth){const k=new T.Mesh(new T.BufferGeometry(),cloth);k.frustumCulled=false;this.sleeves[s]=k;this.root.add(k);}}
@@ -54,6 +64,13 @@ export class Driver{
       this.gestures.solve(a,S,goal,Q,pole);if(this.ease(a,Q))this.gestures.solve(a,S,goal,Q,pole);
       this.gestures.fold(a,this.hold[s]!.pose,1-want.grip);this.measure(s,a,1+Math.max(0,d-fit)/(a.L1+a.L2));this.sleeve(s,a,from);
     }
+    this.wear();
+  }
+  /** the band sits on the left wrist, square to the arm */
+  private wear(){
+    const a=this.gestures.arms.l;if(!a)return;const W=a.hand.getWorldPosition(new T.Vector3()),z=W.clone().sub(a.lower.getWorldPosition(new T.Vector3())).normalize(),y=new T.Vector3(0,-1,0).applyQuaternion(a.hand.getWorldQuaternion(new T.Quaternion()).multiply(a.frame));
+    y.addScaledVector(z,-y.dot(z)).normalize();const m=new T.Matrix4().makeBasis(y.clone().cross(z),y,z).setPosition(W.addScaledVector(z,-.030));
+    this.band.matrixAutoUpdate=false;this.band.matrix.copy(this.root.matrixWorld).invert().multiply(m);this.band.matrixWorldNeedsUpdate=true;
   }
   /** What the wrist cannot do it does not do: the hand is turned back about it until it can. */
   private ease(a:Arm,Q:T.Quaternion){

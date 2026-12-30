@@ -56,7 +56,7 @@ export class ShiftRun{
   get carrying(){return this.s.accu.at==='hand';}
   get old(){return this.s.n>=100;}
   private cue(name:Parameters<Clips['play']>[0],v=1,o:Parameters<Clips['play']>[1]={},p?:T.Vector3){this.h.clips()?.play(name,{...o,v:v*this.h.loud()},p);}
-  private say(id:string,text:string,time=4,p?:T.Vector3){void this.h.clips()?.say(id,this.h.loud()*1.2,p);this.h.caption(text,time);}
+  private say(id:string,text:string,time=4,p?:T.Vector3){void this.h.clips()?.say(id,this.h.loud()*(p?1.2:.85),p);this.h.caption(text,time);}
   private later(t:number,f:()=>void){this.todo.push({t:this.t+t,f});}
   private lamp(id:string,on:boolean,now=false){const {inn}=this.h.w;for(const l of [...inn.lights,...this.p.lights])if(l.id===id)this.h.w.lampTo(l,on,now);}
   private halls(on:boolean,now=false){for(const l of this.h.w.inn.lights)if(l.room==='hall')this.h.w.lampTo(l,on,now);}
