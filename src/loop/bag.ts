@@ -66,6 +66,7 @@ void main(){vec2 c=q-.5;float d=dot(c*vec2(1.,.9),c*vec2(1.,.9));vec3 o=vec3(tex
     else o=this.models[m]!.clone();
     if(m==='key'||m==='fuse')o.traverse(q=>{if(['hook','clip','blade'].includes(q.name))q.visible=false;});
     if(m==='tape')o.traverse(q=>{if(/^n\d$/.test(q.name))q.visible=q.name==='n'+item.n;});
+    if(m==='scanner')o.traverse(q=>{if(q.name==='sensor')q.visible=!!item.n;});
     if(m==='key'||m==='scanner'||m==='cross')o.rotation.x=-Math.PI/2;if(m==='thermos')o.rotation.z=-Math.PI/2;if(m==='fuse')o.rotation.x=-.45;
     // it lies on the lowest point of its body and turns about the middle
     const b=new T.Box3();o.updateMatrixWorld(true);o.traverse(q=>{const e=q as T.Mesh;if(!e.isMesh)return;let v=true;for(let x:T.Object3D|null=q;x;x=x.parent)v&&=x.visible;if(v&&e.geometry.attributes.position!.count>2)b.union(new T.Box3().setFromBufferAttribute(e.geometry.attributes.position as T.BufferAttribute).applyMatrix4(e.matrixWorld));});

@@ -73,6 +73,17 @@ export class Beasts{
   noise(){this.noises.push(0);}
   /** he is gone at once, wherever he is */
   banish(sound=true){if(this.thin.mode!=='alive'){this.thin.stand({time:.01});}if(sound&&this.thin.root.visible)this.host?.sound('click',this.thin.root.position);this.thin.root.visible=false;this.b=newThin('away',this.b.mild);this.leaveDoor();this.park();}
+  /** who stands before the thing he shows: near, about the middle of the picture, with nothing in between */
+  before(reach:number,cone:number):{kind:'ghost'|'body';at:T.Vector3}|undefined{
+    const c=this.w.cam,look=this.w.cam.getWorldDirection(new T.Vector3()),try_=(p:T.Vector3,h:number)=>{const at=new T.Vector3(p.x,p.y+h,p.z),d=at.clone().sub(c.position),l=d.length();return l<reach&&d.divideScalar(l).dot(look)>cone&&!this.blocked(c.position,at)?at:undefined;};
+    if(this.haunt.state==='there'){const at=try_(this.ghost.root.position,1.35);if(at)return{kind:'ghost',at};}
+    if(this.thin.root.visible&&this.thin.mode==='alive'){const at=try_(this.thin.root.position,1.45);if(at)return{kind:'body',at};}return;
+  }
+  /** held by the cross he can neither come nor go */
+  keep(){this.haunt.eyed=0;this.haunt.t=0;}
+  private puzzled=0;
+  /** the thin one is shown what does not concern him: half a second he stands with his head on one side */
+  puzzle(){this.puzzled=.9;}
   /** the cross */
   cross(){if(this.haunt.state==='there'){this.ghost.hide(.12);this.haunt.active=false;}this.away=60;}
   put(p:{x:number;y?:number;z:number},yaw:number,state:Thin['state']='sign'){const y=p.y??this.floorAt(p.x,p.z)??.14;this.thin.root.position.set(p.x,y,p.z);this.yaw=yaw;this.thin.root.rotation.y=yaw;this.thin.root.visible=true;this.thin.play('idle',{fade:0});this.mover.vy=0;this.b=newThin(state,this.b.mild);this.way=[];this.asked=0;this.known.copy(this.thin.root.position);}
@@ -144,7 +155,7 @@ export class Beasts{
     if(this.door&&this.b.state==='chase')s.hears=true;   // he knows who is behind the door
     const r=thinTick(this.b,dt,s);this.b=r.b;for(const e of r.events)this.event(e);if(this.b.state==='away')return;
     // --- where to
-    let speed=m.mode==='alive'?thinSpeed(this.b):0,vx=0,vz=0,look=this.yaw;
+    this.puzzled=Math.max(0,this.puzzled-dt);let speed=m.mode==='alive'&&this.puzzled<.4?thinSpeed(this.b):0,vx=0,vz=0,look=this.yaw;
     if(this.b.state==='alert'||this.b.state==='notice'||this.b.state==='grab')look=Math.atan2(this.known.x-p.x,this.known.z-p.z);
     if(speed&&this.nav.ready){
       this.asked-=dt;if(this.asked<=0||!this.way.length){this.asked=this.b.state==='chase'?.35:1.6;this.route(pl);}
@@ -158,7 +169,7 @@ export class Beasts{
     let da=Math.atan2(Math.sin(look-this.yaw),Math.cos(look-this.yaw));const turn=(speed>1?5.5:3)*dt;this.yaw+=T.MathUtils.clamp(da,-turn,turn);m.root.rotation.y=this.yaw;da=Math.abs(da);const slow=da>1.2?.15:1;
     const real=m.mode==='alive'&&this.b.state!=='grab'?this.mover.step(p,vx*slow,vz*slow,dt):0;
     if(speed&&!this.door&&slow===1&&real<speed*.25){this.stuck+=dt;if(this.stuck>.8){this.stuck=0;this.way=[];this.asked=0;this.goal.copy(p);}}else this.stuck=0;
-    m.locomote(real,dt);m.update(dt,{target:contact||this.b.state==='alert'?pl.head:null,camera:w.cam});this.steps(dt,real);this.blows();
+    m.locomote(real,dt);m.update(dt,{target:contact||this.b.state==='alert'?pl.head:null,camera:w.cam});if(this.puzzled>0&&m.bones.head)m.bones.head.rotateZ(.42*Math.sin(Math.PI*Math.min(1,this.puzzled/.9)));this.steps(dt,real);this.blows();
   }
   private toward(q:T.Vector3){const p=this.thin.root.position;return Math.sin(this.yaw)*(q.x-p.x)+Math.cos(this.yaw)*(q.z-p.z)>0;}
   private route(pl:Player){

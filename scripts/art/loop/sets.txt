@@ -16,7 +16,7 @@
 #rooms lamp
 #board board
 # carry cam
-carry scanner
+#carry scanner
 #carry cross
 #carry tarp
 #car body

@@ -11,6 +11,6 @@ export class Ghost extends Creature{constructor(THREE:unknown,gltf:unknown,o?:{p
 export type Place={x:number;y:number;z:number;side:string;half:boolean;lean:string;dist:number};
 export class Haunt{
   constructor(THREE:unknown,ghost:Ghost,o:{blocked:(a:T.Vector3,b:T.Vector3)=>boolean;free?:(x:number,z:number,y:number)=>boolean;floor?:(x:number,z:number,y:number)=>number|null;spots?:{x:number;y:number;z:number}[];mock?:number;on?:{appear?:(s:Place)=>void;seen?:(s:Place)=>void;laugh?:(s:Place)=>void;vanish?:(s:Place,eyed:number)=>void}});
-  active:boolean;state:'gone'|'there';wait:number;hold:[number,number];mock:number;eyed:number;limit:number;spot:Place;side:string;last:string;seen(eye:T.Vector3,x:number,y:number,z:number):{l:number;m:number;r:number;all:number};update(dt:number,cam:T.Camera):void;
+  active:boolean;state:'gone'|'there';wait:number;hold:[number,number];mock:number;eyed:number;t:number;limit:number;spot:Place;side:string;last:string;seen(eye:T.Vector3,x:number,y:number,z:number):{l:number;m:number;r:number;all:number};update(dt:number,cam:T.Camera):void;
 }
 export class Mover{constructor(RAPIER:unknown,world:unknown,o?:{radius?:number;half?:number;groups?:number});real:number;vy:number;b:any;c:any;place(p:{x:number;y:number;z:number}):void;step(pos:T.Vector3,vx:number,vz:number,dt:number):number}

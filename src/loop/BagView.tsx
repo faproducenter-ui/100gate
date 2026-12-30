@@ -12,14 +12,17 @@ export function carried(s:ZoneSave,tea:boolean):BagItem[]{
   if(s.items.includes('fuse'))l.push({id:'fuse',model:'fuse'});if(s.items.includes('switchKey'))l.push({id:'switchKey',model:'key'});
   for(let i=1;i<=6;i++)if(s.taken.includes('tape'+i))l.push({id:'tape'+i,model:'tape',n:i});
   if(tea)l.push({id:'thermos',model:'thermos'});
+  l.push({id:'scanner',model:'scanner',n:s.items.includes('sensor')?1:0});if(s.items.includes('cross'))l.push({id:'cross',model:'cross'});
   for(const d of s.read)if(DOCS[d]?.paper)l.push({id:'doc:'+d,model:'note'});
   return l;
 }
-export type BagAct='battery'|'tea'|'listen'|'read'|'task';
+export type BagAct='battery'|'hand'|'tea'|'listen'|'read'|'task';
 export type Tag={name:string;text:string;act?:{id:BagAct;word:string}};
 export function tagOf(id:string,s:ZoneSave,tea:number):Tag{
   if(id==='notebook')return{name:'Тетрадь',text:'Что велено, что сделано, что найдено.',act:{id:'task',word:'читать'}};
   if(id==='thermos')return{name:'Термос с чаем',text:tea?'Чай успокаивает. Новый нальют после смены.':'Пусто. Новый нальют после смены.',act:tea?{id:'tea',word:'выпить глоток'}:undefined};
+  if(id==='scanner')return{name:s.items.includes('sensor')?'Телефон с датчиками':'Телефон',text:s.items.includes('sensor')?'Радиация, воздух, поле. Часы стоят на 03:12.':'Сети нет, часы стоят на 03:12. К нему подходит блок датчиков.',act:{id:'hand',word:'взять в руку'}};
+  if(id==='cross')return{...pick('cross'),act:{id:'hand',word:'взять в руку'}};
   if(id.startsWith('doc:'))return{name:DOCS[id.slice(4)]?.title??'',text:'Уже прочитано. Можно перечитать.',act:{id:'read',word:'читать'}};
   if(id.startsWith('battery'))return{...pick('battery'),act:{id:'battery',word:'вставить в камеру'}};
   if(/^tape\d$/.test(id))return{name:'Плёнка № '+id.slice(4),text:'Записал тот, кто снимал здесь до вас.',act:{id:'listen',word:'слушать'}};

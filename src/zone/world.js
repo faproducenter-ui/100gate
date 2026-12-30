@@ -20,7 +20,7 @@ import {Beasts} from '../loop/monsters/beasts';
 import {Baked} from '../loop/light/baked.js';
 import {Rooms} from '../loop/light/rooms.js';
 import {DUSK} from '../loop/tuning';
-import {Camcorder} from '../loop/camcorder';
+import {Camcorder} from '../loop/camcorder';import {Handheld} from '../loop/handheld';
 
 /** Two engines draw the same world. The site has the full one (engine/post.js: occlusion, temporal upscaling, bloom); the build for Yandex Games has
  * a light one (engine/lite.js: one multisampled picture and one finishing pass), and the full one is not even in its files. */
@@ -106,8 +106,9 @@ export class ZoneWorld{
   // one hidden picture of each kind, so that nothing is built in the middle of the game
   // the rooms as they are reflected in themselves: taken with the lamps of the corridor half on, so that both kinds of light are in the picture
   if(this.baked){this.baked.update(1,()=>.5,true);const R=this.rooms=new Rooms(this);R.take(p=>this.glare(p));this.baked.update(0,()=>0,true)}
-  if(!LITE){this.hand=this.post.hand=new Camcorder(r,quality==='high'?4:2);await this.hand.ready;this.hand.want=true;this.hand.k=.99}
-  this.first=true;this.render(.016,{});if(this.hand){this.hand.want=false;this.hand.k=0}if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
+  if(!LITE){this.hand=this.post.hand=new Camcorder(r,quality==='high'?4:2);await this.hand.ready;this.hand.want=true;this.hand.k=.99;
+   this.hands=this.post.hands=new Handheld(r,kit.loop,quality==='high'?4:2);this.hands.phone=this.hands.cross=.99}
+  this.first=true;this.render(.016,{});if(this.hand){this.hand.want=false;this.hand.k=0;this.hands.phone=this.hands.cross=0}if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
  indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
  resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
  size(){if(!this.post||!this.w)return;const D=Math.min(devicePixelRatio||1,Math.max(this.Q.out,720/this.h));this.post.size(this.w,this.h,D,this.inScale(this.h*D));this.mir.size(this.w*D*(this.Q.refl||.1),this.h*D*(this.Q.refl||.1))}
@@ -210,11 +211,11 @@ export class ZoneWorld{
    // drawn again when the lamp has moved; for what moves by itself in the beam every fourth picture is enough; the picture and its place always fit together
    const m=(this._sm??=new THREE.Matrix4),e=this.fl.matrixWorld.elements,g=this.fl.target.matrixWorld.elements,o=m.elements;let d=0;for(let i=0;i<3;i++)d+=Math.abs(e[12+i]-o[i])+Math.abs(g[12+i]-o[4+i]);if(first||view.cut||this.n%(d>.0008?this.quality==='high'?1:2:4)===0){for(let i=0;i<3;i++){o[i]=e[12+i];o[4+i]=g[12+i]}this.fl.shadow.needsUpdate=r.shadowMap.needsUpdate=true}}
   r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));{const q=this.baked?.lit(c),D=far?far.h.timeOfImpact+.3:15,back=this.fl.intensity/(D*D+1)*.06,L=q?this.glare(c)+this.fl.intensity/(D*D+1)*.06:.33*lerp(1,.22+.78*clamp(this.lit(c)/1.5),this.dusk),want=clamp(Math.pow(.33/(L+.035),.34),.82,1.95);this.adapt=first||view.cut?want:lerp(this.adapt,want,1-Math.exp(-dt*(want>this.adapt?1.5:4.5)));
-   if(this.hand){const s=U.uSky.value,o=this._hl??=new THREE.Color;if(ins){const k=q?this.glare(c)+.004:.010+.20*clamp(this.lit(c)/1.5);o.setRGB(k*.95,k,k*.93)}else o.copy(s).multiplyScalar(.35);this.hand.update(dt,{yaw:pl.yaw,pitch:pl.pitch,speed:pl.speed||0},o,Math.min(.5,back))}}
+   if(this.hand){const s=U.uSky.value,o=this._hl??=new THREE.Color;if(ins){const k=q?this.glare(c)+.004:.010+.20*clamp(this.lit(c)/1.5);o.setRGB(k*.95,k,k*.93)}else o.copy(s).multiplyScalar(.35);this.hand.update(dt,{yaw:pl.yaw,pitch:pl.pitch,speed:pl.speed||0},o,Math.min(.5,back));this.hands.update(dt,{yaw:pl.yaw,pitch:pl.pitch,speed:pl.speed||0},o,Math.min(.5,back))}}
   this.patches(c);this.rooms?.set(this.here,c);this.post.beam?.set(cam,this.fl,this.fl.intensity*(ins?.0008:lerp(.0010,.00009,this.dusk)));{const u=U.uBmP.value,l=this.fl;l.getWorldPosition(this._lp??=V());u.set(this._lp.x,this._lp.y,this._lp.z,Math.min(1,l.intensity/20));const d=this._ld??=V();l.target.getWorldPosition(d).sub(this._lp).normalize();U.uBmD.value.set(d.x,d.y,d.z,Math.cos(l.angle))}r.toneMappingExposure=this.adapt*this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.baked?.lit(c)?0:this.power*clamp((this.ex-1)/.45));{const q=this.baked?.lit(c),k=q?Math.min(1,(q[0]*.4+q[1])*1.1+.02):1;this.fogLit=first||view.cut?k:lerp(this.fogLit??1,k,1-Math.exp(-dt*2));U.uFogC.value.multiplyScalar(this.fogDim*this.fogLit)}U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
-  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uFish').value=fish;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
- dispose(){this.hand?.dispose();this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
+  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uFish').value=fish;f.get('uVhs').value=view.vhs??0;f.get('uSpoil').value=view.spoil??0;f.get('uAir').value=view.air??0;{const e=view.echo,v=f.get('uEcho').value;if(e){v.copy(e.at).project(cam);v.set(v.x*.5+.5,v.y*.5+.5,v.z<1?e.k:0)}else v.z=0}this.post.render(dt);this.n++}
+ dispose(){this.hand?.dispose();this.hands?.dispose();this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
 }
 export {FLOOR,SCREEN,DESK,GATE,inHouse,height};

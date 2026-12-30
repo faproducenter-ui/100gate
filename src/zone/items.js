@@ -39,6 +39,11 @@ export function buildItems(scene,M,w,kit){
  const lying=[],lay=(id,k,p,ry,parts=[k,'shadow'],s=1)=>{const g=new THREE.Group,q=new THREE.Group;q.scale.setScalar(s);for(const n of parts)q.add(node(k,n));g.add(q);put(id,g,p,ry);const b=new THREE.Box3().setFromObject(q.children[0].isMesh?new THREE.Mesh(q.children[0].geometry):q.children[0]);lying.push({id,g,ry,x:(b.max.x-b.min.x)*s/2,z:(b.max.z-b.min.z)*s/2,h:b.max.y*s})};
  out.lay=lay;lay('fuse','fuse',booth.at(.22,1.066,.50),.6);
  for(const [id,p,ry] of[['battery1',inHouse(-21.2,Y0+.775,1.25),.6],['battery2',inHouse(8.3,Y0+FH+.777,1.35),-.8],['battery3',inHouse(-9.9,Y0+.777,-8.1),2]])lay(id,'battery',p,ry);
+ lay('battery4','battery',inHouse(22.9,Y0+1.6,3.75),1.1);
+ // the block of sensors by the note of the guard, and the cross of the chief: made to stand, here they lie
+ const flat=(k,n)=>{const o=L[k].getObjectByName(n).clone(),g=o.geometry=o.geometry.clone().rotateX(-Math.PI/2);g.computeBoundingBox();const b=g.boundingBox;g.translate(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);g.computeBoundingBox();const h=new THREE.Group;h.add(o);h.traverse(q=>{q.updateMatrix()});return h};
+ L.sensorflat=flat('scanner','sensor');L.crossflat=flat('cross','cross');
+ lay('sensor','sensorflat',inHouse(-7.22,Y0+.80,2.33),1.9,['sensor']);lay('cross','crossflat',inHouse(1.72,Y0+FH+.80,3.2),1.2,['cross']);
  // the cassettes of the one who filmed here before
  for(const [n,p,ry] of[[1,V(1.20,.9,18.0),1.57],[2,V(-19.2,1.4,12.6),-.7],[3,V(-1.75,.9,-21.43),.52],[4,inHouse(-15.0,Y0+1.2,3.85),.4],[5,inHouse(10.8,Y0+FH+1.2,4.7),-.3],[6,V(52.5,FLOOR+1.25,-6.8),.9]])lay('tape'+n,'tape',p,ry,['tape','n'+n,'shadow'],1.175);
  // the key of the switchroom: a hook that stays on the pillar, and the ring with the key and the tag that is taken from it

@@ -1,0 +1,11 @@
+// The instrument, a dangerous barrel, the ghost and the cross: node scripts/loop/film-device.mjs <out.mp4>
+import {launch,open} from './lib.mjs';import {reel} from './reel.mjs';
+const at=(x,z,up=0)=>({x:54-z,y:.14+up*3.6,z:4+x}),b=await launch('strong'),r=reel(b),{page,errors}=await open(b,{width:1280,height:720,quality:'medium',seed:false,save:{...at(16.2,2.3),yaw:Math.PI,pitch:-.05,items:['camera','battery','sensor','cross'],taken:['sensor','cross'],read:['guardNote'],doors:{},charge:88,light:true,rec:512,hands:{},shift:{n:3,done:['order','cabinet','key'],scares:['light','hood','prints']}}});
+const w=t=>page.waitForTimeout(t),k=page.keyboard,m=page.mouse;await page.getByTestId('iso-continue').click();await page.waitForFunction(()=>window.zone.state.mode==='play');await m.move(640,360);await m.click(640,360);await w(2500);
+const turn=(p,ms)=>page.evaluate(([p,ms])=>new Promise(ok=>{const w=window.zone.w,L=w.pl,c=w.cam.position,y0=L.yaw,q0=L.pitch,t0=performance.now();const f=()=>{const a=Math.min(1,(performance.now()-t0)/ms),e=a*a*(3-2*a);let y=Math.atan2(c.x-p.x,c.z-p.z)-y0;y=Math.atan2(Math.sin(y),Math.cos(y));L.yaw=y0+y*e;L.pitch=q0+(Math.atan2(p.y-c.y,Math.hypot(p.x-c.x,p.z-c.z))-q0)*e;a<1?requestAnimationFrame(f):ok();};f();}),[p,ms]);
+const barrel=at(20.0,4.6);barrel.y+=.55;
+await r.start(page,process.argv[2]);await w(500);await k.press('Digit1');await w(1000);await turn({...barrel,y:barrel.y+.5},1100);await k.down('KeyW');await w(1500);await k.up('KeyW');await turn(barrel,500);await w(1300);
+await m.down({button:'right'});await w(2600);await m.wheel(0,100);await w(1700);await m.wheel(0,100);await w(1500);await m.wheel(0,100);await w(700);await m.up({button:'right'});await w(500);
+await k.press('Digit2');await w(500);const back=at(15.4,2.2);await turn({...back,y:back.y+1.45},1500);
+await page.evaluate(()=>{const w=window.zone.w,B=w.beasts,h=B.haunt,p=w.pl.pos,y=w.pl.yaw,g={x:p.x-Math.sin(y)*3.7,z:p.z-Math.cos(y)*3.7};B.spook=dt=>{B.away=Math.max(0,B.away-dt);h.active=B.away<=0;h.update(dt,w.cam);};h.hold=[9,9];h.active=true;h.state='gone';h.wait=0;h.mock=0;h.search=()=>({x:g.x,y:w.pl.feet,z:g.z,q:9,half:false,lean:'',side:'ahead',dist:4,given:null});});
+await w(1500);await m.down();await w(4200);await m.up();await w(1800);const s=await r.stop();console.log('errors',errors.length,errors.slice(0,3));process.exit(s);

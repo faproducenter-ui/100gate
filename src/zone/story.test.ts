@@ -85,3 +85,10 @@ describe('the operator’s computer',()=>{
     expect([w.x,w.y]).toEqual([x-40,y+25]);
   });
 });
+
+describe('the instrument and the cross in the save',()=>{
+  const old=()=>JSON.parse(JSON.stringify({...newZoneSave({x:1,y:0,z:2,yaw:0}),shift:{n:2,done:[],fear:0,tea:3,scares:[]}}));
+  it('opens a game saved before they were in it',()=>{const s=readZone(JSON.stringify(old()))!;expect(s).toBeTruthy();expect(s.items).toContain('camera');expect(s.hands).toBeUndefined();});
+  it('keeps what is in his hands, and gives back a taken thing',()=>{const s=readZone(JSON.stringify({...old(),taken:['sensor','cross'],hands:{phone:true,cross:true,app:2,dose:1.5,burnt:3,rest:12}}))!;expect(s.items).toEqual(expect.arrayContaining(['sensor','cross']));expect(s.hands).toEqual({phone:true,cross:true,app:2,dose:1.5,burnt:3,rest:12});});
+  it('is not harmed by a spoilt record',()=>{const s=readZone(JSON.stringify({...old(),hands:{phone:'yes',cross:true,app:9,dose:null,burnt:-4,rest:1e9}}))!;expect(s.hands).toEqual({phone:false,cross:false,app:0,dose:0,burnt:0,rest:40});});
+});

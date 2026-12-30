@@ -320,6 +320,8 @@ export class ShiftRun{
   }
 
   // ---- caught
+  /** the tape is spoilt by what cannot be seen: the same winding back */
+  spoilt(){if(!this.old&&!this.back)this.catch();}
   private catch(){this.cue('gasp',1);this.cue('blow',1,{at:.05});this.back=.001;this.walker=undefined;this.beasts?.banish(false);this.pushed='';this.brace=false;this.sheet=false;}
   /** how the tape looks: 0..1 */get chew(){return this.back>0?Math.min(1,this.back/.35):0;}
   private wind(dt:number){

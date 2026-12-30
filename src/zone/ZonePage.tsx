@@ -18,13 +18,17 @@ import {Clips} from '../loop/clips';
 import {Bag,type BagView as BagShown} from '../loop/bag';
 import {BagView,carried,tagOf} from '../loop/BagView';
 import {tex as floorPicture} from './engine/mats.js';
-import {drain,ending,ENDINGS_KEY,newZoneSave,objective,readEndings,type EndingId,pickSpot,readZone,OLD_SAVE,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type ZoneSave} from './story';
+import {drain,ending,ENDINGS_KEY,newZoneSave,objective,readEndings,type EndingId,pickSpot,readZone,OLD_SAVE,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type Hands,type ZoneSave} from './story';
 import {above,qualityChosen,readSettings,sanitizeSettings,SETTINGS_KEY,write,type Panel,type Settings,type UIAction} from './settings';
 import {FrameQueue,Governor} from './quality';
 import {titleMenu} from './titleMenu';
 import {IsoSound} from './sound';
 import {Film,INTRO_DURATION} from './film';
 import {loadWake,WAKE,Wake} from './wake';
+import {Dangers} from '../loop/dangers';
+import {badAir,FILM_SECONDS,LIMIT,LUNG_SECONDS,warning} from '../loop/hazards';
+import {alarm} from '../loop/scanner';
+import {CHARMS,grip,newCharm,show,type Kind} from '../loop/charm';
 import {Later,Ending,isTouch,Key,keyLabel,Menu,Note,prepareMenu,type Frame} from '../loop/Menu';
 import {Sheet,CamOverlay,Corner,Hints,Markers,Prompt,Title,TouchControls,type Mark} from './ui';
 import {getLang,pickLang,setLang,tr} from './lang';
@@ -77,20 +81,28 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     let sideClock=0;
     // the shifts (loop/shift.ts): pulse, order, breath, the first gates
     let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,big=0,bigTill=0,over=false,breathing=false,filming=false,shownPulse=0,pulseClock=0;
+    // the instrument and the cross (loop/handheld.ts, dangers.ts, charm.ts)
+    let danger:Dangers|undefined,charm=newCharm(),showing=false,echo:{at:T.Vector3;k:number}|undefined,wallFar=9,pumpT=0,alarmT=0,coughT=0,harmed='';
+    const setHands=(p:Partial<Hands>)=>{save={...save,hands:{...save.hands,...p}};};
+    const toggle=(what:'phone'|'charm')=>{
+      if(paused()||pcWant||run?.back||!world?.hands)return;if(what==='charm'&&!save.items.includes('cross'))return;
+      const k=what==='phone'?'phone':'cross',on=!save.hands?.[k];setHands({[k]:on});if(!on){if(k==='phone')filming=false;else showing=false;}ui.cue(on?'take':'put',settings);emit();
+    };
+    const nextApp=(by=1)=>{if(!world?.hands||world.hands.near<.4||!save.items.includes('sensor'))return;setHands({app:((save.hands?.app??0)+by+3)%3 as 0|1|2});ui.vcr('step',settings);};
     const holdOf=(id:string)=>!id||id==='pc'?SPOTS[id]?.hold??0:id in SHIFT_SPOTS?run?.holdFor(id)??0:SPOTS[id]!.hold??0;
 
     // the bag (loop/bag.ts): made once, in a quiet moment of the first shift, and kept
-    let bagIn=0,bag:Bag|undefined,bagShown:BagShown|undefined,reading:string|undefined,unpacked=false;
+    let bagIn=0,bag:Bag|undefined,bagShown:BagShown|undefined,reading:string|undefined,unpacked=false,/** the bag has been told to open: until then it is only being made ready */bagUp=false,warmed:Promise<unknown>=Promise.resolve();
     const packBag=()=>{
       const w=world;if(!w||bag)return;const b=bag=new Bag(w.r,floorPicture,settings.quality==='low'?2:4);bagRef.current=b;
       b.onChange=v=>{bagShown=v;emit();};b.onSound=(what,id)=>{const k=id.replace(/\d|:.*/g,'');if(what==='over')ui.one('paper',settings.effects,{v:.05,rate:1.5});else if(k==='switchKey')ui.jingle(settings);else ui.cue(k==='tape'?'cassette':k==='notebook'||k==='doc'?'paper':what==='take'?'take':'put',settings);};
-      void b.warm().catch(e=>console.warn('[100GATE] bag',e));
+      warmed=b.warm().catch(e=>console.warn('[100GATE] bag',e));
     };
     const teaNow=()=>run&&!run.old?run.tea:undefined;
     const unpack=()=>{
       const w=world;if(!w||!still)return;packBag();reading=undefined;const s=w.surface(),in_=s==='inside'||s==='metal',l=Math.min(1,w.lit(w.cam.position)*.5);
-      const go=()=>{if(disposed||panel!=='inventory'||!still)return;bag!.open(carried(save,teaNow()!==undefined),{floor:in_?s==='metal'?'concrete':'tile':s,wet:in_?0:w.W.wet,sky:new T.Color(.11,.125,.12).multiplyScalar(in_?.35+l*1.2:1.15-.75*w.dusk+l),lamp:save.light&&save.charge>0,motion:settings.motion,first:!unpacked,still:still.image});unpacked=true;};
-      ui.cue('bag',settings);void bag!.ready.then(go);
+      const go=()=>{if(disposed||panel!=='inventory'||!still)return;bag!.open(carried(save,teaNow()!==undefined),{floor:in_?s==='metal'?'concrete':'tile':s,wet:in_?0:w.W.wet,sky:new T.Color(.11,.125,.12).multiplyScalar(in_?.35+l*1.2:1.15-.75*w.dusk+l),lamp:save.light&&save.charge>0,motion:settings.motion,first:!unpacked,still:still.image});unpacked=bagUp=true;};
+      bagUp=false;ui.cue('bag',settings);void warmed.then(go);
     };
     const inBag=(what:'take'|'use'|'back'|'close')=>{
       const b=bag;if(!b||panel!=='inventory')return;const id=bagShown?.held;
@@ -102,6 +114,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         const a=tagOf(id,save,teaNow()??0).act?.id;
         if(a==='read'||a==='listen'||a==='task'){reading=a==='task'?a:id;ui.cue(a==='listen'?'cassette':'paper',settings);}
         else if(a==='battery'){const o=swapBattery(save);if(o.save!==save)ui.batterySwap(settings);save=o.save;b.put();b.lay(carried(save,teaNow()!==undefined));persist();}
+        else if(a==='hand'){setHands(id==='cross'?{cross:true}:{phone:true});ui.cue('bag',settings);b.close();}
         else if(a==='tea'){run!.drink();b.put();b.lay(carried(save,true));persist();}
         else b.put();
       }
@@ -111,12 +124,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(!world||mode!=='play')return;
       const p=world.pl.pos;save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
       save={...save,leaves:Object.fromEntries(world.inn.leaves.map(d=>[d.id,Math.round(d.angle*1000)/1000]))};
+      if(danger)setHands({dose:Math.round(danger.dose*1000)/1000,burnt:charm.burnt,rest:Math.round(charm.rest)});
       kept=save;if(!write(ZONE_SAVE,save)&&!saveWarned){saveWarned=true;inform('Сохранение на устройстве недоступно.');}
     };
     const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({bag:bagShown,reading,mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(holdOf(aimed)||1):0,carrying:!!world?.held,loaded:!!run?.carrying,pc:pcOn,end:ended?ending(save):null,seen,
       number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
-    const inform=(s:string)=>{notice=tr(s);noticeTill=clock+4.6;};
+    const inform=(s:string)=>{notice=tr(s).replace('[phone]',coarse?tr('кнопка слева'):keyLabel(settings.keys.phone)).replace('[charm]',coarse?tr('кнопка слева'):keyLabel(settings.keys.charm)).replace(/[^.]*(ПКМ|ЛКМ|RMB|LMB)\.$/,m=>coarse?tr(' Держать кнопку: поднести ближе.'):m);noticeTill=clock+4.6;};
     const showGoal=()=>{const g=objective(save);if(g!==goalNow){goalNow=g;goal=tr(g);goalTill=clock+7;}};
     const paused=()=>mode!=='play'||!!panel||!!doc||ended||over||platformPaused()||coarse&&innerHeight>innerWidth;
     const lock=()=>{if(coarse)return;try{void Promise.resolve(surface.requestPointerLock?.()).catch(()=>{});}catch{/* unsupported */}};
@@ -234,7 +248,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     /** the doors of the locks and of the switchroom are not pushed by hand */
     const steel=(d:Door)=>!!d.metal;
     const enter=(s:ZoneSave,now=true,seamless=false)=>{
-      const w=world!;save=s;mode='play';ended=over=false;said='';breathing=false;outK=0;doc=undefined;pcWant=pcOn=false;pcK=0;panel=null;
+      const w=world!;save=s;mode='play';ended=over=false;said='';breathing=showing=false;outK=0;doc=undefined;pcWant=pcOn=false;pcK=0;panel=null;danger=undefined;charm=newCharm(s.hands?.burnt,s.hands?.rest);echo=undefined;
       w.pl.place(s.x,s.y,s.z,s.yaw);w.pl.pitch=s.pitch;w.menu.update(0,0,w.cam,false,false);sync(now);
       goalNow='';showGoal();fadeIn=seamless?1:0;if(!goal)goal=goalNow;ui.cue('switch',settings);persist();emit();
     };
@@ -286,6 +300,9 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         case 'order':if(!paused()&&run&&!run.old){run.raise(a.on??!run.sheet);emit();}return;
         case 'breathe':breathing=a.on;emit();return;
         case 'film':filming=a.on;emit();return;
+        case 'hand':toggle(a.what);return;
+        case 'show':showing=a.on;return;
+        case 'app':nextApp();return;
         case 'tea':if(run&&!run.old&&mode==='play'){run.drink();persist();emit();}return;
         case 'battery':battery();return;
         case 'bag':inBag(a.do);return;
@@ -325,6 +342,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(e.code===k.order){e.preventDefault();if(!e.repeat){run?.raise(true);emit();}return;}
       if(e.code===k.breathe){e.preventDefault();if(!pcWant)breathing=true;return;}
       if(e.code===k.film){e.preventDefault();filming=true;return;}
+      if(e.code===k.phone||e.code===k.charm){e.preventDefault();if(!e.repeat)toggle(e.code===k.phone?'phone':'charm');return;}
       if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)battery();return;}
       if(e.code===k.jump){e.preventDefault();if(!e.repeat&&!pcWant)world!.pl.input.jump=true;return;}
       if(Object.values(k).includes(e.code)||e.code.startsWith('Arrow')){e.preventDefault();keys.add(e.code);}
@@ -334,7 +352,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       const w=world;if(!w||mode!=='play'||panel||doc)return;
       if(pcOn){if(locked){const s=OH/(surface.clientHeight*.86)*settings.sensitivity;desk.move(e.movementX*s,e.movementY*s);}else if(!coarse)onGlass(e.clientX,e.clientY);return;}
       if(!locked||pcWant||ended)return;
-      const k=LOOK*settings.sensitivity*(1-.4*(w.hand?.k??0));w.pl.yaw-=e.movementX*k;w.pl.pitch=tilt(w.pl.pitch-e.movementY*k*(settings.invert?-1:1));
+      const k=LOOK*settings.sensitivity*(1-.4*(w.hand?.k??0))*(1-.6*(w.hands?.near??0));w.pl.yaw-=e.movementX*k;w.pl.pitch=tilt(w.pl.pitch-e.movementY*k*(settings.invert?-1:1));
     };
     const down=(e:PointerEvent)=>{
       wake();
@@ -344,18 +362,19 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(coarse)return;
       if(!locked){lock();return;}
       if(e.button===2)return;
-      if(e.button===0){if(world?.held){world.release(true);emit();}else if(!aimed||!holdOf(aimed))use();}
+      if(e.button===0){if(world?.held){world.release(true);emit();}else if(world?.hands&&world.hands.near>.4){/* the second button of the mouse is told only by mousedown */}else if(save.hands?.cross&&world?.hands)showing=true;else if(!aimed||!holdOf(aimed))use();}
     };
     const drag=(e:PointerEvent)=>{if(coarse&&pcOn)onGlass(e.clientX,e.clientY);};
     const up=()=>{if(pcOn)desk.release();};
     // the pointer events do not tell of a second button while the first is down, these do
-    const second=(e:MouseEvent)=>{if(e.button===2)filming=e.type==='mousedown'&&locked;};
+    const second=(e:MouseEvent)=>{if(e.button===2)filming=e.type==='mousedown'&&locked;else if(e.button===0&&e.type==='mouseup')showing=false;else if(e.button===0&&locked&&mode==='play'&&!panel)nextApp();};
+    const wheel=(e:WheelEvent)=>{if(mode==='play'&&!panel&&locked)nextApp(e.deltaY>0?1:-1);};
     const lockChange=()=>{
       locked=document.pointerLockElement===surface;
       if(!locked&&!ownUnlock){if(mode==='film')endFilm();else if(mode==='play'){if(pcWant)quitPc();else if(!panel&&!doc&&!ended)dispatch.current({type:'panel',panel:'pause'});}}
-      if(!locked)ownUnlock=filming=false;emit();
+      if(!locked)ownUnlock=filming=showing=false;emit();
     };
-    const blur=()=>{keys.clear();holding=breathing=filming=false;if(run)run.sheet=run.brace=false;persist();};
+    const blur=()=>{keys.clear();holding=breathing=filming=showing=false;if(run)run.sheet=run.brace=false;persist();};
     const visibility=()=>{hush(document.hidden||platformPaused());if(document.hidden)blur();prev=performance.now();};
     const offPause=onPlatformPause(on=>{keys.clear();hush(on);prev=performance.now();});
 
@@ -395,7 +414,33 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const hear=(dt:number,play:boolean)=>{const w=world!;
       ui.mix(settings,{paused:!play&&mode!=='title',power:save.power&&!save.cut&&w.inside,menu:mode==='title',inside:w.inside});
       if(snd){const A=snd.a.currentTime;snd.m.gain.setTargetAtTime(settings.volume*(mode==='title'?.45:1)*(ended?0:.35+.65*settings.ambience/.55)*.8,A,.2);
-        w.cam.getWorldDirection(dir);upv.set(0,1,0).applyQuaternion(w.cam.quaternion);snd.listen(w.cam,dir,upv);if(run)snd.muffle=mode!=='play'||run.old?0:Math.max(run.n.fear>=75?.75:0,run.lid*-.3);snd.update(dt,{t:w.t,wind:U.uWind.value,rain:U.uRain.value,inside:w.inside?1:0,p:w.cam.position,near:w.near});}
+        w.cam.getWorldDirection(dir);upv.set(0,1,0).applyQuaternion(w.cam.quaternion);snd.listen(w.cam,dir,upv);if(run)snd.muffle=mode!=='play'?0:run.old?(echo?.k??0)*.8:Math.max((echo?.k??0)*.8,run.n.fear>=75?.75:0,run.lid*-.3);snd.update(dt,{t:w.t,wind:U.uWind.value,rain:U.uRain.value,inside:w.inside?1:0,p:w.cam.position,near:w.near});}
+    };
+    /** what is in his hands, what the bad places do to him, whom the cross holds */
+    const device=(dt:number,play:boolean,free:boolean)=>{
+      const w=world!,hs=w.hands;if(!hs)return;const h=save.hands,on=mode==='play',app=h?.app??0,sensor=save.items.includes('sensor'),busy=!!w.held||pcWant||pcK>0||!!run?.sheet||!!run?.carrying||!!run?.back||!free;
+      if(on&&!danger){danger=new Dangers(w);danger.dose=h?.dose??0;}
+      if(frames%4===0&&hs.on)wallFar=w.look(1.2)?.h.timeOfImpact??9;
+      hs.motion=settings.motion;hs.cheap=governor.perf>0||w.quality==='low';hs.rest=charm.rest;hs.burnt=charm.burnt;hs.shake=grip(charm);
+      hs.wish={phone:on&&!!h?.phone,near:filming&&!!h?.phone&&play&&!busy,cross:on&&!!h?.cross&&!w.hand?.want,show:showing&&!!h?.cross&&play&&!busy,away:on&&busy,low:w.pl.run&&w.pl.speed>2.4||w.pl.cr,wall:wallFar};
+      const d=danger;if(d)hs.screen=()=>({app,sensor,near:hs.near,now:d.now,dose:d.dose,t:clock,past:d.past[app],wave:d.wave,tr});
+      if(!on||!d){if(!on){danger=undefined;echo=undefined;for(const b of ['field','embers','rays'] as const)clips?.bed(b,0);}return;}if(!play)return;
+      const loud=settings.volume*settings.effects*1.5,held=hs.phone>.5&&sensor,out=d.tick(dt,{power:save.power&&!save.cut,sensor:held,near:hs.near,app,safe:over||!!run?.back||!!outK||!!card,soft:settings.soft}),now=d.now;
+      // --- what is heard of it
+      if(held&&app===0&&d.click(dt))clips?.play('tick1',{v:.55*loud,loose:.8});
+      if(held&&app===1){pumpT-=dt;if(pumpT<=0){pumpT=2;clips?.play('pump',{v:.8*loud});}alarmT-=dt;if(alarm(1,now)===2&&alarmT<=0){alarmT=3;clips?.play('alarm',{v:.5*loud,loose:0});}}
+      clips?.bed('field',held&&app===2?Math.min(.55,Math.max(0,now.emf-2)/34)*loud:0);clips?.bed('embers',charm.rest>0&&hs.cross>.3?.35*loud*Math.min(1,charm.rest/5):0);clips?.bed('rays',warning(d.harm.film,FILM_SECONDS)*.5*loud);
+      if(d.harm.lungs>.12||d.air.dust>LIMIT.dust){coughT-=dt;if(coughT<=0){coughT=3.4+Math.random()*3;clips?.play(Math.random()<.6?'cough':'pant',{v:.6*loud});}}else coughT=1.2;
+      // --- too long: this tape is over
+      if(out){harmed=out;filming=showing=false;save={...save,rec:Math.max(0,save.rec-20)};inform(out==='film'?'Плёнка засвечена. Запись прервана.':'Воздуха не хватило. Запись прервана.');clips?.play('rattle',{v:.6*loud,rate:1.9});if(run&&!run.old)run.spoilt();else{d.back();fadeIn=-.5;}persist();emit();}
+      // --- the cross
+      const b=w.beasts;let sees:Kind|undefined;echo=undefined;
+      if(b&&hs.show>.9){
+        const q=b.before(CHARMS.cross.reach,CHARMS.cross.cone);sees=q?.kind;const r=show(charm,dt,true,sees);charm=r.c;
+        if(q?.kind==='ghost'&&charm.on>0)b.keep();if(q&&charm.on>0)echo={at:q.at,k:grip(charm)*(settings.reducedFlicker?.5:1)};
+        if(r.event==='stop')clips?.play('tremble',{v:.7*loud});else if(r.event==='wrong')b.puzzle();
+        else if(r.event==='banish'){clips?.play('away',{v:.9*loud},q?.at);b.cross();persist();}
+      }else charm=show(charm,dt,false,undefined).c;
     };
     const step=(dt:number)=>{
       clock+=dt;frames++;const w=world;if(!w)return;
@@ -405,7 +450,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(big&&clock>bigTill){big=0;emit();}
       const play=!paused();tellPlatform(play);
       // the menu lies on one kept frame: the world is neither moved nor drawn under it
-      if(panel&&still||covered){if(panel==='inventory'&&still&&bag){bag.frame(dt,surface.width,surface.height,settings.bright);if(bag.gone){reading=undefined;setPanel(null);emit();}}hear(dt,play);return;}
+      if(panel&&still||covered){if(panel==='inventory'&&still&&bag){bag.frame(dt,surface.width,surface.height,settings.bright);if(bagUp&&bag.gone){reading=undefined;setPanel(null);emit();}}hear(dt,play);return;}
       titleMenu.away=mode==='title'&&!!panel;
       const W=surface.clientWidth,H=surface.clientHeight;
       if(mode==='film')w.dusk=EVENING.wake+(EVENING.up-EVENING.wake)*Math.min(1,Math.max(0,(filmT-WAKE.from)/(WAKE.to-WAKE.from)));
@@ -428,7 +473,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       pl.input.f=free?Math.max(-1,Math.min(1,on(k.up)+on('ArrowUp')-on(k.down)-on('ArrowDown')-touch.z)):0;pl.input.s=free?Math.max(-1,Math.min(1,on(k.right)+on('ArrowRight')-on(k.left)-on('ArrowLeft')+touch.x)):0;
       if(run&&mode==='play')run.tick(dt,{moving:Math.hypot(pl.input.f,pl.input.s)>.1&&pl.pace>0,running:pl.run&&pl.speed>2.4,breathe:breathing&&free&&!w.held,torch,play});
       if(run?.back)pl.input.f=pl.input.s=0;
-      pl.input.run=(!!on(k.sprint)||touch.run)&&!w.hand?.want;pl.input.crouch=free&&(!!on(k.crouch)||touch.crouch);if(!free)pl.input.jump=false;
+      {const hs=w.hands,slow=hs?.wish.near?.95:hs?.wish.show?1.05:danger&&danger.harm.lungs>0&&badAir(danger.air)?1.2:0;if(!run||run.old)pl.pace=Infinity;if(slow)pl.pace=Math.min(pl.pace,slow);}
+      pl.input.run=(!!on(k.sprint)||touch.run)&&!w.hand?.want&&!w.hands?.wish.near&&!w.hands?.wish.show;pl.input.crouch=free&&(!!on(k.crouch)||touch.crouch);if(!free)pl.input.jump=false;
       const a=w.physics(mode==='title'||mode==='play'&&!play?0:dt,cb);pl.view(a,dt,settings.motion?clock:0);
       // --- holding a key on a thing
       if(holding&&play&&aimed&&aimed!=='pc'){holdT+=dt;if(aimed==='lever')w.inn.lever.rotation.x=LEVER_OFF+(LEVER_ON-LEVER_OFF)*.35*Math.min(1,holdT/SPOTS.lever!.hold!);if(aimed in SHIFT_SPOTS)run?.holding(aimed,holdT/holdOf(aimed));if(holdT>=holdOf(aimed)){const id=aimed;holding=false;if(id in SHIFT_SPOTS){run?.use(id);emit();}else apply(useSpot(save,id));}else emit();}
@@ -463,7 +509,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         sideClock-=dt;if(sideClock<=0){sideClock=.4;for(const id of ['log','state','term'] as const){const s=w.screens[id];drawSide(id,s.canvas.getContext('2d')!,clock,desk.s);s.tex.needsUpdate=true;}}
         const ms=w.con.mouse,h=ms.userData.home as T.Vector3;ms.position.set(h.x+(desk.x/OW-.5)*.09,h.y,h.z+(desk.y/OH-.5)*.07);
       }
-      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet;h.motion=settings.motion;h.cheap=governor.perf>0||w.quality==='low';h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?h.k.toFixed(2):'0');}
+      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet&&!save.hands?.phone;h.motion=settings.motion;h.cheap=governor.perf>0||w.quality==='low';h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?Math.max(h.k,w.hands?.near??0).toFixed(2):'0');}
+      device(dt,play,free);
       const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:undefined;
       const pose=(cam:T.PerspectiveCamera,t:number)=>{
         if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}
@@ -480,7 +527,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       };
       const fade=mode==='title'?(1-titleOut*.9)*fadeIn:mode==='film'?morning?.fade??0:card?0:outK?1-outK:fadeIn;
       const v=desk.view;
-      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:mode==='film'?morning?.fov??60:fov,fish:mode==='play'?FISH*(1-e):0,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:fade*settings.bright*(mode==='play'&&run?1-.985*run.lid:1),vhs:mode==='play'?run?.chew??0:0,cut:mode==='film'&&!!morning?.cut});
+      w.render(dt,{torch:mode==='play'?torch:0,pose,fov:mode==='title'?37:mode==='film'?morning?.fov??60:fov,fish:mode==='play'?FISH*(1-e):0,feed:v&&w.near&&(pcK>.4)?{id:v.id,man:!save.gate||v.id!=='gate'}:undefined,fade:Math.max(0,fade)*settings.bright*(mode==='play'&&run?1-.985*run.lid:1),vhs:mode==='play'?run?.chew??0:0,...(mode==='play'&&danger?{spoil:warning(danger.harm.film,FILM_SECONDS)*(settings.reducedFlicker?.6:1),air:warning(danger.harm.lungs,LUNG_SECONDS),echo}:{}),cut:mode==='film'&&!!morning?.cut});
       if(panel&&frames>=stillAt){
         // read in the same turn it was drawn, before the browser takes the picture away
         const k=Math.min(1,1920/Math.max(1,surface.width)),c=document.createElement('canvas');c.width=Math.round(surface.width*k);c.height=Math.round(surface.height*k);c.getContext('2d')!.drawImage(surface,0,0,c.width,c.height);
@@ -515,7 +562,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),number:n=>{big=n;bigTill=clock+2;emit();},stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
         next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
-        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;}}});
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;},get danger(){return danger;},get charm(){return charm;},get harmed(){return harmed;}}});
       }catch(error){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
@@ -526,7 +573,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     // the page is a game, not a document: no selection, no pinch or double-tap zoom, no context menu
     const block=(e:Event)=>e.preventDefault(),multi=(e:TouchEvent)=>{if(e.touches.length>1)e.preventDefault();},BLOCK=['contextmenu','selectstart','gesturestart','gesturechange','gestureend','dblclick','dragstart'];
     for(const t of BLOCK)document.addEventListener(t,block,{passive:false});document.addEventListener('touchmove',multi,{passive:false});
-    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('mousedown',second);window.addEventListener('mouseup',second);window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);window.addEventListener('pointerup',up);
+    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('mousedown',second);window.addEventListener('mouseup',second);window.addEventListener('wheel',wheel,{passive:true});window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);window.addEventListener('pointerup',up);
     document.addEventListener('mousemove',mouse);document.addEventListener('pointerlockchange',lockChange);document.addEventListener('visibilitychange',visibility);
     surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',drag);
     // a phone may take the graphics memory away while the game is in the background: build the scene again and go on from the save
@@ -535,7 +582,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     return ()=>{
       persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();bag?.dispose();bagRef.current=undefined;world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
       for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
-      window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('mousedown',second);window.removeEventListener('mouseup',second);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
+      window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('mousedown',second);window.removeEventListener('mouseup',second);window.removeEventListener('wheel',wheel);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
       document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);
       surface.removeEventListener('pointerdown',down);surface.removeEventListener('pointermove',drag);
     };
@@ -567,7 +614,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           {settings.hints&&!touch&&<Markers list={view.marks}/>}
           {!touch&&(view.carrying?<Hints className="ui-prompt ui-held" list={[[keyLabel(K.interact),tr('положить')],[tr('ЛКМ'),tr('бросить')]]}/>
             :view.loaded&&!view.verb?<Hints className="ui-prompt ui-held" list={[[keyLabel(K.interact),tr('поставить')]]}/>:(view.hint||view.verb)&&<Prompt k={keyLabel(K.interact)} label={view.hint} verb={view.verb} hold={view.hold} holds={aimedMark?.hold}/>)}
-          {touch&&<TouchControls act={act} light={save.light} paper={view.pulse>0} sheet={view.sheet} lungs={view.fear>=50} breathing={view.breathing} hint={view.verb||view.hint||(view.loaded?tr('поставить'):'')} spare={save.charge<60&&spare>0}/>}
+          {touch&&<TouchControls act={act} light={save.light} paper={view.pulse>0} sheet={view.sheet} lungs={view.fear>=50} breathing={view.breathing} cross={save.items.includes('cross')} out={save.hands} hint={view.verb||view.hint||(view.loaded?tr('поставить'):'')} spare={save.charge<60&&spare>0}/>}
           {touch&&<Corner act={act}/>}
           {!view.locked&&<Hints className="ui-lock" list={[[tr('ЛКМ'),tr('управлять взглядом')]]}/>}</>}
         {hud&&view.pc&&(touch?<button type="button" className="ui-pc-leave" onClick={()=>leavePc.current()}>{tr('Отойти')}</button>:!view.notice&&<Hints className="ui-pc" list={[[tr('ЛКМ'),tr('нажать')],[keyLabel(K.interact),tr('отойти')]]}/>)}
