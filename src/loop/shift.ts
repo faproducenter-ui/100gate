@@ -4,11 +4,13 @@ import {arrived,caught,has,newShift,pass,putDown,rewindTo,SHIFT_SPOTS,step,use,w
 import {ORDERS} from './orders';
 import {breathHeard,canRun,canWalk,drinkTea,eyesShut,frighten,holdFactor,level,newNerves,pulse,slips,tick,type NerveEvent,type Nerves} from './nerves';
 import {mayScare,unseen} from './director';
-import {FEAR,IDLE,SCARE,SPEED,STRENGTH} from './tuning';
+import {FEAR,IDLE,LAUGH,SCARE,SPEED,STRENGTH} from './tuning';
 import {drawOrder} from './paper';
 import {inLock,LOCK,LOCKS,lockOf,lockPoint,YAW_AB} from './place.js';
 import type {Clips} from './clips';
 import type {Doc} from '../zone/story';
+import type {Beasts} from './monsters/beasts';
+import {THIN,thinComes,type ThinEvent} from './monsters/thin';
 
 /** What the page lends to the shift. */
 export type Host={w:ZoneWorld;clips:()=>Clips|undefined;/** loudness of the effects */loud:()=>number;/** setting "softer" */soft:()=>boolean;
@@ -27,7 +29,28 @@ export class ShiftRun{
   /** what follows him in the dark corridor of gate 3, metres along the house */private walker?:{x:number;next:number;t:number;/** seconds at a shut door; how long it has been held against him */door?:number;held?:number;gone?:boolean;/** seconds in the open doorway */in?:number};
   /** the door that is being pushed: E holds it */pushed='';/** he leans on it */brace=false;private changed=false;
   private outside:'no'|'going'|'dark'='no';private stepsBehind=0;private prints=0;private wheel=false;private lastSteps:T.Vector3[]=[];private moved=0;private taught=new Set<string>();private motion={moving:false,running:false};private opened=0;private pressed=0;
-  constructor(private readonly h:Host){}
+  private readonly beasts?:Beasts;private asked=0;private lastThin=0;/** gate 6: he stands at the end of the corridor, seconds he has been looked at */private stare=0;
+  constructor(private readonly h:Host){
+    const b=this.beasts=h.w.beasts;if(!b)return;
+    b.host={
+      sound:(s,p)=>{const at=p.clone();switch(s){
+        case 'step':this.cue('bare',b.b.state==='chase'?1.15:.7,{},at);break;case 'scream':this.cue('shriek',1.15,{loose:.3},at);break;case 'breath':this.cue('wheeze',.9,{},at);break;case 'fall':this.cue('bones',1.1,{},at);break;
+        case 'rustle':this.cue('cloth',.55,{lp:3200},at);break;case 'click':this.cue('tick',.5);break;case 'laugh':this.laugh(at);break;
+        case 'rattle':this.cue('rattle',.8,{rate:.8},at);break;case 'blow':this.cue('rattle',.9,{rate:.8},at);this.cue('blow',.7,{lp:900},at);break;}},
+      seen:laugh=>{this.frighten(laugh||!this.s.scares.includes('ghost')?FEAR.seen:FEAR.event);this.saw('ghost');},
+      thin:e=>this.thin(e),pushed:id=>{if(id&&this.pushed!==id)this.h.inform('Дверь толкают. Прижаться и держать: E.');if(this.pushed!==id){this.pushed=id;if(!id)this.brace=false;}},
+    };
+  }
+  /** what the thin one has just done, for the fear and the words */
+  private thin(e:ThinEvent){
+    if(e==='notice'){this.frighten(FEAR.seen);if(!this.s.scares.includes('lamp')){this.saw('lamp');this.later(2.2,()=>this.h.inform('Свет в лицо его остановит. Дверь тоже.'));}}
+    else if(e==='alert')this.since=0;else if(e==='lost'&&this.beasts?.b.state==='leave')this.h.inform('Отстал. Шаги уходят.');
+    else if(e==='caught')this.catch();
+  }
+  private laughs?:AudioBufferSourceNode;
+  private laugh(at:T.Vector3){this.h.clips()?.playing('laugh',{v:this.h.loud()*.8,loose:0,at:1,take:LAUGH},at).then(s=>{this.laughs=s;});}
+  /** something loud: a door thrown shut, a thing that falls */
+  loud(){this.beasts?.noise();}
   get s(){return this.h.shift();}
   get p(){return this.h.w.place;}
   get carrying(){return this.s.accu.at==='hand';}
@@ -43,7 +66,7 @@ export class ShiftRun{
 
   /** The world as the save says, at once. */
   enter(){
-    const {w}=this.h,s=this.s,p=this.p,D=p.doors;this.n=newNerves(s.fear,s.strength,s.tea);this.todo=[];this.path=[];this.walker=undefined;this.pushed='';this.brace=this.changed=false;this.outside='no';this.sheet=false;this.lid=this.back=0;this.idle=0;this.at=step(s);this.stepsBehind=0;this.safe=SCARE.caught;this.t=0;this.since=30;w.dimTo=0;
+    const {w}=this.h,s=this.s,p=this.p,D=p.doors;this.n=newNerves(s.fear,s.strength,s.tea);this.todo=[];this.path=[];this.walker=undefined;this.pushed='';this.brace=this.changed=false;this.outside='no';this.sheet=false;this.lid=this.back=0;this.idle=0;this.at=step(s);this.stepsBehind=0;this.safe=SCARE.caught;this.t=0;this.since=30;w.dimTo=0;this.beasts?.reset(s.n,s.caught>=3);this.stare=0;
     for(const d of [D.gateA,D.lockA,D.gateB,D.lockB])d.set(0);w.pl.pace=Infinity;w.pl.mayRun=true;
     // a thing he carried lies before him again
     if(s.accu.at==='hand')this.h.put({...s,accu:{at:'ground',x:w.pl.pos.x-Math.sin(w.pl.yaw)*.7,z:w.pl.pos.z-Math.cos(w.pl.yaw)*.7}});
@@ -150,8 +173,9 @@ export class ShiftRun{
     this.safe=Math.max(0,this.safe-dt);
     // --- fear, pulse, strength, breath
     const lit=w.lit(c)+m.torch*.6,dark=here==='hall'&&Math.abs(hz(c)+1.8)<1.1&&lit<.22||here==='switch'&&lit<.2,wk=this.walker,dist=wk?Math.abs(wk.x-hx(c)):null,near=dist!==null&&dist<FEAR.nearAt?dist:null;
-    const covered=w.pl.cr&&w.under(),hidden=!!wk&&(covered||here!=='hall');
-    const {n,events}=tick(this.n,dt,{dark,quiet:this.since>8&&!wk,room:here==='locka'||here==='lockb'?'lock':here==='guard'&&lit>.3?'duty':'',running:m.running,moving:m.moving,heavy:this.carrying,door:this.brace&&!!this.pushed,chase:!!wk&&near!==null,monster:near,breathe:m.breathe,hidden,soft:this.h.soft()});
+    const covered=w.pl.cr&&w.under(),bt=this.beasts,hunted=!!bt?.hunts,hidden=(!!wk||hunted)&&(covered||here!=='hall'),thinAt=bt&&bt.b.state!=='away'&&bt.seenNow()?bt.thin.root.position.distanceTo(c):null;
+    if(bt)this.creatures(dt,here,bt,lit,covered,m);
+    const {n,events}=tick(this.n,dt,{dark,quiet:this.since>8&&!wk&&!hunted,room:here==='locka'||here==='lockb'?'lock':here==='guard'&&lit>.3?'duty':'',running:m.running,moving:m.moving,heavy:this.carrying,door:this.brace&&!!this.pushed,chase:!!wk&&near!==null||bt?.b.state==='chase',monster:near??(thinAt!==null&&thinAt<FEAR.nearAt?thinAt:null),breathe:m.breathe,hidden,soft:this.h.soft()});
     this.n=n;for(const e of events)this.nerve(e);
     w.pl.mayRun=canRun(n,this.carrying);w.pl.pace=!canWalk(n)?0:this.carrying?SPEED.heavy:n.spent>0?SPEED.spent:Infinity;
     // what is left of the day in the corridor: little where lamps burn, nothing where they have gone out
@@ -167,6 +191,24 @@ export class ShiftRun{
     const k=step(this.s)+this.s.done.length+this.s.accu.at;if(k!==this.at){this.at=k;this.idle=0;this.hinted=0;}else this.idle+=dt;this.help();
     if(Math.abs(this.s.fear-n.fear)>4||Math.abs(this.s.strength-n.strength)>12)this.keep();
   }
+  /** the ghost and the thin one: what they are told about him, and when they may come */
+  private creatures(dt:number,here:string,b:Beasts,lit:number,covered:boolean,m:Move){
+    const s=this.s,{w}=this.h,c=w.cam.position,leaf=w.leafOf[here],shut=!!leaf&&leaf.angle<.05,busy=s.n===1||!!ORDERS[s.n]?.star||!!this.walker||this.outside!=='no'||this.sheet||this.lid>.3;
+    const heard=Math.max(breathHeard(this.n),m.running?9:m.moving?(w.pl.cr?1.2:3.6):0);
+    b.tick(dt,{head:c,lit:lit>.25,heard,safe:this.safe>0||here.startsWith('lock'),torch:m.torch,brace:this.brace&&this.n.strength>0,quiet:heard<4&&w.pl.cr&&(covered||shut)},{since:this.since,fear:this.n.fear,taboo:busy||this.safe>0});
+    if(this.laughs&&!b.laughing){try{this.laughs.stop();}catch{/* has ended */}this.laughs=undefined;}
+    if(here.startsWith('lock')&&b.b.state!=='away'&&!b.seenNow()){b.banish(false);return;}
+    if(busy||b.b.state!=='away'&&b.b.state!=='stand')return;
+    if(s.n===6)this.far(dt,here,b);
+    else if((this.asked-=dt)<0){this.asked=1;if(here!=='up'&&!here.startsWith('lock')&&has(s,'order')&&thinComes(s.n,this.t,b.noises.length,this.lastThin)&&b.come())this.lastThin=s.n;}
+  }
+  /** gate 6: at the far end of the corridor somebody stands. Two seconds, the lamp over him goes out, and nobody stands there. */
+  private far(dt:number,here:string,b:Beasts){
+    const {w}=this.h,c=w.cam.position,x=hx(c);
+    if(b.b.state==='away'){if(this.s.scares.includes('thin')||here!=='hall'||Math.abs(hz(c)+1.8)>1||this.t<15||this.since<SCARE.rest/2)return;const d=w.cam.getWorldDirection(V()),to=d.z>.8?Math.min(21,x+24):d.z<-.8?Math.max(-21,x-24):null;if(to===null||Math.abs(to-x)<13)return;const p=house(to,0,-1.8);b.put({x:p.x,z:p.z},Math.atan2(c.x-p.x,c.z-p.z),'stand');this.stare=0;return;}
+    if(b.seenNow()){if(!this.stare){this.frighten(FEAR.seen);this.cue('vibr',.4,{lp:900});}this.stare+=dt;}
+    const p=b.thin.root.position;if(this.stare>2||p.distanceTo(c)<8){this.saw('thin');const l=w.inn.lights.filter(l=>l.room==='hall').sort((a,q)=>a.at.distanceTo(p)-q.at.distanceTo(p))[0];if(l){w.lampTo(l,false);this.cue('blow',.6,{rate:.8,lp:1500},l.at);}b.banish(false);}
+  }
   private puff=0;
   private pant(dt:number,m:Move){
     this.puff-=dt;if(this.puff>0||eyesShut(this.n)||this.n.breath.phase==='hold')return;const l=level(this.n.fear),tired=this.n.strength<35||this.n.spent>0;
@@ -175,7 +217,7 @@ export class ShiftRun{
   private nerve(e:NerveEvent){
     if(e==='in')this.cue('in',.8,{loose:.4});else if(e==='out'){this.cue('out',.8,{loose:.4});if(!this.taught.has('breath')){this.taught.add('breath');}}
     else if(e==='broke'){this.cue('gasp',.6);this.h.inform('Вдох срывается. Ещё раз.');}
-    else if(e==='gasp'){this.cue('gasp',.9);if(this.walker)this.walker.x+=Math.sign(hx(this.h.w.cam.position)-this.walker.x)*2;}
+    else if(e==='gasp'){this.cue('gasp',.9);this.beasts?.noise();if(this.walker)this.walker.x+=Math.sign(hx(this.h.w.cam.position)-this.walker.x)*2;}
     else if(e==='breathed'){
       this.change();
       if(this.taught.size&&!this.taught.has('heard')&&this.n.fear>30){this.taught.add('heard');this.say('v_breath_1','Тихо. Тихо… Дыши.',3);}
@@ -204,7 +246,7 @@ export class ShiftRun{
     if((this.carrying||s.accu.at==='ground')&&this.lastSteps.length>12&&!s.scares.includes('prints')){const b=this.lastSteps[this.lastSteps.length-9]!;if(unseen(c,dir,b,-.2)&&!p.prints.count)this.stamps();else if(p.prints.count&&!unseen(c,dir,b,.72)){this.saw('prints');this.frighten(FEAR.event);this.later(.3,()=>this.cue('gasp',.5));}}
   }
   /** wet prints: his own, and over them those of one who comes after him */
-  private stamps(){const I=this.p.prints,q=new T.Object3D(),L=this.lastSteps.slice(0,-3);let n=0;L.forEach((a,i)=>{const b=this.lastSteps[i+1]!,f=Math.atan2(a.x-b.x,a.z-b.z),side=i%2?.11:-.11;for(const k of [0,1]){q.position.set(a.x+Math.cos(f)*(side+k*.025)-Math.sin(f)*k*.13,this.h.w.ground0(a.x,a.z)+.006+k*.003,a.z-Math.sin(f)*(side+k*.025)-Math.cos(f)*k*.13);q.rotation.set(0,f+k*.20,0);q.updateMatrix();I.setMatrixAt(n++,q.matrix);}});I.count=n;I.instanceMatrix.needsUpdate=true;I.computeBoundingSphere();}
+  private stamps(){const I=this.p.prints,q=new T.Object3D(),L=this.lastSteps.slice(0,-3);let n=0;L.forEach((a,i)=>{const b=this.lastSteps[i+1]!,f=Math.atan2(a.x-b.x,a.z-b.z),side=i%2?.11:-.11;for(const k of [0,1]){q.position.set(a.x+Math.cos(f)*(side+k*.025)-Math.sin(f)*k*.13,this.h.w.ground0(a.x,a.z)+.006+k*.003,a.z-Math.sin(f)*(side+k*.025)-Math.cos(f)*k*.13);q.rotation.set(0,f+k*.20,0);q.scale.setScalar(k?1.22:.9);q.updateMatrix();I.setMatrixAt(n++,q.matrix);}});I.count=n;I.instanceMatrix.needsUpdate=true;I.computeBoundingSphere();}
 
   // ---- the gates in the corridor
   private gates(dt:number,here:string,dark:boolean){
@@ -272,12 +314,12 @@ export class ShiftRun{
   }
   /** a new gate: the number turns, the voice says where to go, everything behind the inner door is put right */
   private next(){
-    this.keep();const s=pass(this.s),{w}=this.h,p=this.p;this.h.put(s);p.setNumber(s.n);this.path=[];this.walker=undefined;this.pushed='';this.changed=false;this.outside='no';w.dimTo=0;if(ORDERS[s.n])this.later(.5,()=>this.h.number(s.n));p.doors.lockA.set(0);p.doors.gateB.set(0);this.lamp('porch',false,true);this.halls(s.n>2,true);if(s.n>1)this.lamp('t-8.5:2.4',true,true);this.idle=0;this.safe=SCARE.caught;this.show();this.h.persist();
+    this.keep();const s=pass(this.s),{w}=this.h,p=this.p;this.h.put(s);p.setNumber(s.n);this.path=[];this.walker=undefined;this.pushed='';this.changed=false;this.outside='no';w.dimTo=0;this.t=0;this.todo=[];this.stare=0;this.beasts?.reset(s.n);if(ORDERS[s.n])this.later(.5,()=>this.h.number(s.n));p.doors.lockA.set(0);p.doors.gateB.set(0);this.lamp('porch',false,true);this.halls(s.n>2,true);if(s.n>1)this.lamp('t-8.5:2.4',true,true);this.idle=0;this.safe=SCARE.caught;this.show();this.h.persist();
     const o=ORDERS[s.n];this.later(1.5,()=>{if(o)this.say(o.say.voice,o.say.text,4);else this.h.stop();});
   }
 
   // ---- caught
-  private catch(){this.cue('gasp',1);this.cue('blow',1,{at:.05});this.back=.001;this.walker=undefined;this.pushed='';this.brace=false;this.sheet=false;}
+  private catch(){this.cue('gasp',1);this.cue('blow',1,{at:.05});this.back=.001;this.walker=undefined;this.beasts?.banish(false);this.pushed='';this.brace=false;this.sheet=false;}
   /** how the tape looks: 0..1 */get chew(){return this.back>0?Math.min(1,this.back/.35):0;}
   private wind(dt:number){
     const {w}=this.h,was=this.back;this.back+=dt;const k=(this.back-.6)/1.1;

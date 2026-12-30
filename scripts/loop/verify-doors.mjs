@@ -22,7 +22,7 @@ const run=async part=>{
       run:(k,d)=>{let deep=0,fast=0;for(let i=0;i<k;i++){const x=pl.pos.x,q=pl.pos.z;z.step(1/60);if(d){deep=Math.max(deep,T.in(d));fast=Math.max(fast,Math.hypot(pl.pos.x-x,pl.pos.z-q)*60)}}return{deep,fast}},
       /** holds the course to a point of the door's own frame for at most k steps; the key is held by the keyboard */
       go:(d,x,q,k)=>{const [X,Z]=T.to(d,x,q);let deep=0;for(let i=0;i<k;i++){const [a,c]=T.me(d);if(Math.hypot(a-x,c-q)<.14)return{ok:true,deep};pl.yaw=Math.atan2(pl.pos.x-X,pl.pos.z-Z);pl.pitch=0;z.step(1/60);deep=Math.max(deep,T.in(d))}return{ok:false,deep,at:T.me(d).map(v=>+v.toFixed(2))}}};
-    window.T=T;return w.inn.leaves.map(d=>d.id)});
+    window.T=T;/* the doors of the locks open by the story only: gates-bot.mjs walks through them */return w.inn.leaves.map(d=>d.id).filter(i=>!/^(gate|lock)/.test(i))});
   const press=async()=>{await page.keyboard.down('KeyE');await page.evaluate(()=>T.run(2));await page.keyboard.up('KeyE');};
   const walk=async(id,pts)=>{let r;await page.keyboard.down('KeyW');for(const [x,q,k=150] of pts){r=await page.evaluate(([id,x,q,k])=>T.go(T.door(id),x,q,k),[id,x,q,k]);least=Math.min(least,-r.deep);if(!r.ok)break;}await page.keyboard.up('KeyW');await page.evaluate(()=>T.run(12));return r;};
   for(const [i,id] of ids.entries()){

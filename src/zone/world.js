@@ -16,6 +16,7 @@ import {buildItems} from './items.js';
 import {Feed} from './feed.js';
 import {TitleMenu} from './titleMenu';
 import {buildPlace,LOCK,lockOf,LOCKS} from '../loop/place.js';
+import {Beasts} from '../loop/monsters/beasts';
 
 /** Two engines draw the same world. The site has the full one (engine/post.js: occlusion, temporal upscaling, bloom); the build for Yandex Games has
  * a light one (engine/lite.js: one multisampled picture and one finishing pass), and the full one is not even in its files. */
@@ -89,9 +90,11 @@ export class ZoneWorld{
   this.post=(await post).makePost(r,scene,cam,Q);this.f=this.post.f;this.resize(this.canvas.clientWidth||innerWidth,this.canvas.clientHeight||innerHeight);this.weather(0);pl.view(1,.016,0);
   this.small=[];{const bs=new THREE.Box3,sp=new THREE.Sphere,lp=V();const reg=o=>{bs.setFromObject(o).getBoundingSphere(sp);if(sp.radius<4&&sp.radius>0){lp.copy(sp.center).applyMatrix4(HOUSE_INV);this.small.push({o,c:sp.center.clone(),r:sp.radius,ins:this.indoors(sp.center)})}};for(const d of P.dyn)reg(d.o);scene.children.forEach(o=>{if(!mov.has(o)&&!o.isInstancedMesh&&!o.isLight&&!o.isCamera&&o!==this.sky&&o.name!='merged'&&!o.material?.isShaderMaterial&&!o.geometry?.isInstancedBufferGeometry)reg(o)})}
   this.cull=new Culler;this.cull.collect(scene,mov);freeze(scene,new Set([...mov,cam,this.sky,wx.rain,sun,sun.target,...this.lamps,this.glow]));
+  // the two who are not on the list of the shift: they are never merged, frozen or left out of the first picture
+  this.beasts=LITE?undefined:new Beasts(this,kit.beasts,(m,fill)=>patch(m,{porous:.12,uniforms:{uFill:fill},head:'uniform float uFill;',spec:'iblIrradiance+=uFill*vec3(.95,1.,.96);'}),quality==='low');if(this.beasts)for(const o of this.beasts.objects){scene.add(o);o.visible=true;o.position.set(cam.position.x,-30,cam.position.z)}
   veg.update(cam);ctl.progress('shaders',.1);r.setRenderTarget(this.post.rt);{const c=r.compileAsync(scene,cam);r.setRenderTarget(null);await c}ctl.progress('shaders',.8);await breathe();
   // one hidden picture of each kind, so that nothing is built in the middle of the game
-  this.first=true;this.render(.016,{});ctl.done('shaders')}
+  this.first=true;this.render(.016,{});if(this.beasts)for(const o of this.beasts.objects)o.visible=false;ctl.done('shaders')}
  indoors(p){const l=this._l??=V();l.copy(p).applyMatrix4(HOUSE_INV);return Math.abs(l.x)<24&&l.z<5.4&&l.z>-9&&l.y<Y0+2*FH}
  resize(w,h){if(!w||!h||w==this.w&&h==this.h)return;this.w=w;this.h=h;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();this.size()}
  size(){if(!this.post||!this.w)return;const D=Math.min(devicePixelRatio||1,Math.max(this.Q.out,720/this.h));this.post.size(this.w,this.h,D,this.inScale(this.h*D));this.mir.size(this.w*D*(this.Q.refl||.1),this.h*D*(this.Q.refl||.1))}
@@ -131,7 +134,7 @@ export class ZoneWorld{
  physics(dt,cb){const {P,pl}=this;this.acc+=dt;let n=0;while(this.acc>=1/60&&n++<5){this.acc-=1/60;const h=this.held;if(h){this.cam.getWorldDirection(this.dir);const p=h.b.translation(),t=this.tmp.copy(this.cam.position).addScaledVector(this.dir,1.15).sub(p);t.y-=.16;if(t.length()>1.9)this.release();else{t.multiplyScalar(11);const m=t.length();if(m>7)t.multiplyScalar(7/m);h.b.setLinvel(t,true)}}
    pl.fixed(1/60,cb);for(const d of this.inn.leaves)d.fixed(1/60,pl);
    if(this.gate!==this.gateTo){this.gate=clamp(this.gate+Math.sign(this.gateTo-this.gate)/60/7.5);this.poseGate()}
-   P.step(cb.hit);for(const a of this.A.anim)a(1/60,this.t,U.uWind.value,pl.pos)}if(n>5)this.acc=0;const a=this.acc*60;P.sync(a);return a}
+   this.beasts?.limits();P.step(cb.hit);for(const a of this.A.anim)a(1/60,this.t,U.uWind.value,pl.pos)}if(n>5)this.acc=0;const a=this.acc*60;P.sync(a);return a}
  electric(dt){this.powerT=(this.powerT??99)+dt;const t=this.powerT,on=this.powerOn,L=this.inn;let k=on?1:0;if(on&&t<3.2){const s=this.calm?1:Math.sin(t*61)*Math.sin(t*23.7);k=t<.25?0:t<2.2?(s>.15?.75:.06):lerp(.6,1,(t-2.2))}this.power+=(k-this.power)*Math.min(1,dt*(on&&t<3?30:6));const p=this.power;
   this.burn(dt,p);this.con.out;this.con.board&&(this.con.board.emissiveIntensity=p*1.1);this.con.bulb.material.color.setRGB(.06+3.2*p,.05+2.4*p,.03+1.3*p);L.beacon.material.color.setRGB(...(p>.5&&Math.sin(this.t*2.1)>.2?[4.2,.42,.18]:[.10,.012,.008]));
   this.gateParts.lamp.material.color.setRGB(...(p<.5?[.09,.012,.01]:this.gateTo?[.25,3.2,.6]:[3.4,.22,.12]));L.needles.forEach((n,i)=>{const w=on?-.35+.03*Math.sin(this.t*3+i*2):.85;n.rotation.z+=(w-n.rotation.z)*Math.min(1,dt*2.5)});
@@ -141,7 +144,7 @@ export class ZoneWorld{
   for(const q of this.lamps){const u=q.userData,go=u.next!==undefined;u.k=clamp(u.k+(go?-1:1)*dt*5);if(go&&u.k<=0){u.at=u.next;u.next=undefined;if(u.at)q.position.copy(u.at.at)}const a=u.at,st=a?.f!==undefined;q.distance=st?17:a?.dist??9.5;q.color.setHex(st?0xffd9a0:a?.hex??0xdfeadf);q.intensity=!a?0:ease(u.k)*(st?p*(a.w??34)*this.street.k[a.f]:(a.w??7.5)*this.level(a)*this.seen(a))}this.lightStreet(dt)
   this.glow.intensity=warm*1.5*this.near}
  /** how bright a lamp burns now: the current of the whole house, or its own switch */
- level(l){return l.n!==undefined?Math.max(this.power,l.v):l.v}
+ level(l){return(l.n!==undefined?Math.max(this.power,l.v):l.v)*(l.sag??1)}
  /** A wall does not stop these lamps, so a lamp behind a shut door gives nothing: 0..1. Every room opens into the halls ('hall'), the halls through lock A into the open. */
  seen(l){const r=this.here,L=l.room;if(r===L)return 1;if(r==='up'||L==='up')return 0;const D=this.place.doors,o=d=>d?clamp(d.angle/.5):1,way=q=>q==='hall'?1:q===''?Math.min(o(D.gateA),o(D.lockA)):q==='locka'?o(D.lockA):q==='lockb'?o(D.gateB):o(this.leafOf[q]);
   if(r===''&&L==='locka'||r==='locka'&&L==='')return o(D.gateA);return Math.min(way(r),way(L))}
@@ -171,8 +174,10 @@ export class ZoneWorld{
   if(view.shot)view.shot(cam,t);view.pose?.(cam,t);cam.updateMatrixWorld();const c=cam.position;
   const ins=this.inside=this.indoors(c);{const l=this._l;this.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0}
   this.here=this.roomOf(c);{const D=this.place.doors,k=this.here==='locka'?1-clamp((D.gateA.angle+D.lockA.angle)/.12):this.here==='lockb'?1-clamp((D.gateB.angle+D.lockB.angle)/.12):0;U.uLock.value=k;this.dim=cut?this.dimTo:lerp(this.dim,this.dimTo,1-Math.exp(-dt*1.6));U.uDim.value=1-.90*this.dim;this.fogDim=ins?1-.72*this.dim:1}
-  this.electric(dt);if(view.torch){const h=this.look(2.4),d=h?h.h.timeOfImpact:2.4,g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
-  this.fl.intensity=30*(view.torch??0)*this.stop;
+  this.electric(dt);this.beasts?.shade(first?1:dt);if(view.torch){const h=this.look(2.4),d=h?h.h.timeOfImpact:2.4,g=Math.min(1,Math.pow((d+.12)/2.2,1.45));this.stop+=(g-this.stop)*(1-Math.exp(-dt*(g<this.stop?14:5)))}   // the camera closes its iris on what is right before it
+  // pale skin right before the lamp would burn out: the iris closes on him as well
+  {const b=this.beasts?.thin.root;let k=1;if(b?.visible){const d=Math.hypot(b.position.x-c.x,b.position.z-c.z);k=lerp(.16,1,clamp((d-.8)/4.2))}this.pale=lerp(this.pale??1,k,1-Math.exp(-dt*9))}
+  this.fl.intensity=30*(view.torch??0)*this.stop*this.pale;
   this.veg.ring.value.copy(c);this.wx.center.copy(c);this.sky.position.copy(c);this.veg.update(cam);this.cull.update(cam,this.W.sun>.5?14:7,first);
   if((this.n&7)==3||view.shot||first)for(const e of this.small){const p=e.o.position.lengthSq()?e.o.position:e.c;e.o.visible=c.distanceTo(p)<e.r*(e.ins?55:170)+2}
   for(const o of this.A.near??[])o.visible=c.distanceTo(o.boundingSphere.center)-o.boundingSphere.radius<30;
@@ -181,7 +186,7 @@ export class ZoneWorld{
   r.info.reset();const e=ins?1.45:1;this.ex=first||view.cut?e:lerp(this.ex,e,1-Math.exp(-dt*(e>this.ex?.8:1.8)));r.toneMappingExposure=this.ex*(1.35+.35*this.W.rain)*lerp(1,.80,this.power*clamp((this.ex-1)/.45));U.uFogC.value.multiplyScalar(this.fogDim);U.uFogD.value=this.W.fog*lerp(1,.45,clamp((this.ex-1)/.45));this.wx.dust.material.uniforms.uIn.value=clamp((this.ex-1)/.45);
   if(view.feed)this.feed.update(dt,view.feed);
   if(this.Q.refl&&(first||view.shot||(this.n&1)==0)&&!(ins&&c.y>3))this.mir.render(scene,cam,this.noRefl);
-  if(cut)this.post.T.reset=true;const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
+  if(cut)this.post.T.reset=true;{const u=this.post.T.m.uniforms;u.uQuick.value=this.beasts?.quick(u.uLive.value)??0}const f=this.f;f.get('uT').value=t%100;f.get('uFade').value=view.fade??1;f.get('uVhs').value=view.vhs??0;this.post.render(dt);this.n++}
  dispose(){this.feed?.dispose();this.post?.c.dispose();this.P?.w.free();this.r.dispose();this.r.forceContextLoss()}
 }
 export {FLOOR,SCREEN,DESK,GATE,inHouse,height};

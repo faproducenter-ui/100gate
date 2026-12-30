@@ -66,3 +66,8 @@ Recorded sounds used in the opening (public domain, no attribution required; lis
 - SFM Telephone: G= — https://sketchfab.com/ge
 - Burned soviet fuse box: yaro.pro — https://sketchfab.com/yaro.pro
 - 9V Battery: Da-Luna — https://sketchfab.com/da-luna
+
+## Монстры и звуки смены
+
+- Модели «Тощий» и «Стоящий» (`public/assets/loop/monsters`): сделаны для 100gate на основе тела MakeHuman (CC0).
+- Звуки `shift-1.mp3` и `beasts-1.mp3`: записи из наборов Sonniss GDC Game Audio Bundle 2016–2019 (royalty free): Eiravaein Works, Airborne Sound, InspectorJ, Glitchedtones, Articulated Sounds, Lukas Tvrdon, Joshua Reinhardt, Red Libraries, Matt Script, Sergey Eybog и другие. Сердцебиение: OpenGameArt, CC0. Обрезаны и сведены скриптами `scripts/audio/shift1.py` и `beasts.py`.

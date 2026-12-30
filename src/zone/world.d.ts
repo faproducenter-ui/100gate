@@ -3,6 +3,7 @@ import type {LoadingController} from '../boot/loading';
 import type {TitleMenu} from './titleMenu';
 import type {Door,DoorSound} from '../loop/door';
 import type {Lamp,Place} from '../loop/place';
+import type {Beasts} from '../loop/monsters/beasts';
 
 /** What the page uses of the world (world.js and what it builds). */
 export type Thing={o:T.Object3D;mass:number;metal?:number;last:number};
@@ -14,12 +15,12 @@ export class ZoneWorld{
   constructor(canvas:HTMLCanvasElement);
   readonly r:T.WebGLRenderer;readonly scene:T.Scene;readonly cam:T.PerspectiveCamera;readonly t:number;
   readonly quality:'low'|'medium'|'high';/** sun shadows, read once by load() */shadows?:boolean;/** no flicker when the current comes */calm?:boolean;
-  readonly pl:{pos:T.Vector3;v:T.Vector3;yaw:number;pitch:number;readonly feet:number;/** crouches, runs, metres a second */readonly cr:boolean;readonly run:boolean;readonly speed:number;/** top speed, and whether he can run */pace:number;mayRun:boolean;readonly prev:T.Vector3;readonly b:{setTranslation(p:T.Vector3,wake:boolean):void};input:{f:number;s:number;run:boolean;crouch:boolean;jump:boolean};place(x:number,y:number,z:number,yaw?:number):void;/** leans back: he pulls a door */tug():void;view(a:number,dt:number,t:number):void};
+  readonly pl:{readonly c:{handle:number};pos:T.Vector3;v:T.Vector3;yaw:number;pitch:number;readonly feet:number;/** crouches, runs, metres a second */readonly cr:boolean;readonly run:boolean;readonly speed:number;/** top speed, and whether he can run */pace:number;mayRun:boolean;readonly prev:T.Vector3;readonly b:{setTranslation(p:T.Vector3,wake:boolean):void};input:{f:number;s:number;run:boolean;crouch:boolean;jump:boolean};place(x:number,y:number,z:number,yaw?:number):void;/** leans back: he pulls a door */tug():void;view(a:number,dt:number,t:number):void};
   readonly items:{take:Record<string,T.Object3D>;spots:Record<string,T.Vector3>};
   readonly inn:{fuse:T.Object3D;lever:T.Object3D;guardNote?:T.Object3D;readonly lights:Lamp[];doors:Record<'switch'|'control',Door>;/** every door of the house, those two as well */leaves:Door[];onDoor?:(d:Door,s:DoorSound)=>void};
   readonly A:{/** pushes the wheel */kick(v:number):void;mgr:{o:T.Object3D;push(k:number):void};/** Ilya's car at the tree */wreck:{root:T.Group;part:Record<'door'|'doorr'|'trunk'|'wiper'|'steer',T.Group>&{lamp_r?:T.Mesh;dash?:T.Mesh};steam:number}};
   /** which of the four weathers, and how long it stays */wi:number;auto:number;weather(dt:number):void;
-  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;readonly P:{readonly dyn:(Thing&{b:any})[]};/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
+  /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;/** the physics: world, engine, loose things, doors by the handle of their shape */readonly P:{readonly dyn:(Thing&{b:any})[];readonly w:any;readonly R:any;readonly doors:ReadonlyMap<number,Door>};/** the thin one and the ghost; not in the light engine */readonly beasts?:Beasts;indoors(p:T.Vector3):boolean;/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
   level(l:Lamp):number;lampTo(l:Lamp,on:boolean,now?:boolean):void;lit(p:T.Vector3):number;roomOf(p:T.Vector3):string;under():boolean;free(x:number,z:number):boolean;ground0(x:number,z:number):number;jump():void;
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};

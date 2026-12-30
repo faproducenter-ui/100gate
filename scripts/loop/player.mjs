@@ -1,8 +1,8 @@
 // A player made of the game's own keyboard and mouse events, for the checks: finds his way over the floor, walks it with W, looks at things. Runs inside the page; the clock is ours.
-export const player=()=>{
-  const z=window.zone,w=z.w,pl=w.pl,P=w.P,R=P.R,real=w.render.bind(w),C=.25;window.requestAnimationFrame=()=>0;
+export const player=live=>{
+  const z=window.zone,w=z.w,pl=w.pl,P=w.P,R=P.R,real=w.render.bind(w),C=.25;if(!live)window.requestAnimationFrame=()=>0;
   // nothing is drawn, but the game still learns from the picture's side whether he is in the house and near its screens
-  const blind=()=>{w.cam.updateMatrixWorld();w.inside=w.indoors(w.cam.position);const l=w._l;w.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0;w.here=w.roomOf(w.cam.position);w.electric(1/60)};w.render=blind;
+  const blind=()=>{w.cam.updateMatrixWorld();w.inside=w.indoors(w.cam.position);const l=w._l;w.near=l.x>-30&&l.x<30&&l.z<16&&l.z>-16?1:0;w.here=w.roomOf(w.cam.position);w.electric(1/60)};if(!live)w.render=blind;
   const Q={x:0,y:0,z:0,w:1},cap=new R.Capsule(.52,.29),skip=c=>c!==pl.c&&!(P.doors.has(c.handle)&&P.doors.get(c.handle).m.a<.9);
   const under=(x,y,q)=>{const h=P.w.castRay(new R.Ray({x,y:y+.42,z:q},{x:0,y:-1,z:0}),1.1,true,undefined,undefined,undefined,undefined,skip);return h?y+.42-h.timeOfImpact:null};
   // the sole is wider than a crack: where the middle finds nothing near, the edges are asked
@@ -11,6 +11,13 @@ export const player=()=>{
   const mouse=(x,y)=>document.dispatchEvent(new MouseEvent('mousemove',{movementX:Math.round(x),movementY:Math.round(y),bubbles:true}));
   const y0=pl.yaw;mouse(100,0);const K=(y0-pl.yaw)/100;mouse(-100,0);const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const face=(X,Y,Z,f=.35)=>{const e=w.cam.position,d=wrap(pl.yaw-Math.atan2(e.x-X,e.z-Z)),p=pl.pitch-Math.atan2(Y-e.y,Math.hypot(X-e.x,Z-e.z));mouse(d*f/K,p*f/K);return Math.hypot(d,p)};
+  // in real time the head is turned a little in every picture, towards LIVE.aim or along LIVE.path
+  if(live){const L=window.LIVE={path:null,i:0,aim:null,off:9,at:0};let was=performance.now(),px=0,pz=0,still=0;const turn=t=>{requestAnimationFrame(turn);const dt=Math.min(.05,(t-was)/1000);was=t;
+      if(L.path){const l=L.path,p=pl.pos;while(L.i<l.length-1&&Math.hypot(l[L.i][0]-p.x,l[L.i][2]-p.z)<(L.i<l.length-2?.5:.22))L.i++;const n=l[Math.min(l.length-1,L.i+2)],q=l[L.i],e=w.cam.position,k=Math.hypot(q[0]-p.x,q[2]-p.z);
+        const far=l[Math.min(l.length-1,L.i+5)],y=e.y-.10;L.off=face(L.i<l.length-3?(n[0]+far[0])/2:q[0],L.aimY??y,L.i<l.length-3?(n[2]+far[2])/2:q[2],1-Math.exp(-dt*4.5));L.done=L.i===l.length-1&&k<.24;
+        L.door='';for(const d of w.inn.leaves){if(d.m.a>.9||Math.abs(d.o.position.y-pl.feet)>1)continue;const c=d.spec.yaw,o=d.o.position,mx=o.x+Math.cos(c)*d.w/2,mz=o.z-Math.sin(c)*d.w/2;if(Math.hypot(mx-p.x,mz-p.z)<1.3&&l.slice(L.i,L.i+9).some(v=>Math.hypot(v[0]-mx,v[2]-mz)<.45)){L.door=d.id;L.doorAt=[mx,o.y+1.1,mz]}}
+        still=Math.hypot(p.x-px,p.z-pz)<.004?still+dt:0;px=p.x;pz=p.z;L.stuck=still>1.4}
+      else if(L.aim)L.off=face(...L.aim,1-Math.exp(-dt*(L.speed??5)))};requestAnimationFrame(turn)}
   const T=window.T={
     steps:0,run:n=>{for(let i=0;i<n;i++){z.step(1/60);T.steps++}},
     shot:()=>{w.render=real;for(let i=0;i<24;i++)z.step(1/60);const s=w.canvas.toDataURL('image/jpeg',.88);w.render=blind;return s},

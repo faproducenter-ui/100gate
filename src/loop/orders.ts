@@ -1,6 +1,6 @@
 /** The orders: what the paper of every gate says, what the loudspeaker says, and by which two ways at least a frightened player saves himself. No three.js, no DOM. */
 export type Line={/** what has to be done for the stamp */id:string;text:string;/** the thing the game winks at when he stands about: a spot */at:string};
-export type Order={lines:readonly Line[];say:{voice:string;text:string};/** the man on the telephone, when he has stood about for long */call:{voice:string;text:string};rescue:readonly [string,string,...string[]]};
+export type Order={/** a scene of its own: neither the ghost nor the thin one comes */star?:boolean;lines:readonly Line[];say:{voice:string;text:string};/** the man on the telephone, when he has stood about for long */call:{voice:string;text:string};rescue:readonly [string,string,...string[]]};
 
 /** what is meant by the names of the rooms is written on their doors with the same words */
 export const PLACES={guard:'ДЕЖУРКА',canteen:'СТОЛОВАЯ',workshop:'МАСТЕРСКАЯ',switch:'ЩИТОВАЯ'} as const;

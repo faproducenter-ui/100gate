@@ -160,7 +160,7 @@ class Strands {
 export class Ghost extends Creature {
   /** prepare(material): the game's own additions to the shader (fog, rain, lamp). They stay, the ghost comes on top of them */
   constructor(THREE, gltf, { prepare = null } = {}) {
-    super(THREE, gltf); this.u = { uFade: { value: 0 }, uLine: { value: 1 }, uTear: { value: 0 }, uTime: { value: 0 }, uBase: { value: 0 }, uTall: { value: 1.75 } }; this.seed = Math.random() * 100;
+    super(THREE, gltf); this.u = { uFade: { value: 0 }, uLine: { value: 1 }, uTear: { value: 0 }, gTime: { value: 0 }, uBase: { value: 0 }, uTall: { value: 1.75 } }; this.seed = Math.random() * 100;
     const base = this.near.material; const skin = m => { prepare?.(m); const own = Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey.call(m) : ''; m.onBeforeCompile = (s, r) => { own?.call(m, s, r); this.shade(s); }; m.customProgramCacheKey = () => key + 'ghost1'; return m; };
     for (const m of [...this.meshes]) {
       m.castShadow = false; m.receiveShadow = true; const body = skin(base.clone()); Object.assign(body, { transparent: true, depthWrite: false, side: THREE.DoubleSide, alphaTest: 0, forceSinglePass: true }); m.material = body; m.renderOrder = 11;
@@ -172,16 +172,16 @@ export class Ghost extends Creature {
   shade(s) {
     Object.assign(s.uniforms, this.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTear,uTime,uBase;varying float vTall;varying vec3 vW;float h1(float n){return fract(sin(n*91.7)*4375.5);}`)
+uniform float uTear,gTime,uBase;varying float vTall;varying vec3 vW;float h1(float n){return fract(sin(n*91.7)*4375.5);}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-{vec4 gw=modelMatrix*vec4(transformed,1.);vW=gw.xyz;vTall=gw.y-uBase;float k=floor(gw.y*26.+uTime*9.),f=floor(uTime*22.);float j=step(.72,h1(k+f*3.1))*(h1(k*1.7+f)-.5);mvPosition.x+=(j*.34+sin(gw.y*60.+uTime*70.)*.006)*uTear;gl_Position=projectionMatrix*mvPosition;}`);
+{vec4 gw=modelMatrix*vec4(transformed,1.);vW=gw.xyz;vTall=gw.y-uBase;float k=floor(gw.y*26.+gTime*9.),f=floor(gTime*22.);float j=step(.72,h1(k+f*3.1))*(h1(k*1.7+f)-.5);mvPosition.x+=(j*.34+sin(gw.y*60.+gTime*70.)*.006)*uTear;gl_Position=projectionMatrix*mvPosition;}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uFade,uLine,uTear,uTime,uTall;varying float vTall;varying vec3 vW;
+uniform float uFade,uLine,uTear,gTime,uTall;varying float vTall;varying vec3 vW;
 float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
-      .replace('#include <alphatest_fragment>', `if(diffuseColor.a<.5)discard;{float g=n3(vW*vec3(9.,5.,9.)+vec3(0.,-uTime*.35,0.))*.65+n3(vW*31.)*.35;if(g>uFade*1.18+.02)discard;}`)
-      .replace('#include <opaque_fragment>', `{float r=1.-abs(dot(normalize(normal),normalize(vViewPosition)));float a=mix(.64,.96,pow(r,1.4));a*=mix(.22,1.,smoothstep(.0,.62,vTall+n3(vW*6.+uTime*.2)*.18-.09));
-a*=.955+.045*sin(vTall*420.+uTime*5.);a*=uLine*smoothstep(0.,.5,uFade);outgoingLight+=vec3(.017,.021,.023)*(.6+1.9*r)*uLine;float lum=dot(outgoingLight,vec3(.3,.6,.1));outgoingLight=mix(outgoingLight,vec3(lum)*vec3(.92,1.,1.04),.45+.3*uTear);diffuseColor.a=a;}
+      .replace('#include <alphatest_fragment>', `if(diffuseColor.a<.5)discard;{float g=n3(vW*vec3(9.,5.,9.)+vec3(0.,-gTime*.35,0.))*.65+n3(vW*31.)*.35;if(g>uFade*1.18+.02)discard;}`)
+      .replace('#include <opaque_fragment>', `{float r=1.-abs(dot(normalize(normal),normalize(vViewPosition)));float a=mix(.64,.96,pow(r,1.4));a*=mix(.22,1.,smoothstep(.0,.62,vTall+n3(vW*6.+gTime*.2)*.18-.09));
+a*=.955+.045*sin(vTall*420.+gTime*5.);a*=uLine*smoothstep(0.,.5,uFade);outgoingLight+=vec3(.017,.021,.023)*(.6+1.9*r)*uLine;float lum=dot(outgoingLight,vec3(.3,.6,.1));outgoingLight=mix(outgoingLight,vec3(lum)*vec3(.92,1.,1.04),.45+.3*uTear);diffuseColor.a=a;}
 #include <opaque_fragment>`);
   }
   put(x, y, z, yaw) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; this.u.uBase.value = y; this.cloth.reset(); }
@@ -194,7 +194,7 @@ a*=.955+.045*sin(vTall*420.+uTime*5.);a*=uLine*smoothstep(0.,.5,uFade);outgoingL
     this.fade += clamp(this.want - this.fade, -this.rate * dt, this.rate * dt); if (this.want === 0 && this.fade <= 0) { this.root.visible = false; return; }
     // light that is about to fail: short gaps come more often as he loses his hold
     this.drop -= dt; const n = this.unrest; if (this.drop < -rnd(.5, 1.4) / (1 + n * 3)) this.drop = rnd(.03, .07 + n * .08); const out = this.drop > 0; const wob = .86 + .11 * Math.sin(t * 7.3) * Math.sin(t * 3.1) + .07 * Math.sin(t * 23);
-    u.uLine.value = (out ? .10 + .12 * Math.random() : wob); u.uFade.value = this.fade; const edge = this.want ? smooth(1, .5, this.fade) : 1 - this.fade; u.uTear.value = clamp((out ? .5 : 0) * n + (Math.sin(t * 1.7) > .97 ? .5 : 0) + edge * .8, 0, 1); u.uTime.value = t % 100;
+    u.uLine.value = (out ? .10 + .12 * Math.random() : wob); u.uFade.value = this.fade; const edge = this.want ? smooth(1, .5, this.fade) : 1 - this.fade; u.uTear.value = clamp((out ? .5 : 0) * n + (Math.sin(t * 1.7) > .97 ? .5 : 0) + edge * .8, 0, 1); u.gTime.value = t % 100;
     this.tick(dt); this.look(dt, target, { yaw: 24, pitch: 12, speed: .9, weight: this.name === 'laugh' ? 0 : /peek/.test(this.name) ? .3 : .6 }); this.cloth.tight += ((this.name === 'laugh' ? 2.4 : 1) - this.cloth.tight) * damp(3, dt); this.cloth.update(dt, t);
   }
   dispose() { for (const m of this.meshes) m.userData.veil?.material.dispose(); super.dispose(); }

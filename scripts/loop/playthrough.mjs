@@ -6,7 +6,7 @@ const [query='',out='',end='dark']=process.argv.slice(2),tag=query.includes('lit
 const b=await launch('strong'),{page,errors}=await open(b,{query,width:960,height:540,quality:'medium'});const say=(...a)=>console.log(tag,((Date.now()-t0)/1000).toFixed(0)+'s',...a);
 await page.getByTestId('iso-start').click();await page.waitForFunction(()=>window.zone.state.mode==='film',null,{timeout:20000});await page.waitForTimeout(1200);await page.keyboard.press('Space');
 await page.waitForFunction(()=>window.zone.state.mode==='play'&&window.zone.state.locked,null,{timeout:20000}).catch(async()=>{await page.mouse.click(480,270);await page.waitForFunction(()=>window.zone.state.locked,null,{timeout:5000})});
-await page.evaluate(()=>{const z=window.zone;z.save={...z.save,shift:{...z.save.shift,n:100}};});await page.evaluate(player);
+await page.evaluate(()=>{const z=window.zone;z.save={...z.save,shift:{...z.save.shift,n:100}};z.run.enter();});await page.evaluate(player);
 const run=n=>page.evaluate(n=>T.run(n),n),state=()=>page.evaluate(()=>window.zone.state),save=()=>page.evaluate(()=>window.zone.save);let pics=0;
 const shot=async name=>{if(!out)return;writeFileSync(`${out}/${tag}-${String(++pics).padStart(2,'0')}-${name}.jpg`,Buffer.from((await page.evaluate(()=>T.shot())).split(',')[1],'base64'));};
 const tap=async(code,n=4)=>{await page.keyboard.down(code);await run(n);await page.keyboard.up(code);await run(2);};
@@ -31,11 +31,11 @@ await goTo('fuse');await shot('fuse');await tap('KeyE');await need('took the fus
 await goTo('socket',1.2);await tap('KeyE');await need('put the fuse in',s=>s.fuse);await shot('board');
 await goTo('lever',1.2);await tap('KeyE',90);await run(30);await need('raised the switch',s=>s.power);
 await goTo('board',2.4);await tap('KeyE');await need('read the code on the blackboard',s=>s.read.includes('board'));await doc();
-await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open');
+/* the stairs are behind a lattice until the seventh shift: he is put above */await page.evaluate(()=>{const p=window.zone.w.pl;if(p.pos.y<3)p.place(55.8,3.64,-2,p.yaw)});await run(20);await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open');
 for(const d of '0312'){await page.keyboard.press('Digit'+d);await run(4);}await run(30);await need('typed the code',s=>s.login);await shot('computer');await tap('KeyE');await run(120);await page.waitForTimeout(100);
-for(const n of [1,2,3]){await goTo('feeder'+n);await tap('KeyE',100);await run(20);await need('closed line box '+n,s=>s.feeders[n-1]);}
+await page.evaluate(()=>{const p=window.zone.w.pl;p.place(4,0,47,0)});await run(20);for(const n of [1,2,3]){await goTo('feeder'+n);await tap('KeyE',100);await run(20);await need('closed line box '+n,s=>s.feeders[n-1]);}
 await shot('tram');
-await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open again');
+/* the stairs are behind a lattice until the seventh shift: he is put above */await page.evaluate(()=>{const p=window.zone.w.pl;if(p.pos.y<3)p.place(55.8,3.64,-2,p.yaw)});await run(20);await goTo('pc',1.1);await tap('KeyE',130);await run(200);if(!(await state()).pcOn)await fail('the computer did not open again');
 const click=async id=>{const p=await page.evaluate(id=>T.glass(id),id);if(!p)return false;await page.mouse.down();await run(3);await page.mouse.up();await run(6);return true;};
 if(!await page.evaluate(()=>!!window.zone.desk.find('piece:0')))await click('icon:map');
 const turns=await page.evaluate(async()=>{const W=await import('/src/zone/wiring.ts'),b=window.zone.desk.board,arms=[...b.arms],R=[];
@@ -45,7 +45,7 @@ if(!turns)await fail('the diagram could not be solved');
 for(const [i,k] of turns.entries())for(let j=0;j<k;j++)if(!await click('piece:'+i))await fail('no piece '+i);
 await need('joined the line on the diagram',s=>s.line);await shot('diagram');
 await click('icon:gate');if(!await click('gate:open')){const ids=await page.evaluate(()=>window.zone.desk.hits.map(h=>h.id).join(' '));for(const id of ids.split(' ').filter(i=>/gate|open/i.test(i)&&!/^(icon|task|body|title|close|min|cam)/.test(i)))await click(id);}
-await need('opened Gate 100',s=>s.gate);await run(60);await shot('gate-camera');await tap('KeyE');await run(120);
+await need('opened Gate 100',s=>s.gate);await run(60);await shot('gate-camera');await tap('KeyE');await run(120);await page.evaluate(()=>{const p=window.zone.w.pl;p.place(4,0,47,0)});await run(20);
 if(end==='dark'){await goTo('lever',1.2);await tap('KeyE',90);await run(30);await need('switched the current off again',s=>s.cut);}
 // out through the gate
 {const p=await page.evaluate(()=>{const r=T.way({x:4,y:0,z:-69.4},(a,b,c)=>c<-69.1&&Math.abs(a-4)<4,new Set);if(r)window.L=r.l;return!!r});if(!p)await fail('no way through the gate');

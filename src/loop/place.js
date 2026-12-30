@@ -127,7 +127,7 @@ export function buildPlace(scene,M,w,kit,P){
   // the accumulator as a thing of its own: it leaves the car
   const src=part.battery,g2=new THREE.Group,inner=src.clone();inner.traverse(o=>{o.userData.noVis=true;o.castShadow=o.receiveShadow=true});const bb=new THREE.Box3;inner.position.set(0,0,0);inner.rotation.set(0,0,0);inner.updateMatrixWorld(true);bb.setFromObject(inner);inner.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g2.add(inner);scene.add(g2);out.movable.push(g2);out.accu=g2;out.accuSize=bb.getSize(V());out.accuPart=src;g2.visible=false}
  // wet prints on the way: his, and over them those of one who comes after him
- {const g=new THREE.PlaneGeometry(.108,.28).rotateX(-PI/2);g.setAttribute('dry',new THREE.Float32BufferAttribute([.235,.235,.235,.235],1));const I=out.prints=new THREE.InstancedMesh(g,printMaterial(),80);I.count=0;I.renderOrder=2;I.receiveShadow=true;I.userData.noVis=true;scene.add(I);out.movable.push(I)}
+ {const g=new THREE.PlaneGeometry(.108,.28).rotateX(-PI/2);g.setAttribute('dry',new THREE.Float32BufferAttribute([.235,.235,.235,.235],1));const I=out.prints=new THREE.InstancedMesh(g,printMaterial(true),80);I.count=0;I.renderOrder=2;I.receiveShadow=true;I.userData.noVis=true;scene.add(I);out.movable.push(I)}
  out.wheel=V().copy(A.wheelPos);out.spark=0;
  // the same chair he sees in the canteen
  {let best=null,d0=9;const c=inHouse(-21.0,Y+.3,4.5);for(const e of P.dyn){const p=e.o.position,d=Math.hypot(p.x-c.x,p.z-c.z);if(d<d0&&e.mass<6&&e.mass>3){d0=d;best=e}}out.chair=best}

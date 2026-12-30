@@ -13,3 +13,5 @@ export const SHAKE={hold:1.3,slip:.45};
 export const IDLE={sign:45,order:90,phone:150};
 export const SCARE={rest:45,start:300,caught:4};
 export const TEA=3;
+/** which of the three laughs the ghost has, 0-2: the user's choice */
+export const LAUGH=0;

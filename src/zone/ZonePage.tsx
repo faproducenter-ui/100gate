@@ -125,7 +125,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     };
     /** a door is heard from where it hangs, whoever moves it */
     const doorSound=(d:Door,s:DoorSound)=>{
-      const p=d.place(V()),m=d.metal;if(!snd)return;const say=(n:string,v:number,o={})=>snd!.at(p,n,v*settings.effects,o);
+      if(s==='slam')run?.loud();const p=d.place(V()),m=d.metal;if(!snd)return;const say=(n:string,v:number,o={})=>snd!.at(p,n,v*settings.effects,o);
       // measured a metre away (scripts/loop/verify-door-sound.mjs): each at least 8 dB over the hum of the place
       if(s==='handle')say('latch',m?.85:1.15,{rate:m?.72:1.25,lp:m?3000:6000,loose:.6});
       else if(s==='latch')say('open',m?1.1:1.1,{rate:m?.8:1,loose:.6});
@@ -320,7 +320,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const cb={
       step:(fast:boolean)=>{const s=world!.surface() as string;if(s==='puddle')snd?.splash();snd?.step(s==='puddle'?'hard':s,fast,U.uWet.value);run?.stepped();},
       land:(v:number)=>{snd?.land(v);cb.step(true);},jump:()=>snd?.jump(),
-      hit:(a:{o:T.Object3D;last:number;metal?:number},f:number)=>{const n=performance.now();if(n-a.last>140&&clock>1){a.last=n;snd?.hit(a.o.position,Math.min(1.6,Math.max(.12,f/90)),a.metal);}},
+      hit:(a:{o:T.Object3D;last:number;metal?:number},f:number)=>{const n=performance.now();if(n-a.last>140&&clock>1){a.last=n;if(f>60)run?.loud();snd?.hit(a.o.position,Math.min(1.6,Math.max(.12,f/90)),a.metal);}},
     };
     const dir=V(),upv=V(),pt=V(),eyeQ=new T.Quaternion(),eyeP=V();
     const aim=()=>{
