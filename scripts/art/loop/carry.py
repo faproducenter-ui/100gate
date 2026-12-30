@@ -153,5 +153,120 @@ def tarp():
         for y in(-.360,.360):P.append(solid('tarp',lambda:lathe_bm(eye,32),br,(x,y,z(x,y)+.0006),r=0,lo_make=lambda:lathe_bm(eye,12)))
     f=build('tarp',P,2048,cage=.004,ray=.012);return f,f,(.4,-1.4,1.6)
 
+def roll():
+    """the tarpaulin turned into a tool roll by hand: six numbered pockets for cassettes, loops for three batteries, a leather strap for the fuse, two straps with buckles to tie it up, the number of the gate through a stencil"""
+    cl=cloth('cl',0x4b4c38,4,.8);pk=cloth('pk',0x3f4131,12,.7);hem=cloth('hem',0x3a3c2d,7,1.);th=cloth('th',0x9a9068,2,.2);le=plastic('le',0x4a2f1c,.62,5,1.,0x5c4a34,1.);br=metal('br',0x8a6f3c,.42,.9,0x2a2412,3,.5);wh=ink('wh',0xb9b08c,.85,.75,0x4b4c38,3);bk=ink('bk',0x14140f,.8,.35,0x3f4131,6);P=[];W,L=1.2,.75
+    def z(x,y):
+        v=0
+        for c,k in((0,.0060),(-.3,.0040),(.3,.0045)):v+=k*math.exp(-((x-c-.004*math.sin(y*9))/.012)**2)
+        v+=.0045*math.exp(-((y-.05-.004*math.sin(x*7))/.012)**2);e=min(W/2-abs(x),L/2-abs(y));n=pn.noise((x*3.1,y*3.1,3.));m=pn.noise((x*9,y*9,8.));v+=.0045*(n+.5)+.0022*(m+.5);v+=max(0,1-e/.07)*.014*max(0,pn.noise((x*5,y*5,1.))+.12)
+        return .0012+max(0,v)
+    def drape(f,x0,x1,y0,y1,nx,ny,turn=None):
+        """a piece of cloth over the roll: f(u,v) is how high it stands above it"""
+        def g():
+            b=bmesh.new();V=[]
+            for j in range(ny+1):
+                r=[]
+                for i in range(nx+1):
+                    u,v=i/nx,j/ny;x,y=x0+(x1-x0)*u,y0+(y1-y0)*v
+                    if turn:x,y=turn(x,y)
+                    r.append(b.verts.new((x,y,z(x,y)+f(u,v))))
+                V.append(r)
+            for j in range(ny):
+                for i in range(nx):b.faces.new((V[j][i],V[j][i+1],V[j+1][i+1],V[j+1][i]))
+            return b
+        return g
+    def seam(a,b,up,n=None,back=None):
+        """a row of stitches from a to b"""
+        d=math.dist(a,b);n=n or int(d/.0062);l=[]
+        for i in range(n):
+            t0,t1=(i+.16)/n,(i+.80)/n;p=[]
+            for t in(t0,(t0+t1)/2,t1):x,y=a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t;p.append((x,y,z(x,y)+(up(t) if callable(up) else up)+(.0005 if t!=t0 and t!=t1 else 0)))
+            l.append(tube_bm(p,.00042,4))
+        return extra(join(l),th)
+    def sheet(nx,ny):
+        def f():
+            b=bmesh.new();V=[[b.verts.new(((i/nx-.5)*W,(j/ny-.5)*L,0)) for i in range(nx+1)] for j in range(ny+1)]
+            for r in V:
+                for v in r:v.co.x+=.006*pn.noise((v.co.x*4,v.co.y*4,5.));v.co.z=z(v.co.x,v.co.y)
+            for j in range(ny):
+                for i in range(nx):b.faces.new((V[j][i],V[j][i+1],V[j+1][i+1],V[j+1][i]))
+            return b
+        return f
+    hi=[]
+    for s in(-1,1):
+        for lng in(0,1):
+            b=bmesh.new();n=120;R=[]
+            for i in range(n+1):
+                t=i/n-.5;R.append([b.verts.new(((x,y,z(x,y)+h))) for d,h in((.0,.0004),(.002,.0018),(.018,.0018),(.0195,.0004)) for x,y in(((t*W,s*(L/2-d)) if lng else (s*(W/2-d),t*L)),)])
+            for u,v in zip(R,R[1:]):
+                for i in range(3):b.faces.new((u[i],u[i+1],v[i+1],v[i]))
+            bmesh.ops.recalc_face_normals(b,faces=b.faces);hi.append(extra(b,hem));c=.0165
+            hi.append(seam((-W/2+c,s*(L/2-c)),(W/2-c,s*(L/2-c)),.0019) if lng else seam((s*(W/2-c),-L/2+c),(s*(W/2-c),L/2-c),.0019))
+    # the number through a stencil, in the corner
+    t=text_bm('100',.105,.0);bmesh.ops.triangulate(t,faces=t.faces)
+    bmesh.ops.subdivide_edges(t,edges=[e for e in t.edges if e.calc_length()>.012],cuts=3,use_grid_fill=True);cx=(-.043,0,.043)
+    bad=[f for f in t.faces if any(abs(f.calc_center_median().x-c)<.0026 for c in cx[1:])];bmesh.ops.delete(t,geom=bad,context='FACES')
+    for v in t.verts:x,y=v.co.x+.475,v.co.y-.205;v.co=(x,y,z(x,y)+.00035)
+    hi.append(extra(t,wh,smooth=False));P.append(solid('roll',sheet(240,150),cl,r=0,lo_make=sheet(48,30),hi=hi))
+    # six pockets: sewn at three sides, open towards him who lays the cassette in from above
+    pw,x0=.148,-.4125
+    for i in range(6):
+        c=x0+i*.165;a,b_=c-pw/2,c+pw/2;y0,y1=-.352,-.268;q=i*1.7
+        def f(u,v,q=q):
+            s=max(0.,1-abs(2*u-1)**5);o=min(1.,v/.35);o=o*o*(3-2*o);return .0012+.0185*s*o*(.86+.14*v)+.0009*math.sin(u*19+q)*s*o
+        E=[seam((a+.004,y0+.003),(a+.004,y1),.0024),seam((b_-.004,y0+.003),(b_-.004,y1),.0024),seam((a+.003,y0+.004),(b_-.003,y0+.004),.0022)]
+        lip=drape(lambda u,v,f=f:f(u,1-(1-v)*.13)+.0011,a,b_,y1-.011,y1+.0004,60,4);E.append(extra(lip(),hem));E.append(seam((a+.008,y1-.009),(b_-.008,y1-.009),lambda t,f=f:f(t,.89)+.0014))
+        n=text_bm(str(i+1),.030+.002*math.sin(q),.0);bmesh.ops.triangulate(n,faces=n.faces);bmesh.ops.subdivide_edges(n,edges=n.edges[:],cuts=2)
+        for v in n.verts:
+            w=.10*math.sin(q*3);x,y=c+v.co.x*math.cos(w)-v.co.y*math.sin(w)+.003*math.sin(q*5),-.313+v.co.x*math.sin(w)+v.co.y*math.cos(w);v.co=(x,y,z(x,y)+f((x-a)/pw,(y-y0)/(y1-y0))+.0006)
+        E.append(extra(n,bk,smooth=False));P.append(solid('roll',drape(f,a,b_,y0,y1,60,34),pk,r=0,lo_make=drape(f,a,b_,y0,y1,12,6),hi=E))
+    # a band with three loops for the batteries
+    bx,bw=-.545,.205;by=.245
+    def lo(u,v):
+        x=u*3%1 if u<1 else 1;k=max(0,1-abs((x-.5)/.36)**2.6);return .0016+.0225*k
+    P.append(solid('roll',drape(lo,bx,bx+bw,by-.011,by+.011,150,6),hem,r=0,lo_make=drape(lo,bx,bx+bw,by-.011,by+.011,36,1),hi=[seam((bx+bw*i/3+(.004 if i<3 else -.004),by-.010),(bx+bw*i/3+(.004 if i<3 else -.004),by+.010),.0022,4) for i in range(4)]))
+    # leather: under the fuse, and two straps that tie the roll, each with its buckle
+    def strap(x,y0,y1,w,holes,buckle):
+        g=lambda u,v:.0014+.0016*min(1,min(u,1-u)*9)+.0010*math.sin(v*7+x*20);h=[seam((x-w/2+.003,y0+.004),(x-w/2+.003,y1-.004),.0036),seam((x+w/2-.003,y0+.004),(x+w/2-.003,y1-.004),.0036)]
+        for i in range(holes):yy=y0+.02+i*.016;h.append(extra(lathe_bm([(.0010,.0002),(.0022,.0008),(.0030,.0002)],16),br,(x,yy,z(x,yy)+.0030)))
+        P.append(solid('roll',drape(g,x-w/2,x+w/2,y0,y1,14,60),le,r=0,lo_make=drape(g,x-w/2,x+w/2,y0,y1,2,8),hi=h))
+        if buckle:
+            yy=y1-.012;q=z(x,yy)+.0052;fr=[(x-w/2-.004,yy-.011,q),(x+w/2+.004,yy-.011,q),(x+w/2+.004,yy+.011,q),(x-w/2-.004,yy+.011,q),(x-w/2-.004,yy-.011,q)]
+            P.append(solid('roll',lambda:join([tube_bm(fr,.0017,12),tube_bm([(x,yy+.011,q),(x,yy-.013,q+.0012)],.0013,10)]),br,r=0,lo_make=lambda:join([tube_bm(fr,.0017,4),tube_bm([(x,yy+.011,q),(x,yy-.013,q+.0012)],.0013,4)])))
+    for x in(-.185,.185):strap(x,.225,.368,.026,3,True)
+    strap(-.475,.030,.150,.022,0,False);strap(-.335,.030,.150,.022,0,False)
+    eye=[(.0050,.0010),(.0062,.0026),(.0085,.0026),(.0100,.0012)]
+    for x in(-.583,0,.583):P.append(solid('roll',lambda:lathe_bm(eye,32),br,(x,.358,z(x,.358)+.0014),r=0,lo_make=lambda:lathe_bm(eye,10)))
+    f=build('roll',P,2048,cage=.0035,ray=.010);return f,f,(.15,-1.0,1.9)
+
+def notebook():
+    """his notebook: a cover of oilcloth, swollen pages, an elastic band, a pencil under it; it lies on z = 0"""
+    co=plastic('co',0x23262a,.55,3,1.,0x5a5142,1.2);pg=cloth('pg',0xb7ab88,5,.25);el=cloth('el',0x5a1e18,2,.2);wd=wood('wd',0x8a5a2c);gr=metal('gr',0x2b2b2b,.5,.3);P=[];w,d,h=.105,.148,.013
+    def cover(up):
+        def f():
+            b=box_bm(w,d,.0014);bmesh.ops.subdivide_edges(b,edges=b.edges[:],cuts=7,use_grid_fill=True)
+            for v in b.verts:v.co.z+=(.0022*((v.co.x/w+.5)**3)*(1+.5*math.sin(v.co.y*40)) if up else 0)
+            return b
+        return f
+    def pages():
+        b=box_bm(w-.005,d-.006,h-.0028);bmesh.ops.subdivide_edges(b,edges=b.edges[:],cuts=9,use_grid_fill=True)
+        for v in b.verts:
+            if abs(v.co.x-(w-.005)/2)<.0005 or abs(abs(v.co.y)-(d-.006)/2)<.0005:k=.0007*math.sin(v.co.z*3600+v.co.y*30);v.co.x+=k;v.co.y+=k
+            v.co.z*=1+.12*max(0,v.co.x/w+.2)
+        return b
+    P+=[solid('notebook',cover(0),co,(0,0,.0007),r=.0004,seg=2),solid('notebook',pages,pg,(0,0,h/2),r=0),solid('notebook',cover(1),co,(0,0,h-.0004),r=.0004,seg=2),solid('notebook',lambda:tube_bm([(-w/2,y,h/2) for y in(-d/2+.0005,d/2-.0005)],h/2,24),co,r=0,lo_make=lambda:tube_bm([(-w/2,y,h/2) for y in(-d/2+.0005,d/2-.0005)],h/2,8))]
+    x=.034;band=[(x,-d/2-.0006,.0012),(x,-d/2-.0008,h+.0010),(x,0,h+.0032),(x,d/2+.0008,h+.0012),(x,d/2+.0006,.0012)]
+    def strip(n):
+        def f():
+            b=bmesh.new();R=[[b.verts.new((p[0]+q,p[1],p[2]+.0004)) for q in(-.003,.003)] for p in band]
+            for u,v in zip(R,R[1:]):b.faces.new((u[0],u[1],v[1],v[0]))
+            return b
+        return f
+    P.append(solid('notebook',strip(1),el,r=0))
+    pen=(.006,.0,h+.0064)
+    P+=[solid('notebook',lambda:cyl_bm(.0035,.128,6),wd,(pen[0],-.004,pen[2]),(PI/2,0,.05),r=.0003),solid('notebook',lambda:cyl_bm(.0035,.014,16,.0006),gr,(pen[0]+.0035,-.075,pen[2]),(PI/2,0,.05),r=0)]
+    f=build('notebook',P,1024,cage=.0014,ray=.004,shadows=[('shadow',['notebook'],(0,0,.0003),(.17,.22),False,.05)]);return f,f,(.5,-1.2,1.3)
+
 reset();r=globals()[what]();show,view=r[0],r[-1]
 if shots:os.makedirs(shots,exist_ok=True);picture(show,f'{shots}/{what}-1.jpg',view=view)
