@@ -20,7 +20,7 @@ if(what==='fit'){
     for(const t of [2,12,16,24,31,38.5,54]){await seek(page,t);const r=await page.evaluate(()=>[...document.querySelectorAll('.ui-caption,.ui-film-prompt,.ui-skip')].map(e=>{const q=e.getBoundingClientRect();return[e.className,q.left,q.top,q.right,q.bottom].map(v=>typeof v==='number'?Math.round(v):v);}));
       const inside=r.every(q=>q[1]>=0&&q[2]>=0&&q[3]<=width&&q[4]<=height),hit=r.some((a,i)=>r.some((c,j)=>j>i&&a[1]<c[3]&&c[1]<a[3]&&a[2]<c[4]&&c[2]<a[4]));if(!inside||hit||r.length<2)ok(false,`${width}x${height} ${t}s ${JSON.stringify(r)}`);}
     ok(!errors.length,`${width}x${height} every caption inside, none on another`);await ctx.close();};
-  await Promise.all([[1920,1080,false],[1366,768,false]].map(one));await one([844,390,true]);
+  const W=[[1920,1080,false],[1366,768,false],[844,390,true]].filter(s=>!process.env.SIZE||process.env.SIZE.split(',').includes(String(s[0])));for(let i=0;i<W.length;i+=2)await Promise.all(W.slice(i,i+2).map(one));
 }
 if(what==='speed'){
   const {page,errors}=await start({quality:'medium'});await page.evaluate(()=>{window.requestAnimationFrame=()=>0;});await page.waitForTimeout(200);

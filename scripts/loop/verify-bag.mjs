@@ -10,12 +10,12 @@ await page.getByTestId('iso-continue').click();await page.waitForFunction(()=>wi
 await z(()=>{window.__gap=0;let l=performance.now();const f=t=>{window.__gap=Math.max(window.__gap,t-l);l=t;requestAnimationFrame(f);};requestAnimationFrame(f);});
 if(part==='mouse'){
   const t0=Date.now();await page.keyboard.press('Tab');await opened();const first=Date.now()-t0;await wait(300);ok('the first opening is about a second',first<1900,first+' ms');ok('no stop longer than 120 ms',await z(()=>window.__gap)<120,Math.round(await z(()=>window.__gap))+' ms');
-  ok('everything he has lies there',(await view()).n===2+1+1+2+1+1+1,(await view()).n);
+  ok('everything he has lies there',(await view()).n===2+1+1+2+1+1+1+/* the phone is always with him */1,(await view()).n);
   let [x,y]=await spot('fuse');await page.mouse.move(x,y,{steps:4});await wait(250);ok('the fuse is pointed at',(await view()).over==='fuse');ok('its tag hangs there',await page.locator('.bag-tag b').innerText()==='Предохранитель ПН-2');
   await page.mouse.down();await page.mouse.up();await wait(500);ok('taken with the left button',(await view()).held==='fuse');
   const q=await z(()=>window.zone.bag().held.spin.toArray());await page.mouse.move(x+140,y+30,{steps:5});ok('turned with the mouse',JSON.stringify(q)!==JSON.stringify(await z(()=>window.zone.bag().held.spin.toArray())));
   await page.mouse.click(x,y,{button:'right'});await wait(450);ok('laid back with the right button',!(await view()).held&&(await view()).panel==='inventory');
-  await click('battery0');await page.getByTestId('bag-act').click();await wait(500);const s=await z(()=>({c:window.zone.save.charge,n:window.zone.save.items.filter(i=>i==='battery').length}));ok('the battery goes into the camera',s.c>95&&s.n===1,JSON.stringify(s));ok('one battery less on the cloth',(await view()).n===8);
+  await click('battery0');await page.getByTestId('bag-act').click();await wait(500);const s=await z(()=>({c:window.zone.save.charge,n:window.zone.save.items.filter(i=>i==='battery').length}));ok('the battery goes into the camera',s.c>95&&s.n===1,JSON.stringify(s));{const n=(await view()).n;ok('one battery less on the cloth',n===9,n);}
   await click('thermos');const f=await z(()=>window.zone.save.shift.tea);await page.getByTestId('bag-act').click();await wait(500);ok('a sip of tea',await z(()=>window.zone.save.shift.tea)===f-1);
   await click('tape4');await page.getByTestId('bag-act').click();await wait(300);ok('the tape is heard',await page.locator('.pm-heard').count()===1);await page.mouse.click(400,300,{button:'right'});await wait(200);ok('and ended',await page.locator('.pm-heard').count()===0&&(await view()).held==='tape4');
   await page.keyboard.press('Escape');await wait(400);ok('Esc lays it back',!(await view()).held&&(await view()).panel==='inventory');
@@ -39,4 +39,4 @@ if(part==='many'){
   await page.keyboard.press('Tab');await shut();const a=await mem();await z(()=>{const g=window.zone.bag(),l=g.things.map(t=>t.item),c=document.createElement('canvas');c.width=64;c.height=36;const C=g.sky.color.constructor;for(let i=0;i<100;i++){g.open(l.length?l:[{id:'fuse',model:'fuse'},{id:'tape1',model:'tape',n:1}],{floor:'tile',wet:0,sky:new C(.1,.1,.1),lamp:true,motion:true,first:false,still:c});for(let k=0;k<4;k++)g.frame(.3,1280,720);g.close();for(let k=0;k<4;k++)g.frame(.3,1280,720);}});
   const c=await mem();ok('a hundred openings leave nothing behind',c.g-a.g<=2&&c.t-a.t<=1,JSON.stringify([a,c]));
 }
-ok('no errors',!errors.length,errors.slice(0,3).join(' | '));console.log(bad?'BAD '+bad:'ALL OK');await b.close();
+ok('no errors',!errors.length,errors.slice(0,3).join(' | '));console.log(bad?'BAD '+bad:'ALL OK');await b.close();process.exit(bad?1:0);
