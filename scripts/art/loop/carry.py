@@ -83,13 +83,14 @@ def scanner():
     f=build('scanner',P,1024,cage=.0010,ray=.003,weights={'glass':.8});return f,f,(.75,-2,.55)
 
 def cam():
-    """a home video camera of the time: a grey body with a carrying hand strap, the lens in front, an eyepiece behind, a door for the small cassette on the side"""
+    """a home video camera of the time: a grey body with a carrying hand strap, the lens in front, an eyepiece behind.
+    He looks along -Y, so his right hand is at -X: the strap is there; at +X the screen is folded out and looks back at him (lcd: frame and hinge, the glass itself is drawn by the game)"""
     body=plastic('body',0x33373a,.44,3,1.,0x6a6252,.8);dk=plastic('dk',0x121415,.46,5,1.,0x6a6252,.6);gl=plastic('gl',0x0a0d12,.06,8,1.,0x202428,.1);st=metal('st',0x8d8b84,.34,.7,0x2a2118,6,.6);lea=cloth('lea',0x1d1712,4,.3);ic=ink('ic',0xb9b6a6,.6,.4,0x33373a,3);red=ink('red',0x9a2f1c,.5,.3,0x33373a,4);P=[]
     add=lambda *p,**k:P.append(solid(*p,**k));FR=(PI/2,0,0);Z=.052
     prof=[(-.080,.004),(-.072,0),(.070,0),(.080,.008),(.080,.066),(.066,.086),(-.050,.092),(-.068,.084),(-.080,.060)]
     def hull():
         b=outline(prof,.066);bmesh.ops.transform(b,matrix=Matrix.Rotation(PI/2,4,'Z'),verts=b.verts);return b
-    side=[extra(box_bm(.0010,.092,.0010),dk,(-.0332,.012,z)) for z in(.020,.074)]+[extra(box_bm(.0010,.0010,.055),dk,(-.0332,y,.047)) for y in(-.034,.058)]+[extra(text_bm('ВИДЕО  8',.0085,.0004),ic,(-.0332,.012,.030),(PI/2,0,-PI/2)),extra(text_bm('ГОРИЗОНТ',.0075,.0004),ic,(-.0332,.010,.0800),(PI/2,0,-PI/2)),extra(text_bm('ВК-12',.0075,.0004),ic,(.0332,-.040,.0780),(PI/2,0,PI/2))]
+    side=[extra(box_bm(.0010,.100,.0010),dk,(.0332,.004,z)) for z in(.012,.080)]+[extra(box_bm(.0010,.0010,.069),dk,(.0332,y,.046)) for y in(-.046,.054)]+[extra(text_bm('ГОРИЗОНТ',.0082,.0004),ic,(-.006,.0802,.0300),(PI/2,0,PI)),extra(text_bm('ВК-12',.0062,.0004),ic,(-.006,.0802,.0195),(PI/2,0,PI)),extra(text_bm('ВИДЕО 8',.0075,.0004),ic,(.0332,-.058,.0300),(PI/2,0,PI/2))]
     add('cam',hull,body,r=.0052,seg=4,lo_r=.0036,hi=side)
     # the lens: a stepped barrel with rings for the fingers
     B=[(.0001,.060),(.0215,.060),(.0268,.0600),(.0290,.0575),(.0290,.040),(.0270,.0385),(.0270,.030),(.0300,.0285),(.0300,.012),(.0275,.010),(.0275,-.004),(.0001,-.004)];Bl=[(.0215,.0560),(.0268,.0600),(.0290,.0575),(.0290,.040),(.0270,.0385),(.0270,.030),(.0300,.0285),(.0300,.012),(.0275,.010),(.0275,-.004)]
@@ -99,21 +100,27 @@ def cam():
     # the eyepiece on top at the back, the microphone in front, the record button
     add('cam',lambda:box_bm(.030,.078,.026),dk,(-.012,.040,.101),r=.0050,lo_r=.0036);add('cam',lambda:lathe_bm([(.0001,-.010),(.0130,-.010),(.0140,0),(.0175,.016),(.0185,.020),(.0165,.020),(.0110,.008),(.0001,.008)],36),dk,(-.012,.084,.101),(-PI/2,0,0),r=0,lo_make=lambda:lathe_bm([(.0130,-.010),(.0140,0),(.0185,.020),(.0110,.008),(.0001,.008)],16))
     add('cam',lambda:cyl_bm(.0095,.050,32),dk,(.016,-.040,.099),FR,r=.0040,lo_r=.0030,lo_make=lambda:cyl_bm(.0095,.050,14),hi=[extra(lathe_bm([(.0098,-.0006),(.0101,0),(.0098,.0006)],32),st,(.016,-.040+y*.005,.099),FR) for y in range(-3,2)])
-    add('cam',lambda:cyl_bm(.0070,.0050,28),red,(.020,.074,.0800),(-.9,0,0),r=.0012,lo_r=.0008,lo_make=lambda:cyl_bm(.0070,.0050,14));add('cam',lambda:cyl_bm(.0022,.0022,14),red,(.024,-.0795,.074),FR,r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0022,.0022,8))
-    for i,z in enumerate((.024,.036,.048,.060)):add('cam',lambda:box_bm(.0090,.0020,.0050),dk,(.015,.0805,z),r=.0008,lo_r=0)
+    add('cam',lambda:cyl_bm(.0070,.0050,28),red,(-.020,.074,.0800),(-.9,0,0),r=.0012,lo_r=.0008,lo_make=lambda:cyl_bm(.0070,.0050,14));add('cam',lambda:cyl_bm(.0022,.0022,14),red,(.024,-.0795,.074),FR,r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0022,.0022,8))
+    for i,z in enumerate((.024,.036,.048,.060)):add('cam',lambda:box_bm(.0090,.0020,.0050),dk,(.021,.0805,z),r=.0008,lo_r=0)
     # the strap on the right side
-    path=lambda n:[(.0335+.0230*math.sin(PI*t),-.052+.104*t,.047+.006*math.sin(PI*t)) for t in(i/n for i in range(n+1))]
+    path=lambda n:[(-.0335-.0230*math.sin(PI*t),-.052+.104*t,.047+.006*math.sin(PI*t)) for t in(i/n for i in range(n+1))]
     def strap(n):
         def f():
             b=bmesh.new();R=[]
-            for x,y,z in path(n):R.append([b.verts.new((x+dx,y,z+dz)) for dx,dz in((0,-.017),(.0032,-.0165),(.0032,.0165),(0,.017))])
+            for x,y,z in path(n):R.append([b.verts.new((x+dx,y,z+dz)) for dx,dz in((0,-.017),(-.0032,-.0165),(-.0032,.0165),(0,.017))])
             for u,v in zip(R,R[1:]):
                 for i in range(4):b.faces.new((u[i],v[i],v[(i+1)%4],u[(i+1)%4]))
             b.faces.new(R[0]);b.faces.new(R[-1]);bmesh.ops.recalc_face_normals(b,faces=b.faces);return b
         return f
     add('cam',strap(24),lea,r=.0010,lo_r=0,lo_make=strap(10));
-    for y in(-.053,.053):add('cam',lambda:box_bm(.0050,.0060,.0380),st,(.0345,y,.047),r=.0012,lo_r=.0008)
-    f=build('cam',P,1024,cage=.0030,ray=.008);return f,f,(-1.4,-1.7,.9)
+    for y in(-.053,.053):add('cam',lambda:box_bm(.0050,.0060,.0380),st,(-.0345,y,.047),r=.0012,lo_r=.0008)
+    # the screen: a thin case with a sunk window 88 x 50 mm, on a barrel hinge at the front edge of the left side
+    W,H,X,Yb,Zc=.106,.068,.0335+.0065+.053,-.040,.050;w,h=.090,.052
+    frame=lambda n:lambda:cut(moved(outline(rounded(W,H,.0050,n),.0090),(0,0,0)),[moved(box_bm(w,.0050,h),(0,.0045,.0040))])
+    add('lcd',frame(8),dk,(X,Yb,Zc),r=.0009,lo_r=0,lo_make=frame(3))
+    for x,z in((.030,-.0282),(.017,-.0282),(.004,-.0282)):add('lcd',lambda:box_bm(.0090,.0016,.0030),st,(X-x,Yb+.0048,Zc+z),r=.0006,lo_r=0)
+    add('lcd',lambda:cyl_bm(.0050,.060,28),dk,(.0335+.0030,Yb,Zc),r=.0008,lo_r=0,lo_make=lambda:cyl_bm(.0050,.060,12));add('lcd',lambda:box_bm(.0100,.0060,.030),dk,(.0335+.0080,Yb,Zc),r=.0008,lo_r=0)
+    f=build('cam',P,1024,cage=.0030,ray=.008);return f,f,(.75,1.7,.7)
 
 def tarp():
     """a piece of tent cloth, 120 x 75 cm, hemmed, with brass eyes; it has been folded for years and does not lie flat"""
