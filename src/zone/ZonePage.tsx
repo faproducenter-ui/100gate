@@ -9,6 +9,7 @@ import {LoadingController,type TaskSpec} from '../boot/loading';
 import {LoadingScreen} from '../boot/screen';
 import {nextStart,runStart,type StartPlan} from '../loop/start';
 import {bent,FISH} from '../loop/glass';
+import {DUSK,EVENING} from '../loop/tuning';
 import {breakAd,gameplay as tellPlatform,onPlatformPause,platformLang,platformPaused,toggleFullscreen,YANDEX} from '../platform';
 import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
 import {SHIFT_SPOTS} from '../loop/gates';
@@ -57,7 +58,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const hadOld=!!localStorage.getItem(OLD_SAVE);let settings=readSettings(),picked=qualityChosen(),kept=readZone(localStorage.getItem(ZONE_SAVE)),save:ZoneSave=kept??fresh();
     let world:ZoneWorld|undefined,snd:Sound|undefined,film:Film|undefined,disposed=false,attempt=0,raf=0,prev=performance.now(),clock=0;
     let mode:Mode='loading',panel:Panel|null=null,still:Frame|undefined,stillAt=0,doc:Doc|undefined,ended=false,seen=readEndings(localStorage.getItem(ENDINGS_KEY));
-    const builtLang=getLang();let notice='',noticeTill=0,goal='',goalTill=0,goalNow='',saveClock=0,markClock=0,frames=0;
+    const builtLang=getLang();let lampTold=false,notice='',noticeTill=0,goal='',goalTill=0,goalNow='',saveClock=0,markClock=0,frames=0;
     let locked=false,ownUnlock=false,saveWarned=false,ring=0;
     let aimed='',thing:{label:string;verb:string}|undefined,marks:Mark[]=[];
     let holding=false,holdT=0;
@@ -371,6 +372,10 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(panel&&still||covered){hear(dt,play);return;}
       titleMenu.away=mode==='title'&&!!panel;
       const W=surface.clientWidth,H=surface.clientHeight;
+      if(mode==='film')w.dusk=EVENING.wake+(EVENING.up-EVENING.wake)*Math.min(1,Math.max(0,(filmT-WAKE.from)/(WAKE.to-WAKE.from)));
+      else if(mode==='title')w.dusk=DUSK;else if(play&&w.dusk<DUSK)w.dusk=Math.min(DUSK,w.dusk+dt/EVENING.seconds);
+      // the first time it is really dark about him: which key the lamp is
+      if(play&&mode==='play'&&!lampTold){if(save.light)lampTold=true;else if(w.dusk>.6&&!notice&&clock-goalTill>1&&w.lit(w.cam.position)<.25){lampTold=true;inform(coarse?'Темно. Лампа — кнопка справа':'Темно. Лампа — F');notice=notice.replace(/F$/,keyLabel(settings.keys.light));emit();}}
       if(mode==='film'){
         if(filmGo){const a=ui.introClock();filmT=a>=0&&a<INTRO_DURATION+2?Math.max(filmT,a):filmT+dt;}
         if(filmT<INTRO_DURATION||!filmGo){film?.render(filmT,W,H,settings,clock,governor.perf,coarse);const s=(film?.caption(filmT)??'')+'|'+(film?.ready??false);if(s!==shown){shown=s;emit();}return;}
@@ -421,7 +426,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         sideClock-=dt;if(sideClock<=0){sideClock=.4;for(const id of ['log','state','term'] as const){const s=w.screens[id];drawSide(id,s.canvas.getContext('2d')!,clock,desk.s);s.tex.needsUpdate=true;}}
         const ms=w.con.mouse,h=ms.userData.home as T.Vector3;ms.position.set(h.x+(desk.x/OW-.5)*.09,h.y,h.z+(desk.y/OH-.5)*.07);
       }
-      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet;h.motion=settings.motion;h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?h.k.toFixed(2):'0');}
+      if(w.hand){const h=w.hand;h.want=filming&&free&&play&&mode==='play'&&!w.held&&!run?.sheet;h.motion=settings.motion;h.cheap=governor.perf>0||w.quality==='low';h.signs={charge:save.charge,rec:save.rec,pulse:shownPulse,word:tr('ПУЛЬС')};const was=face.current?.parentElement;if(was)was.style.setProperty('--cam',mode==='play'?h.k.toFixed(2):'0');}
       const e=travel(pcK),fov=pcK>0?from.fov+((coarse?35.5:40)-from.fov)*e:undefined;
       const pose=(cam:T.PerspectiveCamera,t:number)=>{
         if(mode==='title'){titleOut=w.menu.update(dt,t,cam,settings.motion,true);return;}

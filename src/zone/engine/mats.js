@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {fbm} from './util.js';
+// a lamp that is out, out of reach or beside its cone costs nothing, and at night neither does the sun with its shadow
+{const C=THREE.ShaderChunk,[a,b]=C.lights_fragment_begin.split('#if ( NUM_DIR_LIGHTS > 0 )'),wrap=(s,on)=>s.replace(/RE_Direct\( directLight[^;]+;/g,m=>`if( ${on} ) { ${m} }`);
+ if(b)C.lights_fragment_begin=wrap(a,'directLight.visible')+'#if ( NUM_DIR_LIGHTS > 0 )'+wrap(b.replace('( directLight.visible && receiveShadow )','( directionalLight.color.g > 0.0 && receiveShadow )'),'directionalLight.color.g > 0.0')}
 // Uniforms shared by every surface: weather, fog, sky visibility volume
 export const U={uTime:{value:0},uWet:{value:.5},uLevel:{value:.0},uRain:{value:0},uWind:{value:.5},
  uFogD:{value:.012},uFogC:{value:new THREE.Color(.56,.6,.62)},uSky:{value:new THREE.Color(.6,.64,.68)},

@@ -15,5 +15,7 @@ export const SCARE={rest:45,start:300,caught:4};
 export const TEA=3;
 /** how far the evening has gone, 0 a dull day .. 1 only what the lamp shows */
 export const DUSK=1;
+/** he wakes at the tree in the last light; how light it still is then and when he gets up, and in how many seconds the night comes down */
+export const EVENING={wake:.06,up:.30,seconds:80};
 /** which of the three laughs the ghost has, 0-2: the user's choice */
 export const LAUGH=0;

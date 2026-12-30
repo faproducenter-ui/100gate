@@ -16,12 +16,12 @@ const LOW={p:V(-.21,-.255,-.37),r:new T.Euler(.42,.45,.62)},MID=V(-.150,-.055,-.
 const GLASS={at:V(.0930,.0540,.0379),w:.0885,h:.0505};
 export type Signs={charge:number;rec:number;pulse:number;/** the word for the pulse in the player's language */word:string};
 export class Camcorder{
-  /** the button is down */want=false;/** 0 down .. 1 before the eyes */k=0;signs:Signs={charge:100,rec:0,pulse:0,word:'ПУЛЬС'};motion=true;
+  /** the button is down */want=false;/** 0 down .. 1 before the eyes */k=0;signs:Signs={charge:100,rec:0,pulse:0,word:'ПУЛЬС'};motion=true;/** the computer hardly keeps up: its edges are drawn without smoothing */cheap=false;
   readonly ready:Promise<void>;private readonly scene=new T.Scene();private readonly cam=new T.PerspectiveCamera(FOV,1,.02,4);private readonly body=new T.Group();private driver?:Driver;
   private readonly sky=new T.HemisphereLight(0xffffff,0x6b6458,0);private readonly bounce=new T.DirectionalLight(0xfff0dc,0);private readonly glow=new T.PointLight(0xc4d4e6,0,.9,2);
   private rt?:T.WebGLRenderTarget;private readonly glass:T.ShaderMaterial;private readonly back:FullScreenQuad;private readonly paper=document.createElement('canvas');private readonly marks:T.CanvasTexture;private shown='';
   private t=0;private yaw=0;private pitch=0;private readonly lag=V();private readonly lagV=V();private stride=0;private readonly e=new T.Euler();private readonly q0=new T.Quaternion();private readonly q1=new T.Quaternion();
-  constructor(private readonly r:T.WebGLRenderer,private readonly samples=2,base='./'){
+  constructor(private readonly r:T.WebGLRenderer,private readonly samples:number=2,base='./'){
     this.paper.width=704;this.paper.height=402;this.marks=new T.CanvasTexture(this.paper);this.marks.colorSpace=T.NoColorSpace;
     this.glass=new T.ShaderMaterial({uniforms:{tH:{value:null},tM:{value:this.marks},uEx:{value:1},uT:{value:0},uOn:{value:1},uCut:{value:new T.Vector2(.8,.8)}},vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 q;uniform sampler2D tH,tM;uniform float uEx,uT,uOn;uniform vec2 uCut;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -32,7 +32,7 @@ void main(){vec2 u=.5+(q-.5)*uCut,d=uCut/vec2(520.,300.);vec3 c=(texture2D(tH,u)
  // the sheen of the glass over it
  o+=vec3(.010,.012,.014)*smoothstep(.55,.0,abs(q.x*.7+q.y-1.15));gl_FragColor=vec4(o*1.25/uEx,1.);}`});
     this.back=new FullScreenQuad(new T.ShaderMaterial({uniforms:{tH:{value:null},uK:{value:0},uPx:{value:new T.Vector2()}},depthTest:false,depthWrite:false,vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 q;uniform sampler2D tH;uniform float uK;uniform vec2 uPx;
-void main(){vec3 c=texture2D(tH,q).rgb;if(uK>.001){vec3 s=c;for(int i=0;i<8;i++){float a=float(i)*2.39996;s+=texture2D(tH,q+vec2(cos(a),sin(a))*uPx*sqrt(float(i)+.6)*1.15*uK).rgb;}c=s/9.*(1.-.42*uK);}gl_FragColor=vec4(c,1.);}`}));
+void main(){vec3 c=texture2D(tH,q).rgb;if(uK>.001){vec3 s=c;for(int i=0;i<4;i++){float a=float(i)*2.39996;s+=texture2D(tH,q+vec2(cos(a),sin(a))*uPx*sqrt(float(i)+.6)*1.35*uK).rgb;}c=s/5.*(1.-.42*uK);}gl_FragColor=vec4(c,1.);}`}));
     this.scene.add(this.sky,this.bounce,this.bounce.target,this.body);this.bounce.position.set(-.5,1,-.35);this.body.add(this.glow);this.glow.position.copy(GLASS.at).add(V(0,0,-.07));
     const l=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.ready=Promise.all([l.loadAsync(`${base}assets/loop/props/cam.glb`),l.loadAsync(`${base}assets/iso/viewmodel-9.glb`)]).then(([c,a])=>{
@@ -75,7 +75,7 @@ void main(){vec3 c=texture2D(tH,q).rgb;if(uK>.001){vec3 s=c;for(int i=0;i<8;i++)
   /** the finished picture of the world goes in, the same with the camera before it comes out */
   over(from:T.WebGLRenderTarget,w:number,h:number):T.WebGLRenderTarget{
     if(!this.on)return from;const world=from.texture;const r=this.r,f=r.getRenderTarget(),auto=r.autoClear;
-    this.rt??=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,samples:this.samples});if(this.rt.width!==w||this.rt.height!==h)this.rt.setSize(w,h);
+    const n=this.cheap?0:this.samples;if(this.rt&&this.rt.samples!==n&&this.k<.1){this.rt.dispose();this.rt=undefined;}this.rt??=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,samples:n});if(this.rt.width!==w||this.rt.height!==h)this.rt.setSize(w,h);
     if(this.cam.aspect!==w/h){this.cam.aspect=w/h;this.cam.updateProjectionMatrix();}
     const b=(this.back.material as T.ShaderMaterial).uniforms,u=this.glass.uniforms,A=w/h,a=GLASS.w/GLASS.h;b.tH!.value=u.tH!.value=world;b.uK!.value=ease(this.k);b.uPx!.value.set(1/h/A,1/h).multiplyScalar(Math.max(1,h/720));u.uEx!.value=Math.max(.05,r.toneMappingExposure);u.uT!.value=this.t%50;u.uCut!.value.set(.82*Math.min(1,a/A),.82*Math.min(1,A/a));
     r.autoClear=false;r.setRenderTarget(this.rt);r.clear();this.back.render(r);r.render(this.scene,this.cam);r.setRenderTarget(f);r.autoClear=auto;return this.rt;
