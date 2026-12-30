@@ -48,7 +48,7 @@ def cross():
 
 def scanner():
     """an ordinary telephone, scuffed, one corner of the glass cracked; on a steel clamp over its top sits the sensor of the institute: a painted box with a dial, a grille, a short aerial and a lead that goes down into the socket.
-    glass: the lit part, its picture is drawn by the game"""
+    sensor: what is clamped to it, he finds it on the table of the guard; glass: the lit part, its picture is drawn by the game"""
     W,H,D=.0740,.1540,.0086;body=plastic('body',0x17191a,.36,3,.5,0x6a6252,.9);gl=plastic('gl',0x07090a,.10,5,.6,0x55504a,.2);rim=metal('rim',0x6d6f6e,.34,.7,0x2a2118,4,.4);box=paint('box',0x5b6a5e,1.05,1.,.5,.0022,6,.16);st=metal('st',0x86837a,.38,.9,0x33231a,8,.4);dial=plastic('dial',0xc9bfa0,.5,2,.4,0x6a5a3a);blk=plastic('blk',0x101211,.5,7,.4);ic=ink('ic',0xc9c0a2,.6,.4,0x4d5a50,3);ib=ink('ib',0x1b1a17,.6,.2,0xc9bfa0,3);red=ink('red',0x8c2f1c,.6,.3,0xc9bfa0,4);white=ink('white',0x9fa39f,.35,.1,0x07090a,1);P=[]
     add=lambda *p,**k:P.append(solid(*p,**k));FR=(PI/2,0,0)
     slab=lambda w,h,d,r,n:lambda:outline(rounded(w,h,r,n),d)
@@ -62,15 +62,15 @@ def scanner():
     add('glass',lambda:box_bm(.0660,.0003,.1370),gl,(0,-.0049,-.0010),r=0,hi=cr)
     add('scanner',slab(.0230,.0230,.0016,.0050,5),body,(-.0205,.0052,.0560),r=.0005,lo_r=0,lo_make=slab(.0230,.0230,.0016,.0050,2),hi=[extra(cyl_bm(.0042,.0010,24),gl,(-.0205+x,.0062,.0560+z),FR) for x,z in((-.005,.005),(.005,-.005))])
     # the clamp: a strip over the back and two claws on the sides
-    add('scanner',lambda:box_bm(W+.0050,.0014,.0130),st,(0,.0062,.0600-.034),r=.0004,lo_r=0)
-    for s in(-1,1):add('scanner',lambda:box_bm(.0014,.0130,.0130),st,(s*(W/2+.0018),.0004,.0260),r=.0004,lo_r=0);add('scanner',lambda:box_bm(.0042,.0012,.0130),st,(s*(W/2-.0004),-.0056,.0260),r=.0004,lo_r=0)
-    add('scanner',lambda:box_bm(.0130,.0014,.0760),st,(0,.0070,.0600),r=.0004,lo_r=0,hi=[screw(st,(0,.0078,z),.0026,(-PI/2,0,0),z*90) for z in(.026,.040)])
+    add('sensor',lambda:box_bm(W+.0050,.0014,.0130),st,(0,.0062,.0600-.034),r=.0004,lo_r=0)
+    for s in(-1,1):add('sensor',lambda:box_bm(.0014,.0130,.0130),st,(s*(W/2+.0018),.0004,.0260),r=.0004,lo_r=0);add('sensor',lambda:box_bm(.0042,.0012,.0130),st,(s*(W/2-.0004),-.0056,.0260),r=.0004,lo_r=0)
+    add('sensor',lambda:box_bm(.0130,.0014,.0760),st,(0,.0070,.0600),r=.0004,lo_r=0,hi=[screw(st,(0,.0078,z),.0026,(-PI/2,0,0),z*90) for z in(.026,.040)])
     # the box on top
-    bz=H/2+.0225;add('scanner',lambda:box_bm(.0640,.0270,.0380),box,(0,.0040,bz),r=.0028,lo_r=.0020,hi=[screw(st,(x*.0275,-.0098,bz+z*.0148),.0019,slot=x*2+z) for x in(-1,1) for z in(-1,1)]+[extra(text_bm('ГОРИЗОНТ',.0050,.0002),ic,(.0125,-.00965,bz+.0128),FR),extra(text_bm('ДП-1',.0042,.0002),ic,(-.0150,-.00965,bz-.0150),FR)])
+    bz=H/2+.0225;add('sensor',lambda:box_bm(.0640,.0270,.0380),box,(0,.0040,bz),r=.0028,lo_r=.0020,hi=[screw(st,(x*.0275,-.0098,bz+z*.0148),.0019,slot=x*2+z) for x in(-1,1) for z in(-1,1)]+[extra(text_bm('ГОРИЗОНТ',.0050,.0002),ic,(.0125,-.00965,bz+.0128),FR),extra(text_bm('ДП-1',.0042,.0002),ic,(-.0150,-.00965,bz-.0150),FR)])
     dt=[extra(box_bm(.0004,.0003,.0024 if i%3 else .0036),ib,(-.0150+.0082*math.sin(q),-.01035,bz-.0010+.0082*math.cos(q)),(0,q,0)) for i,q in enumerate(-1.1+2.2*i/9 for i in range(10))]+[extra(box_bm(.0005,.0004,.0088),red,(-.0150-.0024,-.0106,bz+.0014),(0,-.55,0))]
-    add('scanner',lambda:cyl_bm(.0125,.0026,40),st,(-.0150,-.0100,bz-.0010),FR,r=.0008,lo_r=0,lo_make=lambda:cyl_bm(.0125,.0026,18));add('scanner',lambda:cyl_bm(.0108,.0006,36),dial,(-.0150,-.0115,bz-.0010),FR,r=0,lo_make=lambda:cyl_bm(.0108,.0006,18),hi=[place(o,(0,-.0014,0)) for o in dt])
-    add('scanner',lambda:box_bm(.0250,.0008,.0170),blk,(.0135,-.0098,bz-.0020),r=0,hi=[extra(box_bm(.0240,.0016,.0012),box,(.0135,-.0102,bz-.0020+z*.0027)) for z in range(-3,4)])
-    add('scanner',lambda:cyl_bm(.0036,.0070,20),st,(.0255,.0060,bz+.0215),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0036,.0070,10));add('scanner',lambda:lathe_bm([(.0001,.0420),(.0018,.0410),(.0021,.0390),(.0019,.0360),(.0014,.0340),(.0015,0),(.0001,0)],16),blk,(.0255,.0060,bz+.0240),(0,.10,0),r=0,lo_make=lambda:lathe_bm([(.0001,.0420),(.0020,.0390),(.0014,.0340),(.0015,0)],8))
+    add('sensor',lambda:cyl_bm(.0125,.0026,40),st,(-.0150,-.0100,bz-.0010),FR,r=.0008,lo_r=0,lo_make=lambda:cyl_bm(.0125,.0026,18));add('sensor',lambda:cyl_bm(.0108,.0006,36),dial,(-.0150,-.0115,bz-.0010),FR,r=0,lo_make=lambda:cyl_bm(.0108,.0006,18),hi=[place(o,(0,-.0014,0)) for o in dt])
+    add('sensor',lambda:box_bm(.0250,.0008,.0170),blk,(.0135,-.0098,bz-.0020),r=0,hi=[extra(box_bm(.0240,.0016,.0012),box,(.0135,-.0102,bz-.0020+z*.0027)) for z in range(-3,4)])
+    add('sensor',lambda:cyl_bm(.0036,.0070,20),st,(.0255,.0060,bz+.0215),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0036,.0070,10));add('sensor',lambda:lathe_bm([(.0001,.0420),(.0018,.0410),(.0021,.0390),(.0019,.0360),(.0014,.0340),(.0015,0),(.0001,0)],16),blk,(.0255,.0060,bz+.0240),(0,.10,0),r=0,lo_make=lambda:lathe_bm([(.0001,.0420),(.0020,.0390),(.0014,.0340),(.0015,0)],8))
     k=[(.0320,.0040,bz-.004),(.0400,.0040,bz-.007),(.0452,.0035,bz-.022),(.0445,.0030,.040),(.0462,.0032,0),(.0440,.0030,-.050),(.0420,.0020,-.076),(.0330,.0010,-.0900),(.0160,.0006,-.0930),(.0040,.0004,-.0895),(0,.0004,-.0800)]
     def smooth(p,n):
         o=[]
@@ -78,8 +78,8 @@ def scanner():
             a,b,c,d=(Vector(p[max(0,min(len(p)-1,j))]) for j in(i-1,i,i+1,i+2))
             for t in(j/n for j in range(n)):o.append(tuple(.5*((2*b)+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3)))
         return o+[p[-1]]
-    add('scanner',lambda:tube_bm(smooth(k,6),.0016,12),blk,r=0,lo_make=lambda:tube_bm(smooth(k,2),.0016,5));add('scanner',lambda:box_bm(.0110,.0062,.0140),blk,(0,.0004,-.0835),r=.0010,lo_r=.0008)
-    add('scanner',lambda:cyl_bm(.0042,.0060,20),st,(.0345,.0040,bz-.004),(0,PI/2,0),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0042,.0060,10))
+    add('sensor',lambda:tube_bm(smooth(k,6),.0016,12),blk,r=0,lo_make=lambda:tube_bm(smooth(k,2),.0016,5));add('sensor',lambda:box_bm(.0110,.0062,.0140),blk,(0,.0004,-.0835),r=.0010,lo_r=.0008)
+    add('sensor',lambda:cyl_bm(.0042,.0060,20),st,(.0345,.0040,bz-.004),(0,PI/2,0),r=.0006,lo_r=0,lo_make=lambda:cyl_bm(.0042,.0060,10))
     f=build('scanner',P,1024,cage=.0010,ray=.003,weights={'glass':.8});return f,f,(.75,-2,.55)
 
 def cam():
