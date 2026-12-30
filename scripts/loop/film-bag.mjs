@@ -1,0 +1,10 @@
+// The bag as the player sees it: node scripts/loop/film-bag.mjs <out.mp4>
+import {launch,open} from './lib.mjs';import {reel} from './reel.mjs';
+const b=await launch('strong'),r=reel(b),W=1280,H=720,{page,errors}=await open(b,{width:W,height:H,quality:'medium',seed:false,save:{x:55.8,y:.14,z:12.4,yaw:0,pitch:0,items:['camera','battery','battery','fuse','switchKey','tape'],taken:['fuse','switchKey','tape1','tape2','tape4'],read:['guardNote'],doors:{},charge:34,light:true,shift:{n:2,done:['order'],fear:0,tea:3,scares:['light','hood','prints','step2','!dark','lit','lamp']}}});
+const w=t=>page.waitForTimeout(t);await page.getByTestId('iso-continue').click();await page.waitForFunction(()=>window.zone.state.mode==='play');await page.waitForFunction(()=>window.zone.bag(),null,{timeout:25000});await page.evaluate(()=>window.__pointer());await w(2500);
+let at=[640,360];const to=async(x,y,s=16)=>{const [a,c]=at;for(let i=1;i<=s;i++){const k=i/s,e=k*k*(3-2*k);await page.mouse.move(a+(x-a)*e,c+(y-c)*e);await w(16);}at=[x,y];},spot=async id=>{const p=await page.evaluate(i=>window.zone.bag().where(i),id);await to(p.x*W,p.y*H);await w(420);},click=async o=>{await page.mouse.down(o);await page.mouse.up(o);};
+await r.start(page,process.argv[2]);await w(700);await page.keyboard.press('Tab');await page.waitForFunction(()=>window.zone.bag().isOpen);await w(600);
+await spot('battery0');await spot('fuse');await click();await w(900);await to(at[0]+230,at[1]+20,34);await to(at[0]-60,at[1]+60,20);await w(500);await click({button:'right'});await w(650);
+await spot('switchKey');await click();await w(1500);await click({button:'right'});await w(600);await spot('tape4');await click();await w(900);await page.keyboard.press('KeyE');await w(2300);await click({button:'right'});await w(200);await click({button:'right'});await w(600);
+await spot('battery1');await click();await w(1000);await page.keyboard.press('KeyE');await w(1300);await page.keyboard.press('Tab');await w(1400);
+const s=await r.stop();console.log('errors',errors.length,errors.slice(0,3));process.exit(s);

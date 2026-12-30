@@ -146,6 +146,7 @@ export class ShiftRun{
     if(!this.carrying)return false;const w=this.h.w,f=w.pl.yaw;let x=w.pl.pos.x-Math.sin(f)*.62,z=w.pl.pos.z-Math.cos(f)*.62;if(!w.free(x,z))({x,z}=w.pl.pos);
     this.h.put(putDown(this.s,x,z));this.cue('putdown',.9);this.show();this.h.persist();return true;
   }
+  get tea(){return this.n.tea;}
   drink(){if(this.n.tea<=0){this.h.inform('Термос пуст. Новый чай будет после смены.');return;}this.n=drinkTea(this.n);this.cue('clamp',.35,{rate:1.6});this.h.inform(`Глоток чая. Осталось: ${this.n.tea}.`);this.keep();}
   private keep(){this.h.put({...this.s,fear:Math.round(this.n.fear*10)/10,strength:Math.round(this.n.strength),tea:this.n.tea});}
 

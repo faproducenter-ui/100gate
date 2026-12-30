@@ -23,6 +23,7 @@ export class ZoneWorld{
   /** which of the four weathers, and how long it stays */wi:number;auto:number;weather(dt:number):void;
   /** the shifts: locks, porch, key cabinet */readonly place:Place;/** the room he is in: locka, lockb, a room below, hall, up, or the open air */readonly here:string;readonly leafOf:Record<string,Door|undefined>;/** the physics: world, engine, loose things, doors by the handle of their shape */readonly P:{readonly dyn:(Thing&{b:any})[];readonly w:any;readonly R:any;readonly doors:ReadonlyMap<number,Door>};/** the thin one and the ghost; not in the light engine */readonly beasts?:Beasts;/** the camera in his hand; not in the light engine */readonly hand?:Camcorder;/** 0 day .. 1 dark */dusk:number;indoors(p:T.Vector3):boolean;/** 1: the corridor is black */dimTo:number;readonly lockYaw:number;
   level(l:Lamp):number;lampTo(l:Lamp,on:boolean,now?:boolean):void;lit(p:T.Vector3):number;roomOf(p:T.Vector3):string;under():boolean;free(x:number,z:number):boolean;ground0(x:number,z:number):number;jump():void;
+  /** the weather now */readonly W:{wet:number;rain:number};
   readonly wx:{rain:T.Object3D;dust:T.Object3D};
   readonly con:{mouse:T.Object3D;screens:{id:string;screen:T.Mesh}[]};
   readonly screens:Record<'main'|'log'|'state'|'term',Screen>;

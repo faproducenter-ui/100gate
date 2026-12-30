@@ -15,7 +15,10 @@ import {Desktop,drawSide,OH,OW,type OsEvent} from './os';
 import {SHIFT_SPOTS} from '../loop/gates';
 import {ShiftRun} from '../loop/shift';
 import {Clips} from '../loop/clips';
-import {drain,ending,ENDINGS_KEY,ITEMS,newZoneSave,objective,readEndings,tapesFound,type EndingId,pickSpot,readZone,OLD_SAVE,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type ZoneSave} from './story';
+import {Bag,type BagView as BagShown} from '../loop/bag';
+import {BagView,carried,tagOf} from '../loop/BagView';
+import {tex as floorPicture} from './engine/mats.js';
+import {drain,ending,ENDINGS_KEY,newZoneSave,objective,readEndings,type EndingId,pickSpot,readZone,OLD_SAVE,SPOTS,swapBattery,useSpot,ZONE_SAVE,type Doc,type DoorId,type Outcome,type ZoneSave} from './story';
 import {above,qualityChosen,readSettings,sanitizeSettings,SETTINGS_KEY,write,type Panel,type Settings,type UIAction} from './settings';
 import {FrameQueue,Governor} from './quality';
 import {titleMenu} from './titleMenu';
@@ -32,7 +35,7 @@ const LOOK=.0021,LOOK_TOUCH=.0042;
 /** how much smaller the 3D picture gets when the computer cannot keep up (Governor.perf) */
 const SHRINK=[1,.86,.74,.62];
 type Mode='loading'|'title'|'film'|'play'|'error';
-type View={mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;/** the end of the film: his own camera runs already */filmRec:boolean;/** the story in one breath, for those who skipped the film */card:string;
+type View={/** the things on the cloth: what is pointed at, held, read */bag?:BagShown;reading?:string;mode:Mode;panel:Panel|null;/** the stopped frame under the menu */still?:Frame;settings:Settings;save:ZoneSave;saved:boolean;hint:string;verb:string;notice:string;goal:string;doc?:Doc;locked:boolean;marks:Mark[];hold:number;carrying:boolean;/** at the operator's computer */pc:boolean;end:EndingId|null;seen:EndingId[];caption:string;prompt:string;/** the end of the film: his own camera runs already */filmRec:boolean;/** the story in one breath, for those who skipped the film */card:string;
   /** what the bracelet counts; 0: not shown */pulse:number;fear:number;/** the order is before the eyes */sheet:boolean;breathing:boolean;/** the gate he has just come to, large for two seconds */number:number;tea:number;/** the gates that are ready are behind him */over:boolean;/** a game from before the shifts lies on this device */oldSave:boolean;/** both hands are full */loaded:boolean};
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -50,7 +53,7 @@ const speak=(s:Settings)=>setLang(s.lang==='auto'?pickLang(platformLang()):s.lan
 let greeted=false;
 function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null),face=useRef<HTMLDivElement>(null);
-  const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{});
+  const dispatch=useRef<(a:UIAction)=>void>(()=>{}),closeDoc=useRef<()=>void>(()=>{}),leavePc=useRef<()=>void>(()=>{}),stay=useRef<()=>void>(()=>{}),bagRef=useRef<Bag|undefined>(undefined);
   const [view,setView]=useState<View>(()=>({mode:'loading',panel:null,settings:(s=>{speak(s);return s;})(readSettings()),save:fresh(),saved:false,hint:'',verb:'',notice:'',goal:'',locked:false,marks:[],hold:0,carrying:false,pc:false,end:null,seen:readEndings(localStorage.getItem(ENDINGS_KEY)),caption:'',prompt:'',filmRec:false,card:'',pulse:0,fear:0,sheet:false,breathing:false,number:0,tea:0,over:false,oldSave:false,loaded:false}));
 
   useEffect(()=>{
@@ -76,13 +79,41 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     let run:ShiftRun|undefined,clips:Clips|undefined,said='',saidTill=0,big=0,bigTill=0,over=false,breathing=false,filming=false,shownPulse=0,pulseClock=0;
     const holdOf=(id:string)=>!id||id==='pc'?SPOTS[id]?.hold??0:id in SHIFT_SPOTS?run?.holdFor(id)??0:SPOTS[id]!.hold??0;
 
+    // the bag (loop/bag.ts): made once, in a quiet moment of the first shift, and kept
+    let bagIn=0,bag:Bag|undefined,bagShown:BagShown|undefined,reading:string|undefined,unpacked=false;
+    const packBag=()=>{
+      const w=world;if(!w||bag)return;const b=bag=new Bag(w.r,floorPicture,settings.quality==='low'?2:4);bagRef.current=b;
+      b.onChange=v=>{bagShown=v;emit();};b.onSound=(what,id)=>{const k=id.replace(/\d|:.*/g,'');if(what==='over')ui.one('paper',settings.effects,{v:.05,rate:1.5});else if(k==='switchKey')ui.jingle(settings);else ui.cue(k==='tape'?'cassette':k==='notebook'||k==='doc'?'paper':what==='take'?'take':'put',settings);};
+      void b.warm().catch(e=>console.warn('[100GATE] bag',e));
+    };
+    const teaNow=()=>run&&!run.old?run.tea:undefined;
+    const unpack=()=>{
+      const w=world;if(!w||!still)return;packBag();reading=undefined;const s=w.surface(),in_=s==='inside'||s==='metal',l=Math.min(1,w.lit(w.cam.position)*.5);
+      const go=()=>{if(disposed||panel!=='inventory'||!still)return;bag!.open(carried(save,teaNow()!==undefined),{floor:in_?s==='metal'?'concrete':'tile':s,wet:in_?0:w.W.wet,sky:new T.Color(.11,.125,.12).multiplyScalar(in_?.35+l*1.2:1.15-.75*w.dusk+l),lamp:save.light&&save.charge>0,motion:settings.motion,first:!unpacked,still:still.image});unpacked=true;};
+      ui.cue('bag',settings);void bag!.ready.then(go);
+    };
+    const inBag=(what:'take'|'use'|'back'|'close')=>{
+      const b=bag;if(!b||panel!=='inventory')return;const id=bagShown?.held;
+      if(what==='close'){reading=undefined;ui.cue('bag',settings);b.close();}
+      else if(reading){reading=undefined;ui.cue('paper',settings);}
+      else if(what==='back'){if(!b.put()){ui.cue('bag',settings);b.close();}}
+      else if(what==='take'&&!id)b.take();
+      else if(id){
+        const a=tagOf(id,save,teaNow()??0).act?.id;
+        if(a==='read'||a==='listen'||a==='task'){reading=a==='task'?a:id;ui.cue(a==='listen'?'cassette':'paper',settings);}
+        else if(a==='battery'){const o=swapBattery(save);if(o.save!==save)ui.batterySwap(settings);save=o.save;b.put();b.lay(carried(save,teaNow()!==undefined));persist();}
+        else if(a==='tea'){run!.drink();b.put();b.lay(carried(save,true));persist();}
+        else b.put();
+      }
+      emit();
+    };
     const persist=()=>{
       if(!world||mode!=='play')return;
       const p=world.pl.pos;save={...save,x:p.x,y:world.pl.feet,z:p.z,yaw:world.pl.yaw,pitch:world.pl.pitch};
       save={...save,leaves:Object.fromEntries(world.inn.leaves.map(d=>[d.id,Math.round(d.angle*1000)/1000]))};
       kept=save;if(!write(ZONE_SAVE,save)&&!saveWarned){saveWarned=true;inform('Сохранение на устройстве недоступно.');}
     };
-    const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
+    const emit=()=>{const film_=mode==='film';if(!panel)still=undefined;setView({bag:bagShown,reading,mode,panel,still,settings,save,saved:!!kept,hint:tr(aimed?SPOTS[aimed]!.label:thing?.label??''),verb:tr(aimed?SPOTS[aimed]!.verb:thing?.verb??''),notice,goal,doc,locked:locked||coarse,marks,
       hold:holding&&aimed&&aimed!=='pc'?holdT/(holdOf(aimed)||1):0,carrying:!!world?.held,loaded:!!run?.carrying,pc:pcOn,end:ended?ending(save):null,seen,
       number:big,caption:film_?tr(film?.caption(filmT)??''):said,pulse:run&&mode==='play'&&!run.old?run.pulse:0,fear:run?.n.fear??0,sheet:!!run?.sheet&&mode==='play',breathing,tea:run&&!run.old?run.n.tea:0,over,oldSave:mode==='title'&&!kept&&hadOld,prompt:film_&&film&&!film.ready?tr('Плёнка мотается к началу'):'',filmRec:film_&&filmT>=WAKE.rec,card:card?tr(card):''});};
     const inform=(s:string)=>{notice=tr(s);noticeTill=clock+4.6;};
@@ -257,6 +288,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         case 'film':filming=a.on;emit();return;
         case 'tea':if(run&&!run.old&&mode==='play'){run.drink();persist();emit();}return;
         case 'battery':battery();return;
+        case 'bag':inBag(a.do);return;
         case 'throw':world?.release(true);return;
         case 'skip-intro':endFilm();return;
         case 'touch':{
@@ -279,7 +311,11 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(mode==='title'){if(e.code==='Escape'&&panel){e.preventDefault();dispatch.current({type:'close'});}return;}
       if(mode!=='play'||ended)return;
       if(doc){if(e.code==='Escape'||e.code===k.interact){e.preventDefault();if(!e.repeat)closeDoc.current();}return;}
-      if(e.code==='Tab'&&(!panel||panel==='inventory')){e.preventDefault();if(!e.repeat)dispatch.current(panel?{type:'close'}:{type:'panel',panel:'inventory'});return;}
+      if(panel==='inventory'){
+        const go=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]} as Record<string,[number,number]>)[e.code];
+        if(e.code==='Tab'||e.code==='Escape'||e.code==='Enter'||e.code===k.interact||go){e.preventDefault();if(go){if(bagShown?.held&&!reading)bag?.spin(go[0]*14,go[1]*14);else bag?.move(...go);}else if(!e.repeat)inBag(e.code==='Tab'?'close':e.code==='Escape'?'back':bagShown?.held?'use':'take');}
+        return;}
+      if(e.code==='Tab'&&!panel){e.preventDefault();if(!e.repeat)dispatch.current({type:'panel',panel:'inventory'});return;}
       if(e.code==='Escape'){e.preventDefault();if(e.repeat)return;if(pcWant)quitPc();else dispatch.current(panel?{type:'close'}:{type:'panel',panel:'pause'});return;}
       if(panel)return;
       if(pcOn){if(e.code===k.interact){e.preventDefault();if(!e.repeat)quitPc();}else if(desk.key(e.code))e.preventDefault();return;}
@@ -369,12 +405,13 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(big&&clock>bigTill){big=0;emit();}
       const play=!paused();tellPlatform(play);
       // the menu lies on one kept frame: the world is neither moved nor drawn under it
-      if(panel&&still||covered){hear(dt,play);return;}
+      if(panel&&still||covered){if(panel==='inventory'&&still&&bag){bag.frame(dt,surface.width,surface.height,settings.bright);if(bag.gone){reading=undefined;setPanel(null);emit();}}hear(dt,play);return;}
       titleMenu.away=mode==='title'&&!!panel;
       const W=surface.clientWidth,H=surface.clientHeight;
       if(mode==='film')w.dusk=EVENING.wake+(EVENING.up-EVENING.wake)*Math.min(1,Math.max(0,(filmT-WAKE.from)/(WAKE.to-WAKE.from)));
       else if(mode==='title')w.dusk=DUSK;else if(play&&w.dusk<DUSK)w.dusk=Math.min(DUSK,w.dusk+dt/EVENING.seconds);
       // the first time it is really dark about him: which key the lamp is
+      if(play&&mode==='play'&&!bag&&!pcWant&&(bagIn+=dt)>6)packBag();
       if(play&&mode==='play'&&!lampTold){if(save.light)lampTold=true;else if(w.dusk>.6&&!notice&&clock-goalTill>1&&w.lit(w.cam.position)<.25){lampTold=true;inform(coarse?'Темно. Лампа — кнопка справа':'Темно. Лампа — F');notice=notice.replace(/F$/,keyLabel(settings.keys.light));emit();}}
       if(mode==='film'){
         if(filmGo){const a=ui.introClock();filmT=a>=0&&a<INTRO_DURATION+2?Math.max(filmT,a):filmT+dt;}
@@ -447,7 +484,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
       if(panel&&frames>=stillAt){
         // read in the same turn it was drawn, before the browser takes the picture away
         const k=Math.min(1,1920/Math.max(1,surface.width)),c=document.createElement('canvas');c.width=Math.round(surface.width*k);c.height=Math.round(surface.height*k);c.getContext('2d')!.drawImage(surface,0,0,c.width,c.height);
-        still={image:c,bright:settings.bright};emit();
+        still={image:c,bright:settings.bright};if(panel==='inventory')unpack();emit();
       }
       hear(dt,play);
       if(first){first=false;requestAnimationFrame(()=>{if(disposed)return;boot.done('frame');bootScreen?.finish(()=>{
@@ -478,7 +515,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
           doc:d=>{doc=d;keys.clear();unlock();ui.cue('paper',settings);emit();},persist:()=>persist(),number:n=>{big=n;bigTill=clock+2;emit();},stop:()=>{over=true;unlock();persist();emit();},dark:()=>{if(save.light)save={...save,light:false};},rewind:s=>{save={...save,rec:Math.max(0,save.rec-s)};}});
         next.inn.onDoor=doorSound;options();ctl.start('frame');first=true;
         if(resume&&kept){enter(kept);panel='pause';fadeIn=1;stillAt=frames+20;}else toTitle();emit();
-        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;}}});
+        if(import.meta.env.DEV)Object.assign(window,{zone:{w:world,desk,bag:()=>bag,get save(){return save;},set save(s:ZoneSave){save=s;sync(true);},get state(){return{mode,panel,aimed,thing,pcK,pcOn,ended,notice,goal,locked,filmT,perf:governor.perf};},film:(t:number)=>{ui.stopIntro();filmT=t;},step,enter,desk2:onGlass,get run(){return run;}}});
       }catch(error){
         console.error('[100GATE] start failed',error);if(disposed||id!==attempt)return;next?.dispose();mode='error';emit();
         const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
@@ -496,7 +533,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
     const lost=(e:Event)=>{e.preventDefault();if(!disposed&&(mode==='title'||mode==='film'||mode==='play')){persist();rebuild(mode==='play');}};surface.addEventListener('webglcontextlost',lost);
     void load();raf=requestAnimationFrame(loop);
     return ()=>{
-      persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
+      persist();disposed=true;uncover?.();cancelAnimationFrame(raf);surface.removeEventListener('webglcontextlost',lost);film?.dispose();bag?.dispose();bagRef.current=undefined;world?.dispose();ui.dispose();void snd?.a.close().catch(()=>{});unlock();offPause();tellPlatform(false);
       for(const t of BLOCK)document.removeEventListener(t,block);document.removeEventListener('touchmove',multi);
       window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('mousedown',second);window.removeEventListener('mouseup',second);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',up);
       document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',lockChange);document.removeEventListener('visibilitychange',visibility);
@@ -506,7 +543,7 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
   },[]);
 
   const act=(a:UIAction)=>dispatch.current(a),{mode,panel,settings,save}=view,touch=isTouch(),hud=mode==='play'&&!panel&&!view.doc&&!view.end&&!view.over,K=settings.keys;
-  const spare=save.items.filter(i=>i==='battery').length,things=[...new Set(save.items)].map(id=>({id,name:ITEMS[id]?.name??id,description:ITEMS[id]?.description??'',count:id==='battery'&&spare>1?spare:id==='tape'?tapesFound(save):undefined}));
+  const spare=save.items.filter(i=>i==='battery').length;
   const aimedMark=view.marks.find(m=>m.aimed);
   return <main className="zone-app" data-frame={YANDEX&&!touch?'2:1':undefined}>
     <canvas ref={canvas} className="zone-canvas" aria-label={tr('Площадь и институт у Ворот 100')}/>
@@ -538,7 +575,8 @@ function Zone({resume,rebuild}:{resume:boolean;rebuild:(resume:boolean)=>void}){
         {hud&&!view.sheet&&<div className="ui-low">{!!view.caption&&<p className="ui-said" key={view.caption}>{view.caption}</p>}{!!view.notice&&<p className="ui-notice" role="status" key={view.notice}>{view.notice}</p>}{!view.pc&&!!view.goal&&!view.notice&&!view.caption&&<p className="ui-goal" key={view.goal} data-testid="zone-goal">{view.goal}</p>}</div>}
       </div>}
       {view.doc&&<Note doc={view.doc} k={keyLabel(K.interact)} close={()=>closeDoc.current()} scale={settings.textScale}/>}
-      {panel&&view.still&&<Menu frame={view.still} panel={panel} playing={mode==='play'} settings={settings} save={save} seen={view.seen} things={things} tea={view.tea} pulse={view.pulse} act={act}/>}
+      {panel==='inventory'&&view.bag&&bagRef.current&&<BagView bag={bagRef.current} shown={view.bag} open={view.reading} save={save} seen={view.seen} tea={view.tea} scale={settings.textScale} act={act}/>}
+      {panel&&panel!=='inventory'&&view.still&&<Menu frame={view.still} panel={panel} playing={mode==='play'} settings={settings} save={save} seen={view.seen} act={act}/>}
       {view.over&&<Later shift={save.shift} again={()=>act({type:'start'})} title={()=>act({type:'title'})} step={()=>act({type:'step'})} scale={settings.textScale}/>}
       {view.end&&<Ending id={view.end} save={save} seen={view.seen} again={()=>stay.current()} title={()=>act({type:'title'})} step={()=>act({type:'step'})} scale={settings.textScale}/>}
     </div>

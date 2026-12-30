@@ -2,7 +2,7 @@
 @font-face{font-family:"Gate Type";src:url(/assets/loop/menu/ptmono.woff2) format("woff2");font-display:block}
 @font-face{font-family:"Gate Hand";src:url(/assets/loop/menu/marck.woff2) format("woff2");font-display:block}
 @font-face{font-family:"Gate Stencil";src:url(/assets/loop/ui/stencil.woff2) format("woff2");font-display:block}
-.pm,.ui{--bone:#d8d0b8;--dull:#8d8673;--rust:#7a2117;--ink:#0b0f0c}
+.pm,.ui,.bag{--bone:#d8d0b8;--dull:#8d8673;--rust:#7a2117;--ink:#0b0f0c}
 .pm{--u:max(calc(100vh/1080),.62px);--t:calc(var(--u)*var(--ts,1));--side:max(7%,env(safe-area-inset-left));
  position:absolute;inset:0;z-index:10;overflow:hidden;background:var(--ink);color:var(--bone);font:400 calc(22*var(--t))/1.3 "Gate Type",monospace;-webkit-user-select:none;user-select:none;pointer-events:auto;touch-action:pan-y}
 .pm *{box-sizing:border-box}.pm button,.pm input{font:inherit;color:inherit;margin:0;padding:0;border:0;border-radius:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -76,3 +76,18 @@
  .pm-paper{width:54%;right:max(3%,env(safe-area-inset-right));padding:26px 0 14px}.pm-paper .pm-scroll{padding:0 30px;font-size:calc(19px*var(--ts,1))}.pm-paper h2{font-size:calc(23px*var(--ts,1))}.pm-osd{top:16px;font-size:20px}
  .pm-end{gap:8px}.pm-note .pm-paper{width:72vw;margin-left:-36vw}.pm-heard{font-size:calc(17px*var(--ts,1))}
 }
+/* the bag (BagView.tsx): paper tags on a thread, written by hand */
+.bag{position:absolute;inset:0;z-index:30;overflow:hidden;font:400 calc(22*var(--t))/1.3 "Gate Type",monospace;--u:min(calc(100vh/1080),calc(100vw/1920));--t:calc(var(--u)*var(--ts,1));color:#d8d0b8;touch-action:none;user-select:none;pointer-events:auto}.bag[data-over=true]{cursor:pointer}.bag[data-held=true]{cursor:grab}
+.bag-tag{position:absolute;pointer-events:none;width:0;height:0}.bag-tag>i{position:absolute;left:0;top:0;width:calc(62*var(--u));height:1px;background:#b9ad8a;transform-origin:0 0;transform:rotate(-38deg);box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.bag-tag>div{position:absolute;left:calc(48*var(--u));bottom:calc(30*var(--u));width:max-content;max-width:calc(560*var(--t));padding:calc(9*var(--t)) calc(20*var(--t)) calc(8*var(--t)) calc(36*var(--t));color:#23262b;background:#f4e6bd url(/assets/loop/menu/paper.webp) 30% 40%/900px 1200px;background-blend-mode:multiply;filter:brightness(1.12);transform:rotate(-1.6deg);transform-origin:0 100%;clip-path:polygon(calc(14*var(--t)) 0,100% 0,100% 100%,calc(14*var(--t)) 100%,0 50%);animation:bag-tag .14s ease-out both}
+.bag-tag>div::before{content:"";position:absolute;left:calc(15*var(--t));top:50%;width:calc(9*var(--t));height:calc(9*var(--t));margin-top:calc(-4.5*var(--t));background:#1c1a15;border-radius:50%}
+.bag-tag b{display:block;font:400 calc(33*var(--t))/1.1 "Gate Hand",cursive;white-space:nowrap}.bag-tag p{margin:.25em 0 0;font:400 calc(30*var(--t))/1.18 "Gate Hand",cursive;text-wrap:pretty}
+.ui>.bag .bag-tag button{pointer-events:auto;display:inline-flex;align-items:center;gap:.6em;margin:.55em 0 .3em;padding:.2em 0;min-height:0;border:0;background:none;color:#7a2117;font:400 calc(28*var(--t))/1.1 "Gate Hand",cursive;cursor:pointer}.ui>.bag .bag-tag button:hover{color:#23262b}.bag-tag .pm-key{font-size:calc(19*var(--t));color:#23262b}
+.bag-tag[data-side=left]>i{transform:rotate(-142deg)}.bag-tag[data-side=left]>div{left:auto;right:calc(48*var(--u));transform:rotate(1.4deg);padding-left:calc(20*var(--t));padding-right:calc(36*var(--t));clip-path:polygon(0 0,calc(100% - 14*var(--t)) 0,100% 50%,calc(100% - 14*var(--t)) 100%,0 100%)}.bag-tag[data-side=left]>div::before{left:auto;right:calc(15*var(--t))}
+.bag-tag[data-held=true]>i{display:none}.bag-tag[data-held=true]{left:54%!important;top:44%!important}.bag-tag[data-held=true]>div{left:0;right:auto;bottom:auto;top:0;transform:translateY(-50%) rotate(-1.2deg);padding:calc(22*var(--t)) calc(34*var(--t)) calc(20*var(--t)) calc(52*var(--t));clip-path:polygon(calc(20*var(--t)) 0,100% 0,100% 100%,calc(20*var(--t)) 100%,0 50%)}
+.bag-tag[data-held=true] b{font-size:calc(48*var(--t))}.bag-tag[data-held=true]>div::before{left:calc(24*var(--t));right:auto}
+.bag .pm-heard{padding:.7em 1em;background:rgba(11,15,12,.78)}
+.bag-paper{position:absolute!important;left:50%;margin-left:max(calc(-48vh*.726),-34vw);width:min(calc(96vh*.726),68vw)!important;display:flex;flex-direction:column}
+.ui>.bag .bag-away{position:absolute;right:max(5%,env(safe-area-inset-right));bottom:6%;padding:14px 18px;border:1px solid #8d8673;background:rgba(11,15,12,.72);color:#d8d0b8;font:400 calc(17px*var(--ts,1))/1 "Gate Type",monospace}
+@keyframes bag-tag{from{opacity:0;transform:rotate(-7deg)}}
+@media(max-height:560px){.bag{--t:calc(.62px*var(--ts,1));--u:.6px}.bag-paper{width:72vw!important;margin-left:-36vw}}

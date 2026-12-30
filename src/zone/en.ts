@@ -1,5 +1,7 @@
 /** The English twin of every Russian text of the game (lang.ts). lang.test.ts fails when one is missing. */
 export const EN:Record<string,string>={
+  // the bag
+  'Тетрадь':'Notebook','Что велено, что сделано, что найдено.':'What was ordered, what is done, what was found.','Термос с чаем':'Flask of tea','Пусто. Новый нальют после смены.':'Empty. It is filled again after the shift.','выпить глоток':'take a sip','Уже прочитано. Можно перечитать.':'Read already. You can read it again.','вставить в камеру':'put it into the camera','Плёнка №':'Tape No.','Записал тот, кто снимал здесь до вас.':'Recorded by whoever filmed here before you.','слушать':'listen','Убрать сумку':'Pack the bag',
   // the shifts and the first gates
   'Наряд':'Order','ПУЛЬС':'PULSE','Дышать':'Breathe','Заперто. Сначала наряд: он на крючке справа.':'Locked. The order first: it hangs on the hook to the right.','Заперто.':'Locked.',
   'дёрнуть':'pull','поставить':'put down','Игра переделана: теперь это смены и ворота. Прежнее прохождение не подходит, начните заново. Настройки и концовки остались.':'The game has been rebuilt: it is now shifts and gates. The old progress does not fit, please start again. Your settings and endings are kept.','Мягче: без резких испугов':'Gentler: no sudden scares','Наряд к глазам (держать)':'Raise the order (hold)',

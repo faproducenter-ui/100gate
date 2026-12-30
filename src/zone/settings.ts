@@ -17,6 +17,7 @@ export type UIAction=
   |{type:'touch';move?:{x:number;z:number};look?:{dx:number;dy:number};sprint?:boolean;crouch?:boolean;jump?:boolean}
   |{type:'start'|'continue'|'story'|'resume'|'title'|'fullscreen'|'close'|'interact'|/** the next word of the menu, heard */'step'}
   |{type:'order';on?:boolean}|{type:'breathe';on:boolean}|{type:'film';on:boolean}|{type:'tea'}
+  |{/** what he does with the things on the cloth (loop/bag.ts) */type:'bag';do:'take'|'use'|'back'|'close'}
   |{type:'panel';panel:Panel}|{type:'settings';patch:Partial<Settings>};
 
 export const SETTINGS_KEY='100gate.isometric.settings.v1';

@@ -41,7 +41,7 @@ export class IsoSound {
     this.hum.gain.setTargetAtTime(menu?.02:power?.03:0,t,.12);
     this.halls?.gain.setTargetAtTime(menu?.9:inside?.55:0,t,1.6);
   }
-  private one(name:string,level:number,o:Shot={}){if(this.context&&this.master)shot(this.context,this.master,name,{...o,v:(o.v??1)*level});}
+  one(name:string,level:number,o:Shot={}){if(this.context&&this.master)shot(this.context,this.master,name,{...o,v:(o.v??1)*level});}
   /** keys taken, thrown or put into a lock */
   jingle(s:Settings){this.one('keys',s.effects,{v:.5});}
   cue(kind:'switch'|'ui'|'take'|'paper'|'bag'|'put'|'cassette'|'locked'|'key',s:Settings){

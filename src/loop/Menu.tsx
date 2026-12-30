@@ -133,7 +133,7 @@ function Controls({settings:s,act}:{settings:Settings;act:Act}){
 }
 
 /** The operator's pad: what is done is struck out, the tapes and the endings are kept below. */
-function Task({save,seen}:{save:ZoneSave;seen:readonly EndingId[]}){
+export function Task({save,seen}:{save:ZoneSave;seen:readonly EndingId[]}){
   const g=save.shift;if(g.n<100){
     const o=ORDERS[g.n],now=step(g),first=['light','note','car','carry','wire','ring','enter'],list:[string,string][]=o?[['order',GOALS.order!],...o.lines.map(l=>[l.id,l.text] as [string,string])]:g.n===1?first.map(id=>[id,GOALS[id]!]):[['end',GOALS.end!]],at=list.findIndex(([id])=>id===now);
     return <div className="pm-scroll" tabIndex={-1}><h2>{g.n===1?tr('До начала смены'):tr('НАРЯД')+' № '+String(g.n).padStart(3,'0')}</h2><ol>{list.map(([id,t],i)=><li key={id} data-state={i<at?'done':i===at?'now':'next'}>{i<at?<s>{tr(t)}</s>:tr(t)}</li>)}</ol>
@@ -162,19 +162,9 @@ function Licences({act}:{act:Act}){
     <Foot back={()=>act({type:'close'})}/></>;
 }
 
-export type Thing={id:string;name:string;description:string;count?:number};
-/** The things that are carried, by name. The bag itself takes this place (docs/specs/GATE-100-HANDS-UI.md, section 4). */
-function Things({things,save,tea,pulse,act}:{things:Thing[];save:ZoneSave;tea:number;pulse:number;act:Act}){
-  const [at,setAt]=useState(things[0]?.id),it=things.find(t=>t.id===at)??things[0];
-  return <><div className="pm-scroll"><h3>{tr('Сумка')}</h3>{things.map(t=><button type="button" data-row className="pm-row" key={t.id} aria-pressed={t.id===it?.id} onFocus={()=>setAt(t.id)} onClick={()=>setAt(t.id)}><span>{tr(t.name)}</span>{t.count!==undefined&&<b>{t.count}</b>}</button>)}
-    {pulse>0&&<button type="button" data-row className="pm-row" data-testid="pm-tea" disabled={!tea} onClick={()=>act({type:'tea'})}><span>{tr('Термос: выпить глоток чая')}</span><b>{tea}</b></button>}{pulse>0&&<p className="pm-text">{tr('Пульс')}: {pulse}. {tr('Чай успокаивает. Новый нальют после смены.')}</p>}
-    {it&&<p className="pm-text">{tr(it.description)}</p>}{it?.id==='camera'&&<p className="pm-text">{tr('Заряд')}: {Math.round(save.charge)}%</p>}
-    {it?.id==='tape'&&TAPES_TEXT.map((t,i)=>save.taken.includes('tape'+(i+1))&&<p className="pm-text" key={i}>{i+1}. {tr(t)}</p>)}</div><Foot back={()=>act({type:'resume'})}/></>;
-}
-
 const PAUSE:readonly (readonly [string,string,string?])[]=[['resume','Продолжить','iso-resume'],['task','Задание'],['settings','Настройки'],['controls','Управление'],['title','В главное меню']];
 const TITLE:readonly (readonly [string,string,string?])[]=[['settings','Настройки'],['controls','Управление'],['credits','Лицензии'],['close','Назад']];
-export function Menu({frame,panel,playing,settings,save,seen,things,tea,pulse,act}:{tea:number;pulse:number;frame:Frame;panel:Panel;/** over the game, not over the title */playing:boolean;settings:Settings;save:ZoneSave;seen:readonly EndingId[];things:Thing[];act:Act}){
+export function Menu({frame,panel,playing,settings,save,seen,act}:{frame:Frame;panel:Panel;/** over the game, not over the title */playing:boolean;settings:Settings;save:ZoneSave;seen:readonly EndingId[];act:Act}){
   const root=useRef<HTMLDivElement>(null),step=()=>act({type:'step'});useKeys(root,step);
   useEffect(()=>{const before=document.activeElement;return()=>{if(before instanceof HTMLElement&&before.isConnected)before.focus();};},[]);
   const run=(id:string)=>()=>{if(id===panel)return;act(id==='resume'||id==='title'||id==='close'?{type:id}:{type:'panel',panel:id as Panel});};
@@ -189,8 +179,8 @@ export function Menu({frame,panel,playing,settings,save,seen,things,tea,pulse,ac
       {playing&&<p className="pm-goal">{tr(objective(save))}</p>}
     </div>
     {playing&&!open&&<p className="pm-osd" aria-hidden="true"><b/><b/>{tr('Пауза')}</p>}
-    {open&&<section key={open} className={open==='task'?'pm-open pm-paper':'pm-open pm-panel'} aria-label={tr(open==='task'?'Задание':open==='settings'?'Настройки':open==='controls'?'Управление':open==='credits'?'Лицензии':'Сумка')}>
-      {open==='settings'?<Options settings={settings} act={act}/>:open==='controls'?<Controls settings={settings} act={act}/>:open==='task'?<Task save={save} seen={seen}/>:open==='credits'?<Licences act={act}/>:<Things things={things} save={save} tea={tea} pulse={pulse} act={act}/>}</section>}
+    {open&&<section key={open} className={open==='task'?'pm-open pm-paper':'pm-open pm-panel'} aria-label={tr(open==='task'?'Задание':open==='settings'?'Настройки':open==='controls'?'Управление':'Лицензии')}>
+      {open==='settings'?<Options settings={settings} act={act}/>:open==='controls'?<Controls settings={settings} act={act}/>:open==='task'?<Task save={save} seen={seen}/>:<Licences act={act}/>}</section>}
   </div>;
 }
 
