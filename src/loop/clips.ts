@@ -2,7 +2,8 @@ import first from './clips.json';
 import beasts from './beasts.json';
 import device from './device.json';
 import camera from './camera.json';
-/** The recordings of the shifts (scripts/audio/shift1.py, beasts.py) and the voices, one file for each line. A file that has not come is only missing: what is said is written on the screen as well. */
+/** ?2: a question asked before the file was published is remembered with its «not found» for hours; another address is another question.
+ * The recordings of the shifts (scripts/audio/shift1.py, beasts.py) and the voices, one file for each line. A file that has not come is only missing: what is said is written on the screen as well. */
 export type Clip=keyof typeof first|keyof typeof beasts|keyof typeof device|keyof typeof camera;
 type Out={ctx:AudioContext;to:AudioNode};
 export type ClipShot={v?:number;rate?:number;at?:number;lp?:number;take?:number;loose?:number};
@@ -10,7 +11,11 @@ const takes={...first,...beasts,...device,...camera} as unknown as Record<string
 export class Clips{
   private bank:Partial<Record<'shift-1'|'beasts-1'|'device-1'|'camera-1',AudioBuffer>>={};private voices=new Map<string,Promise<AudioBuffer|undefined>>();private last:Record<string,number>={};private speaking?:AudioBufferSourceNode;private loops=new Map<string,{g:GainNode;s:AudioBufferSourceNode}>();
   constructor(private readonly out:Out,private readonly place:(p:{x:number;y:number;z:number})=>AudioNode){
+<<<<<<< HEAD
     for(const k of ['shift-1','beasts-1','device-1','camera-1'] as const)void this.get(`./assets/loop/audio/${k}.mp3`).then(b=>{this.bank[k]=b;});
+=======
+    for(const k of ['shift-1','beasts-1','device-1'] as const)void this.get(`./assets/loop/audio/${k}.mp3${k==='shift-1'?'?2':''}`).then(b=>{this.bank[k]=b;});
+>>>>>>> 83d2db1d87602be8df11844862d78f91a4f32a6a
   }
   private get(url:string){return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(b=>this.out.ctx.decodeAudioData(b)).catch(e=>{console.warn('[100GATE] sound',url,String(e));return undefined;});}
   private of(name:Clip){return this.bank[name in beasts?'beasts-1':name in device?'device-1':name in camera?'camera-1':'shift-1'];}

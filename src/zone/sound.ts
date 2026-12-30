@@ -16,7 +16,7 @@ export class IsoSound {
       this.room=ctx.createGain();this.room.gain.value=0;this.room.connect(this.master);
       this.hum=ctx.createGain();this.hum.gain.value=0;this.hum.connect(this.room);
       // the transformer behind the wall: a recorded coil (scripts/audio/shift1.py), eight seconds that go round
-      void fetch('./assets/loop/audio/shift-1.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{const [a,len]=clips.hum[0]!,s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=a!+.05;s.loopEnd=a!+len!-.05;s.connect(this.hum!);s.start(0,a!+.05);}).catch(()=>{});
+      void fetch('./assets/loop/audio/shift-1.mp3?2').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{const [a,len]=clips.hum[0]!,s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=a!+.05;s.loopEnd=a!+len!-.05;s.connect(this.hum!);s.start(0,a!+.05);}).catch(()=>{});
       void loadBank(ctx);this.deck=new Vcr(ctx,this.master);
       // inside the institute: a recorded track, very low, only where there is a roof
       void fetch('assets/zone/audio/halls.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{const s=ctx.createBufferSource(),g=this.halls=ctx.createGain();g.gain.value=0;s.buffer=b;s.loop=true;s.connect(g).connect(this.room!);s.start();}).catch(()=>{});

@@ -41,7 +41,7 @@ const lerp=T.MathUtils.lerp,drift=(t:number,k:number)=>noise2(t,k*17.3)-.5;
 export type TrailerAssets={car:CarKit;self:T.Object3D;surfaces:Surfaces;motion:Motion};
 export async function loadTrailerAssets(base='',_lite=false):Promise<TrailerAssets>{
   const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
-  const [car,self,surfaces,motion]=await Promise.all([loadCar(loader,base),loader.loadAsync(`${base}assets/loop/film/self.glb`),loadSurfaces(base),loadMotion(`${base}assets/iso/film/crash-2.bin`),
+  const [car,self,surfaces,motion]=await Promise.all([loadCar(loader,base),loader.loadAsync(`${base}assets/loop/film/self.glb`),loadSurfaces(base),loadMotion(`${base}assets/iso/film/crash-2.bin?2`),
     // what is written by hand on the parcel
     typeof document!=='undefined'?document.fonts.load('26px "Gate Hand"','Илье').catch(()=>[]):undefined]);
   return{car,self:self.scene,surfaces,motion};
