@@ -1,8 +1,8 @@
 {
   "kind": "isometric-production",
-  "source": "4cc47aa8951131ea0e304d7a110b36447df3d3c4",
+  "source": "819d182e4dbc30424ee987b1602da78c167a7a15",
   "sourceRef": "refs/heads/main",
-  "previousPagesCommit": "50cf195a8deb5cbc0fd53e109cab6a24179126c3",
-  "buildSha256": "10fee0812e7d069c361bf52911c843fdc559a84a15289cd2ae43c9b9288227bc",
-  "entry": "assets/index-DNCzr5q8.js"
+  "previousPagesCommit": "81f368eaba02a10db1af0ca943d1fd0fa4fe838c",
+  "buildSha256": "f01a1bbd326e2e1628dc09e62a93688dd9af0056d7a80c955f1138a8e8ea9ba3",
+  "entry": "assets/index-D0BFf71s.js"
 }
