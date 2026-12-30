@@ -27,7 +27,9 @@ const run={
   async keep(){
     const r=await play({save:S1}),{page,errors}=r,g=await r.z(()=>window.zone.w.items.spots.guardNote.toArray());
     // the note on the desk, from above
-    const from=await r.z(g=>{const w=window.zone.w;for(let d=.55;d<1.1;d+=.1)for(let a=0;a<6.3;a+=.3){const x=g[0]+Math.cos(a)*d,z=g[2]+Math.sin(a)*d;if(w.free(x,z)){w.pl.place(x,.13,z,0);const c=w.cam.position.clone();w.cam.position.set(x,1.72,z);const ok=w.clear({x:g[0],y:g[1],z:g[2]});w.cam.position.copy(c);if(ok)return[x,.13,z];}}return null;},g);
+    const from=await r.z(g=>{const w=window.zone.w,V=w.cam.position.constructor,c=w.cam.position.clone(),room=(x,z)=>[.35,.9,1.5].every(y=>[[1,0],[-1,0],[0,1],[0,-1]].every(([a,b])=>!w.P.ray({x,y:.12+y,z},new V(a,0,b),.34,w.pl.c)));let at=null;
+      for(let d=.55;d<1.3&&!at;d+=.08)for(let a=0;a<6.3&&!at;a+=.2){const x=g[0]+Math.cos(a)*d,z=g[2]+Math.sin(a)*d;if(!room(x,z))continue;w.cam.position.set(x,1.72,z);if(w.clear(new V(...g)))at=[x,.13,z];}
+      w.cam.position.copy(c);return at;},g);
     say(!!from,'a place beside the note');await face(r,from,[g[0],g[1],g[2]]);await page.mouse.down({button:'right'});await r.till(up);await page.waitForTimeout(400);say(await press(r),'the note is photographed');let p=await shots(r);say(p.at(-1).tag==='doc:guardNote','and known for what it is',JSON.stringify(p.at(-1)));if(out)await page.screenshot({path:out+'/note-screen.jpg',type:'jpeg',quality:92});
     await r.till(steady);await page.mouse.up({button:'right'});await r.till(low);
     // the circle is wound back
